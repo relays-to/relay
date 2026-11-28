@@ -164,6 +164,11 @@ watch-assets:
 test: create-venv
     uv run --group test pytest
 
+# Run the JavaScript test suite in ChromeHeadless.
+[group('quality')]
+test-js:
+    pnpm run test:js
+
 # Run the Django system checks.
 [group('quality')]
 check:

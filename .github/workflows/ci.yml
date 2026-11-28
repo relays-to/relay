@@ -78,6 +78,25 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           post-pr-comment: true
+  qunit:
+    name: Run JavaScript tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install -g pnpm
+      - run: pnpm ci --frozen-lockfile
+      - run: pnpm run test:js
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: javascript-coverage
+          path: coverage-js/lcov.info
   vendored:
     name: Check the vendored add-ons
     # Only a Docker bump can move these tags without touching the manifests.
