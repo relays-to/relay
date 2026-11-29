@@ -1,12 +1,11 @@
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromeLauncher } from "@web/test-runner-chrome";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
-const require = createRequire(import.meta.url);
+const nodeModules = path.join(rootDir, "node_modules");
 
 const importMapPath = path.join(rootDir, "staticfiles/esm/importmap.json");
 if (!fs.existsSync(importMapPath)) {
@@ -31,10 +30,9 @@ const imports = Object.fromEntries(
 );
 
 // Dependencies the tests and the framework load directly, which esimport leaves out.
-const qunitRoot = path.dirname(path.dirname(require.resolve("qunit")));
-imports.qunit = servedUrl(path.join(qunitRoot, "qunit/esm/qunit.module.js"));
+imports.qunit = servedUrl(path.join(nodeModules, "qunit/qunit/esm/qunit.module.js"));
 imports["@web/test-runner-core/browser/session.js"] = servedUrl(
-  require.resolve("@web/test-runner-core/browser/session.js"),
+  path.join(nodeModules, "@web/test-runner-core/browser/session.js"),
 );
 
 const importMap = `<script type="importmap">${JSON.stringify({ imports })}</script>`;
