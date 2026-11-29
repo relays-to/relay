@@ -167,7 +167,7 @@ test: create-venv
 # Run the JavaScript test suite in ChromeHeadless.
 [group('quality')]
 test-js:
-    pnpm run test:js
+    pnpm test
 
 # Run the Django system checks.
 [group('quality')]

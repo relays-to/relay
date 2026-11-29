@@ -12,7 +12,7 @@ the graph.
 - `pnpm install`. Install Node.js dependencies.
 - `pnpm run build`. Compile CSS and vendor ES modules.
 - `pnpm run dev`. Watch and rebuild CSS and ES modules.
-- `pnpm run test:js`. Run the QUnit suite in ChromeHeadless with coverage.
+- `pnpm test`. Run the QUnit suite in ChromeHeadless with coverage.
 - `uv run python manage.py check`. Django checks.
 - `uv run python manage.py makemigrations`. Generate migrations.
 - `uv run python manage.py migrate`. Apply migrations.
