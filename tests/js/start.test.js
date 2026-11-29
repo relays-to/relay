@@ -1,3 +1,4 @@
+import QUnit from "qunit";
 import "#js/amount.js";
 
 QUnit.module("price slider");

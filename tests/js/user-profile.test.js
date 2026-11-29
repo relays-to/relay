@@ -1,3 +1,4 @@
+import QUnit from "qunit";
 import { fetchUserProfile } from "#js/user-profile.js";
 
 QUnit.module("user-profile", {

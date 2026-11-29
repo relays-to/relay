@@ -1,3 +1,4 @@
+import QUnit from "qunit";
 import { RelayAmount } from "#js/amount.js";
 
 QUnit.module("relay-amount", {

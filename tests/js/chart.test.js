@@ -1,3 +1,4 @@
+import QUnit from "qunit";
 import { toRgba } from "#abstract/chart.js";
 
 QUnit.module("chart", {

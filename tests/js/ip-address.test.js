@@ -1,3 +1,4 @@
+import QUnit from "qunit";
 import { IpAddress } from "#js/ip-address.js";
 
 QUnit.module("ip-address");

@@ -1,3 +1,4 @@
+import QUnit from "qunit";
 import { NetworkLocation } from "#js/network-location.js";
 
 QUnit.module("network-location");
