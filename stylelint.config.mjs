@@ -1,15 +1,15 @@
-import fs from "node:fs";
-import { createRequire } from "node:module";
-import path from "node:path";
+import fs from "node:fs"
+import { createRequire } from "node:module"
+import path from "node:path"
 
 // pre-commit exposes the hook's packages through NODE_PATH. Stylelint 17 and
 // later resolve shareable configs and plugins without reading NODE_PATH, so
 // resolve them here, where createRequire still honours it.
-const require = createRequire(import.meta.url);
+const require = createRequire(import.meta.url)
 
 function resolve(name) {
   try {
-    return require.resolve(name);
+    return require.resolve(name)
   } catch {
     // ESM-only packages such as stylelint-config-standard cannot be resolved
     // by require, so point Stylelint at their index.js instead.
@@ -18,7 +18,7 @@ function resolve(name) {
         .paths(name)
         ?.map((dir) => path.join(dir, name, "index.js"))
         .find((file) => fs.existsSync(file)) ?? name
-    );
+    )
   }
 }
 
@@ -61,4 +61,4 @@ export default {
     ],
     "selector-id-pattern": "^(?:django_cmdbar|(?:[a-z][a-z0-9]*)(?:-[a-z0-9]+)*)$",
   },
-};
+}
