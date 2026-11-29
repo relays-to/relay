@@ -26,6 +26,9 @@
     "tailwindcss": "^4.3.3",
     "wireit": "^0.14.13"
   },
+  "engines": {
+    "node": ">=26"
+  },
   "imports": {
     "#abstract/*": "./abstract/static/abstract/*",
     "#js/*": "./root/static/js/*",
