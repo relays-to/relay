@@ -106,19 +106,6 @@ wheels = [
 ]
 
 [[package]]
-name = "authlib"
-version = "1.9.5"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "cryptography" },
-    { name = "joserfc" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/04/96/6e7ed72bb49762a9b65d51c4cb235d793f0485cd8d6f7e9404ce955a4808/authlib-1.9.5.tar.gz", hash = "sha256:3f031d5e9b6486089e91e8f7f1b68f36275f3151c66460d650fc90d420545fd7", size = 183564, upload-time = "2026-11-05T16:13:18.409Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/58/d7/d384e7a639dd1d018767ba0fe39601b61cded066bb7af38db31ec998252d/authlib-1.9.5-py2.py3-none-any.whl", hash = "sha256:e32a63e3d869196b61816b2602231862179a2ffc29358c009d1f022c8b86a8b2", size = 267074, upload-time = "2026-11-05T16:13:16.766Z" },
-]
-
-[[package]]
 name = "authres"
 version = "1.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -149,16 +136,16 @@ wheels = [
 
 [[package]]
 name = "botocore"
-version = "1.44.9"
+version = "1.44.13"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jmespath" },
     { name = "python-dateutil" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/04/10/cf5cb95dee4b956eb785e5225aa47054872bbcf263241e926fa796c388ce/botocore-1.44.9.tar.gz", hash = "sha256:1f783e0b31f0053f41f4239b7a7e2e73957f25cdc6b2f45d113f1b575a4db10b", size = 17206061, upload-time = "2026-11-21T01:33:31.469Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ca/34/8525d2d4e72bbd7987882f22b5a9579ce914970ce1656f18e77f29cc52ae/botocore-1.44.13.tar.gz", hash = "sha256:9e5684e0cccc012ac2eb6db0bbf89617af3f369251aa89b02193789007c043d3", size = 17231105, upload-time = "2026-11-27T20:23:47.645Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/20/ad/f8143d7a78503c3b67d135589cd1da82d3867ed1f37149e64d6f9bef6cfb/botocore-1.44.9-py3-none-any.whl", hash = "sha256:6966752d38514a8e457ea062ea171b2b320c55bad23c8ae4f74f88296e00890d", size = 16905925, upload-time = "2026-11-21T01:33:28.733Z" },
+    { url = "https://files.pythonhosted.org/packages/2e/3e/28446680b3f373c705d188b3070d761d8ec1bd17eaa57614a1cb6eb4ab0e/botocore-1.44.13-py3-none-any.whl", hash = "sha256:9d7944b8c7f66c775756ae2ec26a4b903fa5c6f0aad1b58bf0d89e0a85913425", size = 16934031, upload-time = "2026-11-27T20:23:45.091Z" },
 ]
 
 [[package]]
@@ -482,15 +469,15 @@ wheels = [
 
 [[package]]
 name = "django-allauth"
-version = "65.22.1"
+version = "65.23.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "asgiref" },
     { name = "django" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/20/d7/fd2e9622eeb6f2dffd005fc478a3de22e4bd9e91518dca33c145ce0f514b/django_allauth-65.22.1.tar.gz", hash = "sha256:b05e20b8f511066c97ed98491520a2ca0319ef16d7f27feed9f688cc6877a8ba", size = 2352989, upload-time = "2026-11-13T09:25:16.184Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cd/04/ccb3b481a8e9713806f60c4ab55993dd077be16b357ecd6f0afc47285ebe/django_allauth-65.23.0.tar.gz", hash = "sha256:5e8ca636ef95bd8dc50d715f1f803b79f8121381eb96d243926e0a407c39283c", size = 2362301, upload-time = "2026-11-25T19:04:50.826Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7e/15/f7bd5323ed1f83869f902033faa1630eb1d4e24d220ac5372e82f7600474/django_allauth-65.22.1-py3-none-any.whl", hash = "sha256:08f7a3ddbd5ff7f1000d685dee9c0678d0da2057e18bed473a6eb2de18bd04e4", size = 2116758, upload-time = "2026-11-13T09:25:13.281Z" },
+    { url = "https://files.pythonhosted.org/packages/e2/3e/7dda7f1b5e0f047421806c08586f5aa04a39d4db2f3341d3d3983828c628/django_allauth-65.23.0-py3-none-any.whl", hash = "sha256:f6459e4497cda2ef2401bc8e88a7519f7fd496e008d2895c216ef3c350260670", size = 2125414, upload-time = "2026-11-25T19:04:46.603Z" },
 ]
 
 [package.optional-dependencies]
@@ -749,19 +736,19 @@ wheels = [
 
 [[package]]
 name = "fastmcp"
-version = "4.2.4"
+version = "4.2.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fastmcp-slim", extra = ["client", "server"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/af/1d/dde86c523e3242e7d143e75478dc1604046da57665cf615f58d197e529f2/fastmcp-4.2.4.tar.gz", hash = "sha256:9039b0eb7cde12353ae60396015e9bf8bedd278ed7b6196ee4a8eb4b63d84b06", size = 41568706, upload-time = "2026-11-21T05:29:57.495Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/85/1d/9f024f5eef8be87e0a57dec143fdabd087adbbc27e9b3f52b1409be86e60/fastmcp-4.2.6.tar.gz", hash = "sha256:df629f183202124342a2cad58b069b4058d8bb53696a015694e41b128bf21651", size = 41900204, upload-time = "2026-11-25T02:55:07.247Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ab/ee/c3b56ee38fbdcfc82976e3cbeaf9b9f70ac3ab03375532447386e4bb9066/fastmcp-4.2.4-py3-none-any.whl", hash = "sha256:fddc1fe906ad0c202862469ecc5b8bf69dbc81a1ea8141112399c72449527cd4", size = 8248, upload-time = "2026-11-21T05:29:54.96Z" },
+    { url = "https://files.pythonhosted.org/packages/dd/58/03a235d1c9f01f076d9f5093c31826946de357d85673d0fdec9879ecbadd/fastmcp-4.2.6-py3-none-any.whl", hash = "sha256:828b8b34f4b0b4656ee7e2cdfc49989e30d6a2b4b3d234fd3203fe1bb3632734", size = 8262, upload-time = "2026-11-25T02:55:05.384Z" },
 ]
 
 [[package]]
 name = "fastmcp-slim"
-version = "4.2.4"
+version = "4.2.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mcp-types" },
@@ -772,14 +759,13 @@ dependencies = [
     { name = "rich" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/80/a6/bcea2e1e7ca3e60030e6f23170e5013feb9b6c6a9f541316b8596b4eeb8a/fastmcp_slim-4.2.4.tar.gz", hash = "sha256:2aa508dace0e5d9176fe116077cdbf22a18c62f97ddd1decf5625b9f4faf55df", size = 812850, upload-time = "2026-11-21T05:28:25.868Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b6/2e/1dd46ee862200b104f57833c88db89f5203bef50090b4e74812b8326f372/fastmcp_slim-4.2.6.tar.gz", hash = "sha256:15467ae9bb3fc80897dec7b37eab5310b47b75066b56720e286a3c08fd469577", size = 835437, upload-time = "2026-11-25T02:54:36.172Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/09/d0/186f85d2ab0c22c9a565faebfefa9d9294afbb114eee31e98b44d21725ae/fastmcp_slim-4.2.4-py3-none-any.whl", hash = "sha256:d8c4ecad3b7ad6cb4c0a26c0d05c66af74033753d39601bee5290a10cf102a24", size = 1000669, upload-time = "2026-11-21T05:28:24.188Z" },
+    { url = "https://files.pythonhosted.org/packages/fd/dc/6291c289871ffeddf7c4de32adb59cfa436b552d30c2c8fc0a1ee245971b/fastmcp_slim-4.2.6-py3-none-any.whl", hash = "sha256:20fa67fd970ef806aa8b387db6a4f2a8d6fc37007186169c90f050ccb3bcec04", size = 1025251, upload-time = "2026-11-25T02:54:34.87Z" },
 ]
 
 [package.optional-dependencies]
 client = [
-    { name = "authlib" },
     { name = "beartype" },
     { name = "exceptiongroup" },
     { name = "httpx2" },
@@ -789,7 +775,6 @@ client = [
     { name = "starlette" },
 ]
 server = [
-    { name = "authlib" },
     { name = "beartype" },
     { name = "certifi" },
     { name = "cyclopts" },
@@ -913,7 +898,7 @@ wheels = [
 
 [[package]]
 name = "httpx"
-version = "0.28.1"
+version = "0.29.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -921,9 +906,9 @@ dependencies = [
     { name = "httpcore" },
     { name = "idna" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b1/df/48c586a5fe32a0f01324ee087459e112ebb7224f646c0b5023f5e79e9956/httpx-0.28.1.tar.gz", hash = "sha256:75e98c5f16b0f35b567856f597f06ff2270a374470a5c2392242528e3e3e42fc", size = 141406, upload-time = "2024-12-06T15:37:23.222Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9a/d5/b4d2c4d397b7c0222635cd069098f232fb5cba31f6749e77b339e263b52c/httpx-0.29.0.tar.gz", hash = "sha256:700928ee6c1f4213795e67c47eba8f8553639069fea89199f71d654e38edc593", size = 141642, upload-time = "2026-11-26T15:58:37.028Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2a/39/e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2/httpx-0.28.1-py3-none-any.whl", hash = "sha256:d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad", size = 73517, upload-time = "2024-12-06T15:37:21.509Z" },
+    { url = "https://files.pythonhosted.org/packages/82/c6/dddba524648da23345e446e6413530474e19e44122dba752d34ae7c4ae57/httpx-0.29.0-py3-none-any.whl", hash = "sha256:6734dcf742ced6e8018e45d3f9f7728975b6b3e1085a24f3e2c056069d858bd1", size = 73532, upload-time = "2026-11-26T15:58:35.703Z" },
 ]
 
 [[package]]
@@ -1099,11 +1084,11 @@ wheels = [
 
 [[package]]
 name = "markdown"
-version = "3.11.3"
+version = "3.11.4"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/ca/eb/dc0fd6eff604bfb870b7fb68b90985a32caaf3c76f67736bbf7f438acd59/markdown-3.11.3.tar.gz", hash = "sha256:81eb91631dc97ad1efbc76019ef0f80fe90ca49ddf81546752d79989c3bfff3e", size = 498810, upload-time = "2026-11-05T20:30:52.926Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1c/ff/8644daa33bfdf552c9cfec8d1fc2c690f57a347808f62c406ac6557329c2/markdown-3.11.4.tar.gz", hash = "sha256:c911a757f33d64a2578bed2d20c57e007b2aedd8a67bceabd593b31143d54ead", size = 505340, upload-time = "2026-11-25T16:26:12.029Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/81/6f/1fa8970e960e5c832874399e6efa564870ade8206d57fef5d5e296b834f5/markdown-3.11.3-py3-none-any.whl", hash = "sha256:e1a31a112232504d753e5c01bb8c2de90d3f0ba986b063e10770cf7695b09e73", size = 116758, upload-time = "2026-11-05T20:30:51.775Z" },
+    { url = "https://files.pythonhosted.org/packages/61/54/188fcc228c71a4ae33244008af08c2e7b1945b657390f56d82dfbe4059f0/markdown-3.11.4-py3-none-any.whl", hash = "sha256:2e30b19cead1968f391206e184ca67dfe6805c2eb8f383fb07b4dc90f8288075", size = 119551, upload-time = "2026-11-25T16:26:10.692Z" },
 ]
 
 [[package]]
@@ -1609,15 +1594,15 @@ wheels = [
 
 [[package]]
 name = "pytest-env"
-version = "1.8.7"
+version = "1.8.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pytest" },
     { name = "python-dotenv" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/17/b4/5fa05af040ae0f3a2c26448bf351e57cd901b757809eeb3636da426535a7/pytest_env-1.8.7.tar.gz", hash = "sha256:917e169e829e328aca7cbe0426801672f1243a7b03bbbccd687490d2a3c6725e", size = 61904, upload-time = "2026-11-19T21:39:27.335Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4b/eb/7f7b1d8e7f2cef60f10a2455bc778ae13468adacc8866642738b987de510/pytest_env-1.8.8.tar.gz", hash = "sha256:5ff0688eb64b43edc4e0a3b2c3e7931f76a5f2859d755ae9ddfe10851e41ceef", size = 62743, upload-time = "2026-11-23T19:21:02.461Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a6/0e/25f006ef702ad0cf98bd012ed424e7da659f7d100252216999f516ce7fb9/pytest_env-1.8.7-py3-none-any.whl", hash = "sha256:7093379c9c5003cdf11d140d23f3cd28c31734407f666e0992726cb3a3b09df7", size = 64440, upload-time = "2026-11-19T21:39:25.987Z" },
+    { url = "https://files.pythonhosted.org/packages/b7/d7/d03444d97cf6eb4992a970535b50fae2195456b476f12378be1f6d2efee1/pytest_env-1.8.8-py3-none-any.whl", hash = "sha256:fa2ca73225081b7c926be23ca77716427377ea898afcaa02ca25d50a6e94f816", size = 64721, upload-time = "2026-11-23T19:21:01.252Z" },
 ]
 
 [[package]]
@@ -1759,11 +1744,11 @@ wheels = [
 
 [[package]]
 name = "redis"
-version = "8.1.0"
+version = "8.2.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a8/99/604f0b666d4c616d891cf77ebb9db6bb21601344c051aebf1b72b9ff915f/redis-8.1.0.tar.gz", hash = "sha256:6e1a19beef9225c83efd689c7e6b7da2d5215b1f42cd13b7fc3714d0a09c7b25", size = 5254356, upload-time = "2026-07-30T08:51:00.269Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/10/8a/408dd829367bb62972bd5d91bd8cc283c24c8344f80a880d4b3901ce43fd/redis-8.2.0.tar.gz", hash = "sha256:58b1493d83ba8f0e3ffe6bd781194ca5c01c91267ae03d29c1087b0b3c7d79c9", size = 5809579, upload-time = "2026-11-23T08:31:56.692Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/66/9d/c5731f6e3608663d4d3656fd8d3aecee8b509c3082818f5a13eae925baea/redis-8.1.0-py3-none-any.whl", hash = "sha256:a4fe1aac3d3b3cc791d4b3d5931c5a956045dc951ee74d1c913ee3ac4d2ee9fb", size = 560618, upload-time = "2026-07-30T08:50:58.497Z" },
+    { url = "https://files.pythonhosted.org/packages/ea/8f/98458650cca985032598a59caca0641e7889cf4d536dc12dc032bef7df47/redis-8.2.0-py3-none-any.whl", hash = "sha256:4ff649f10fae5e7e97798fb2a84e84a0a66e98310d75cad2b5a572ce0f9f15a7", size = 732892, upload-time = "2026-11-23T08:31:55.011Z" },
 ]
 
 [[package]]
@@ -1860,11 +1845,11 @@ requires-dist = [
     { name = "aiosmtpd", specifier = ">=1.4.6" },
     { name = "aiosmtplib", specifier = ">=5.1.3" },
     { name = "authres", specifier = ">=1.2" },
-    { name = "botocore", specifier = ">=1.44.9" },
+    { name = "botocore", specifier = ">=1.44.13" },
     { name = "cryptography", specifier = ">=50.0.2" },
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "django", specifier = ">=6.1.3,<6.2" },
-    { name = "django-allauth", extras = ["idp-oidc", "socialaccount"], specifier = ">=65.22.1" },
+    { name = "django-allauth", extras = ["idp-oidc", "socialaccount"], specifier = ">=65.23" },
     { name = "django-cmdbar", specifier = ">=0.1.1" },
     { name = "django-crontask", specifier = ">=2.2" },
     { name = "django-environ", specifier = ">=0.14" },
@@ -1876,12 +1861,12 @@ requires-dist = [
     { name = "dkimpy", specifier = ">=1.1.8" },
     { name = "dnslib", specifier = ">=0.9.26" },
     { name = "dnspython", specifier = ">=2.9.2" },
-    { name = "fastmcp", specifier = ">=4.2.4" },
+    { name = "fastmcp", specifier = ">=4.2.6" },
     { name = "granian", specifier = ">=2.8.9" },
-    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "httpx", specifier = ">=0.29" },
     { name = "humanize", specifier = ">=4.17" },
     { name = "idna", specifier = ">=3.20" },
-    { name = "markdown", specifier = ">=3.11.3" },
+    { name = "markdown", specifier = ">=3.11.4" },
     { name = "pillow", specifier = ">=13" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.9" },
     { name = "pygments", specifier = ">=2.21" },
@@ -1889,11 +1874,11 @@ requires-dist = [
     { name = "python-frontmatter", specifier = ">=1.3" },
     { name = "python-json-logger", specifier = ">=4.2" },
     { name = "pyyaml", specifier = ">=6.0.4" },
-    { name = "redis", specifier = ">=8.1" },
-    { name = "sentry-sdk", specifier = ">=2.75" },
-    { name = "servestatic", specifier = ">=4.4.1" },
+    { name = "redis", specifier = ">=8.2" },
+    { name = "sentry-sdk", specifier = ">=3.0.1" },
+    { name = "servestatic", specifier = ">=4.5" },
     { name = "starlette", specifier = ">=1.10" },
-    { name = "threadmill", extras = ["redis", "sentry"], specifier = ">=0.10.2" },
+    { name = "threadmill", extras = ["redis", "sentry"], specifier = ">=0.11" },
     { name = "validators", specifier = ">=0.36" },
 ]
 
@@ -1907,12 +1892,12 @@ dev = [
     { name = "pytest-clarity", specifier = ">=1.0.1" },
     { name = "pytest-cov", specifier = ">=7.1" },
     { name = "pytest-django", specifier = ">=4.14" },
-    { name = "pytest-env", specifier = ">=1.8.7" },
+    { name = "pytest-env", specifier = ">=1.8.8" },
     { name = "pytest-md", specifier = ">=0.2" },
     { name = "pytest-randomly", specifier = ">=5.1" },
     { name = "pytest-sugar", specifier = ">=1.1.1" },
     { name = "pytest-xdist", specifier = ">=3.8" },
-    { name = "threadmill", extras = ["inspector"], specifier = ">=0.10.2" },
+    { name = "threadmill", extras = ["inspector"], specifier = ">=0.11" },
 ]
 test = [
     { name = "django-coverage-plugin", specifier = ">=3.2.2" },
@@ -1920,7 +1905,7 @@ test = [
     { name = "pytest-asyncio", specifier = ">=1.5" },
     { name = "pytest-cov", specifier = ">=7.1" },
     { name = "pytest-django", specifier = ">=4.14" },
-    { name = "pytest-env", specifier = ">=1.8.7" },
+    { name = "pytest-env", specifier = ">=1.8.8" },
     { name = "pytest-md", specifier = ">=0.2" },
     { name = "pytest-randomly", specifier = ">=5.1" },
     { name = "pytest-xdist", specifier = ">=3.8" },
@@ -2018,27 +2003,27 @@ wheels = [
 
 [[package]]
 name = "sentry-sdk"
-version = "2.75.0"
+version = "3.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d2/95/121b20d75e738d249a0e26e6476a2acb178673e8228002748fc0cd85ce55/sentry_sdk-2.75.0.tar.gz", hash = "sha256:c38ac2d4b2435c11da821e173bb9d9088c98f41ae92f559ce0e424170a8e1a29", size = 1092308, upload-time = "2026-11-12T13:24:13.977Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5a/25/705f7ede684ad1221c46b82f4dc41946cd3ad674b129fe43e8bbf09dfedb/sentry_sdk-3.0.1.tar.gz", hash = "sha256:f70e3b7e789e2bfbb8d5614615037ab73303647aa7f782cc442452c6289696d7", size = 894494, upload-time = "2026-11-25T13:07:08.45Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ec/ee/fbfe67386d64a7218013c8346b88b89d72f279b4ddb434ed5e94bea3d389/sentry_sdk-2.75.0-py3-none-any.whl", hash = "sha256:9a10e97de2cbd42ad7e4a6e02a0d5af19de9811eb02445077d41ba14c08e170c", size = 555165, upload-time = "2026-11-12T13:24:11.923Z" },
+    { url = "https://files.pythonhosted.org/packages/a3/42/71f6dc2a1179b54526ca93b429e7311953c944eafb5424ce4ed065a32a25/sentry_sdk-3.0.1-py3-none-any.whl", hash = "sha256:feb0c131d2e497842e968f13363ef5f065f61d2517be005328766bc00e28e4b8", size = 477923, upload-time = "2026-11-25T13:07:06.904Z" },
 ]
 
 [[package]]
 name = "servestatic"
-version = "4.4.1"
+version = "4.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "asgiref" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6e/ec/e1ccefa0486275259f19e211ad537db666563764ccd5966a8579de691725/servestatic-4.4.1.tar.gz", hash = "sha256:c2fc2705999a612e8efc759d6a05ee9266f2ae82befd4f33056522f43cbb733a", size = 36915, upload-time = "2026-11-14T08:47:17.54Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/65/34/6c2c66eacc46c2b1f87aad5d280c196d0047f4d995e7b779ff55e8394734/servestatic-4.5.0.tar.gz", hash = "sha256:457156ac44a70cd8a747e0e6dc2749a0c798ad51ad197f097692bbc1e58335a1", size = 39805, upload-time = "2026-11-23T10:58:32.929Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/17/44/7829f23919345ad2e7c05ff2bdec16ca124c122d0fae403910f5af1294f2/servestatic-4.4.1-py3-none-any.whl", hash = "sha256:89bc3147387d3a6f06c905d6e2a859a8fec051131614795ce62f63918de7c4c4", size = 43818, upload-time = "2026-11-14T08:47:16.328Z" },
+    { url = "https://files.pythonhosted.org/packages/f8/14/6624e85730e31a65c1665fe1b29fa96c296692ae4509c386a3f4187d4bfa/servestatic-4.5.0-py3-none-any.whl", hash = "sha256:0d7c6ab557a58d0b01c99047903411ff1dd314694ec291e1d2a0b56231e8ac30", size = 46899, upload-time = "2026-11-23T10:58:31.768Z" },
 ]
 
 [[package]]
@@ -2112,15 +2097,15 @@ wheels = [
 
 [[package]]
 name = "threadmill"
-version = "0.10.2"
+version = "0.11.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/01/8b/6c3868ca99c9e67df98707055eecd2e70e84d17902e058ed33589bbc7c25/threadmill-0.10.2.tar.gz", hash = "sha256:ef0ec80f6b604b65765300caa6a1f6c5c268e32e5d8f56775433e7d6e27e2b6c", size = 41969, upload-time = "2026-11-23T22:40:22.205Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2d/54/311c92cc8aef4111e56dfd1af10274a2aef7789812edb02645bbf586ac6b/threadmill-0.11.0.tar.gz", hash = "sha256:be101ba4d674fc383df4341e53c716c9c3b4ca559c9b71b4aa15fd446d6976ef", size = 42510, upload-time = "2026-11-26T15:44:09.989Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3d/e0/197a980eb92690b46106179a5039934d5dcdc8ef2a3ae842e3e96bbeeb2e/threadmill-0.10.2-py3-none-any.whl", hash = "sha256:9f11a5d51bea471930a9fc8cd8de64ea9ed833ef9d90d3c17fa777988e1e54f2", size = 43002, upload-time = "2026-11-23T22:40:21.125Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/e3/c62a1caa149cff18240e5f8e9f2ae1e987df942666dc922232365782496b/threadmill-0.11.0-py3-none-any.whl", hash = "sha256:35f78fa78ea342ccd7dc391822638447b8ca0b79acfe769aedb162509804afe9", size = 43793, upload-time = "2026-11-26T15:44:08.971Z" },
 ]
 
 [package.optional-dependencies]

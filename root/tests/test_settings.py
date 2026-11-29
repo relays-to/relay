@@ -1,4 +1,5 @@
 import importlib
+import logging
 from unittest import mock
 
 import pytest
@@ -30,4 +31,22 @@ def test_sentry_logging_integration__captures_stdlib_logs(monkeypatch):
         for integration in init.call_args.kwargs["integrations"]
         if isinstance(integration, LoggingIntegration)
     )
-    assert logging_integration.capture_sentry_logs is True
+    assert logging_integration._logs_handler.level == logging.INFO
+    assert logging_integration._event_handler.level == logging.ERROR
+
+
+def test_sentry__restricts_data_collection(monkeypatch):
+    """Keep collecting no more personal data than send_default_pii=False did."""
+    monkeypatch.setenv("SENTRY_DSN", "https://key@o1.ingest.sentry.io/2")
+    monkeypatch.setenv("TEST", "false")
+    monkeypatch.setenv("DEBUG", "false")
+
+    with mock.patch.object(sentry_sdk, "init") as init:
+        importlib.reload(root.settings)
+
+    data_collection = init.call_args.kwargs["data_collection"]
+    assert data_collection["user_info"] is False
+    assert data_collection["http_bodies"] == []
+    assert data_collection["database_query_data"] is False
+    assert data_collection["queues"] is False
+    assert data_collection["stack_frame_variables"] == {"mode": "denylist"}

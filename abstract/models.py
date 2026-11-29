@@ -75,11 +75,7 @@ class Timing(TimeStamped):
         if self.started_at is None:
             self.started_at = timezone.now()
         op = str(self._meta.verbose_name)
-        if sentry_sdk.get_current_span() is None:
-            # Transaction mode drops parentless spans, so start a trace instead.
-            self._span = sentry_sdk.start_transaction(op=op, name=op)
-        else:
-            self._span = sentry_sdk.start_span(op=op, name=op)
+        self._span = sentry_sdk.start_span(name=op, attributes={"sentry.op": op})
         self._span.__enter__()
         return self
 
@@ -94,11 +90,11 @@ class Timing(TimeStamped):
         """Finish the Sentry span, recording the model's duration."""
         label = self.label
         if label:
-            # Transactions read `name`, child spans read `description`.
             self._span.name = label
-            self._span.description = label
         if self.finished_at is not None:
-            self._span.set_data("timing.duration_secs", self.duration.total_seconds())
+            self._span.set_attribute(
+                "timing.duration_secs", self.duration.total_seconds()
+            )
         self._span.__exit__(exc_type, exc_value, traceback)
 
     @property
