@@ -52,9 +52,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      actions: read
-      pull-requests: write
-      statuses: write
     steps:
       - uses: actions/checkout@v7.0.0
       - uses: astral-sh/setup-uv@v8.2.0
@@ -74,22 +71,17 @@ jobs:
           if [[ -f report.md ]]; then
             cat report.md >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: getsentry/coverage-action@0.4.4
+      - uses: actions/upload-artifact@v7
+        if: always()
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          flags: python
-          name: Python
-          comment-key: python-coverage
-          post-pr-comment: true
+          name: coverage-python
+          path: coverage.xml
   qunit:
     name: QUnit
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
-      actions: read
-      pull-requests: write
-      statuses: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -101,18 +93,30 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: javascript-coverage
+          name: coverage-javascript
           path: coverage-js/lcov.info
+  coverage:
+    name: Coverage
+    needs: [pytest, qunit]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: coverage-*
+          path: coverage
+          merge-multiple: true
       - uses: getsentry/coverage-action@0.4.4
-        if: always()
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          files: coverage-js/lcov.info
-          coverage-format: lcov
-          enable-tests: false
-          flags: javascript
-          name: JavaScript
-          comment-key: javascript-coverage
+          files: coverage/coverage.xml,coverage/coverage-js/lcov.info
+          comment-key: coverage
           post-pr-comment: true
   vendored:
     name: Check the vendored add-ons
