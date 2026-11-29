@@ -14,13 +14,11 @@
     "@tabler/icons-sprite": "^3.50.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@tailwindcss/typography": "^0.5.20",
+    "@web/test-runner": "^1.0.1",
+    "@web/test-runner-chrome": "^1.0.2",
+    "@web/test-runner-coverage-v8": "^1.0.1",
     "cssnano": "^9.9.0",
     "esimport": "^0.10.2",
-    "karma": "^6.4.4",
-    "karma-chrome-launcher": "^3.2.0",
-    "karma-coverage": "^2.2.1",
-    "karma-qunit": "^4.2.3",
-    "karma-sourcemap-loader": "^0.4.0",
     "postcss": "^8.5.32",
     "postcss-cli": "^11.0.1",
     "qunit": "^3.0.0",
@@ -38,7 +36,7 @@
   "scripts": {
     "build": "wireit",
     "dev": "pnpm run build --watch",
-    "test:js": "pnpm run build && karma start karma.conf.js"
+    "test:js": "pnpm run build && web-test-runner"
   },
   "type": "module",
   "version": "0.1.0",
