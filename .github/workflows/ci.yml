@@ -82,7 +82,7 @@ jobs:
           comment-key: python-coverage
           post-pr-comment: true
   qunit:
-    name: Run JavaScript tests
+    name: QUnit
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
