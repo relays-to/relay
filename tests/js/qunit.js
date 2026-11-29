@@ -41,7 +41,7 @@ QUnit.on("error", (error) => {
 
 QUnit.on("runEnd", (run) => {
   sessionFinished({
-    passed: run.status === "passed",
+    passed: run.status === "passed" && errors.length === 0,
     errors,
     testResults: { name: testFile, suites: [], tests: testResults },
   });
