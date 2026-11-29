@@ -52,15 +52,12 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      actions: read
-      pull-requests: write
-      statuses: write
     steps:
       - uses: actions/checkout@v7.0.0
       - uses: astral-sh/setup-uv@v8.2.0
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version-file: package.json
       - run: npm install -g pnpm
       - run: pnpm ci --frozen-lockfile
       - run: pnpm run build
@@ -74,9 +71,52 @@ jobs:
           if [[ -f report.md ]]; then
             cat report.md >> "$GITHUB_STEP_SUMMARY"
           fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-python
+          path: coverage.xml
+  qunit:
+    name: QUnit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+      - run: npm install -g pnpm
+      - run: pnpm ci --frozen-lockfile
+      - run: pnpm test
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-javascript
+          path: coverage-js/lcov.info
+  coverage:
+    name: Coverage
+    needs: [pytest, qunit]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: coverage-*
+          path: coverage
+          merge-multiple: true
       - uses: getsentry/coverage-action@0.4.4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          files: coverage/coverage.xml,coverage/coverage-js/lcov.info
+          comment-key: coverage
           post-pr-comment: true
   vendored:
     name: Check the vendored add-ons

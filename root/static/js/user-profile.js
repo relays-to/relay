@@ -1,4 +1,4 @@
-let profilePromise;
+let profilePromise
 
 export function fetchUserProfile() {
   return (profilePromise ??= fetch(
@@ -6,5 +6,5 @@ export function fetchUserProfile() {
     { signal: AbortSignal.timeout(3000) },
   )
     .then((response) => (response.status === 200 ? response.json() : null))
-    .catch(() => null));
+    .catch(() => null))
 }

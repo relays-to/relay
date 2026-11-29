@@ -15,6 +15,9 @@ spelling_language = en-US
 [*.py]
 indent_size = 4
 
+[*.{js,mjs,cjs}]
+ij_javascript_force_semicolon_style = false
+
 [*.{html,htm,svg,xml,md}]
 max_line_length = 120
 

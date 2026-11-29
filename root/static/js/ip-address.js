@@ -1,5 +1,5 @@
-import { LitElement, html } from "lit";
-import "#js/network-location.js";
+import { LitElement, html } from "lit"
+import "#js/network-location.js"
 
 /** Open the network behind an address in a dialog. */
 export class IpAddress extends LitElement {
@@ -7,35 +7,35 @@ export class IpAddress extends LitElement {
   static properties = {
     /** Address used for both the trigger label and the lookup. */
     address: { type: String },
-  };
+  }
 
   /** Initialise the address before Lit applies attributes. */
   constructor() {
-    super();
-    this.address = "";
+    super()
+    this.address = ""
   }
 
   /** Return the light DOM so the dialog reaches the page styles. */
   createRenderRoot() {
-    return this;
+    return this
   }
 
   /** Open the dialog. */
   open() {
-    this.querySelector("dialog")?.showModal();
+    this.querySelector("dialog")?.showModal()
   }
 
   /** Close the dialog when the backdrop is clicked. */
   closeOnBackdrop(event) {
     // A click on the dialog itself misses the card, so it hits the backdrop.
     if (event.target === event.currentTarget) {
-      event.currentTarget.close();
+      event.currentTarget.close()
     }
   }
 
   /** Render the address trigger and its dialog. */
   render() {
-    const { map: mapLabel, unavailable, retry } = this.dataset;
+    const { map: mapLabel, unavailable, retry } = this.dataset
     return html`
       <button
         type="button"
@@ -58,8 +58,8 @@ export class IpAddress extends LitElement {
           data-retry=${retry}
         ></network-location>
       </dialog>
-    `;
+    `
   }
 }
 
-customElements.define("ip-address", IpAddress);
+customElements.define("ip-address", IpAddress)

@@ -42,9 +42,13 @@ model change, run `just migrations` to generate the migration file, then
 ### Tests and linting
 
 ```bash
-just test   # pytest
-just check  # manage.py check
+just test     # pytest
+just test-js  # QUnit in ChromeHeadless
+just check    # manage.py check
 ```
+
+`just test-js` writes `coverage-js/lcov.info` and prints a coverage summary.
+It uses the Chrome or Chromium installed on your machine.
 
 `just install` registers the git hooks with `prek`, so the linters run on every
 commit. Run `uvx prek run --all-files` to check the whole tree.

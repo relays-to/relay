@@ -14,12 +14,20 @@
     "@tabler/icons-sprite": "^3.50.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@tailwindcss/typography": "^0.5.20",
+    "@web/test-runner": "^1.0.1",
+    "@web/test-runner-chrome": "^1.0.2",
+    "@web/test-runner-core": "^1.0.2",
+    "@web/test-runner-coverage-v8": "^1.0.1",
     "cssnano": "^9.9.0",
     "esimport": "^0.10.2",
     "postcss": "^8.5.32",
     "postcss-cli": "^11.0.1",
+    "qunit": "^3.0.0",
     "tailwindcss": "^4.3.3",
     "wireit": "^0.14.13"
+  },
+  "engines": {
+    "node": ">=26"
   },
   "imports": {
     "#abstract/*": "./abstract/static/abstract/*",
@@ -31,8 +39,10 @@
   "private": true,
   "scripts": {
     "build": "wireit",
-    "dev": "pnpm run build --watch"
+    "dev": "pnpm run build --watch",
+    "test": "wireit"
   },
+  "type": "module",
   "version": "0.1.0",
   "wireit": {
     "build": {
@@ -75,6 +85,21 @@
       ],
       "output": [
         "staticfiles/esm/**"
+      ]
+    },
+    "test": {
+      "command": "web-test-runner",
+      "dependencies": [
+        "build"
+      ],
+      "files": [
+        "tests/js/**/*.js",
+        "web-test-runner.config.js",
+        "package.json",
+        "pnpm-lock.yaml"
+      ],
+      "output": [
+        "coverage-js/**"
       ]
     }
   }
