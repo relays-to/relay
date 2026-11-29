@@ -1,18 +1,18 @@
 // Preview the HTML body the way a mail client would.
 
-const STORAGE_KEY = "relay:message-preview";
+const STORAGE_KEY = "relay:message-preview"
 
 // Mirror the field defaults of MessagePreview.
-const DEFAULTS = { client: "gmail", theme: "light" };
+const DEFAULTS = { client: "gmail", theme: "light" }
 
-const root = document.querySelector("[data-message-preview]");
-const frame = root?.querySelector("[data-preview-frame]");
-const menu = root?.querySelector("#preview-command-menu");
-const summary = root?.querySelector("[data-preview-summary]");
-const toggle = root?.querySelector("#preview-theme-toggle");
-const trigger = root?.querySelector("#preview-options-trigger");
+const root = document.querySelector("[data-message-preview]")
+const frame = root?.querySelector("[data-preview-frame]")
+const menu = root?.querySelector("#preview-command-menu")
+const summary = root?.querySelector("[data-preview-summary]")
+const toggle = root?.querySelector("#preview-theme-toggle")
+const trigger = root?.querySelector("#preview-options-trigger")
 
-const THEMES = ["light", "dark"];
+const THEMES = ["light", "dark"]
 
 function themeIcons() {
   return Object.fromEntries(
@@ -20,7 +20,7 @@ function themeIcons() {
       icon.dataset.previewIcon,
       icon,
     ]),
-  );
+  )
 }
 
 function clientIcons() {
@@ -29,16 +29,16 @@ function clientIcons() {
       icon.dataset.previewClientIcon,
       icon,
     ]),
-  );
+  )
 }
 
 /** @returns {object} The stored mode, or an empty object when storage is refused. */
 function storedMode() {
   try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return stored && typeof stored === "object" ? stored : {};
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY))
+    return stored && typeof stored === "object" ? stored : {}
   } catch {
-    return {};
+    return {}
   }
 }
 
@@ -46,19 +46,19 @@ function storedMode() {
 function clientLabel(value) {
   const item = clientItems().find(
     (item) => item.getAttribute("data-preview-client") === value,
-  );
-  return item?.dataset.filter ?? value;
+  )
+  return item?.dataset.filter ?? value
 }
 
 function clientItems() {
-  return [...root.querySelectorAll("[data-preview-client]")];
+  return [...root.querySelectorAll("[data-preview-client]")]
 }
 
 function currentMode() {
   return {
     client: root.dataset.previewClient ?? DEFAULTS.client,
     theme: root.dataset.previewTheme ?? DEFAULTS.theme,
-  };
+  }
 }
 
 /**
@@ -70,78 +70,78 @@ function currentMode() {
  * @param {object} mode - The mode to show.
  */
 function frameUrl(mode) {
-  const url = new URL(frame.src);
+  const url = new URL(frame.src)
   for (const key of Object.keys(DEFAULTS)) {
     if (mode[key] === DEFAULTS[key]) {
-      url.searchParams.delete(key);
+      url.searchParams.delete(key)
     } else {
-      url.searchParams.set(key, mode[key]);
+      url.searchParams.set(key, mode[key])
     }
   }
-  return `${url.pathname}${url.search}`;
+  return `${url.pathname}${url.search}`
 }
 
 /** Show the mode in the frame, the check mark, the toggle, and the label. */
 function applyMode(mode) {
-  root.dataset.previewClient = mode.client;
-  root.dataset.previewTheme = mode.theme;
+  root.dataset.previewClient = mode.client
+  root.dataset.previewTheme = mode.theme
   for (const item of clientItems()) {
     item.dataset.checked = String(
       item.getAttribute("data-preview-client") === mode.client,
-    );
+    )
   }
-  toggle.setAttribute("aria-pressed", String(mode.theme === "dark"));
+  toggle.setAttribute("aria-pressed", String(mode.theme === "dark"))
   for (const [theme, icon] of Object.entries(themeIcons())) {
-    icon.hidden = theme !== mode.theme;
+    icon.hidden = theme !== mode.theme
   }
   for (const [client, icon] of Object.entries(clientIcons())) {
-    icon.hidden = client !== mode.client;
+    icon.hidden = client !== mode.client
   }
-  const url = frameUrl(mode);
+  const url = frameUrl(mode)
   if (frame.getAttribute("src") !== url) {
-    frame.src = url;
+    frame.src = url
   }
-  summary.textContent = clientLabel(mode.client);
+  summary.textContent = clientLabel(mode.client)
 }
 
 /** Show the mode and keep it for the next visit. */
 function keepMode(mode) {
-  applyMode(mode);
+  applyMode(mode)
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(mode));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(mode))
   } catch {
     // A refused storage only costs the mode of the next visit.
   }
 }
 
 if (root && frame && menu && summary && toggle && trigger) {
-  const restored = currentMode();
-  const stored = storedMode();
+  const restored = currentMode()
+  const stored = storedMode()
   if (
     clientItems().some(
       (item) => item.getAttribute("data-preview-client") === stored.client,
     )
   ) {
-    restored.client = stored.client;
+    restored.client = stored.client
   }
   if (THEMES.includes(stored.theme)) {
-    restored.theme = stored.theme;
+    restored.theme = stored.theme
   }
-  applyMode(restored);
+  applyMode(restored)
 
   menu.addEventListener("click", (event) => {
-    const target = event.target instanceof Element ? event.target : null;
-    const item = target?.closest("[data-preview-client]");
+    const target = event.target instanceof Element ? event.target : null
+    const item = target?.closest("[data-preview-client]")
     if (item) {
       keepMode({
         ...currentMode(),
         client: item.getAttribute("data-preview-client"),
-      });
+      })
     }
-  });
+  })
 
   toggle.addEventListener("click", () => {
-    const mode = currentMode();
-    keepMode({ ...mode, theme: mode.theme === "dark" ? "light" : "dark" });
-  });
+    const mode = currentMode()
+    keepMode({ ...mode, theme: mode.theme === "dark" ? "light" : "dark" })
+  })
 }

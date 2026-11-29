@@ -1,7 +1,7 @@
-import { highlightAll } from "microlighter";
+import { highlightAll } from "microlighter"
 
 for (const tabs of document.querySelectorAll(".tabs")) {
-  tabs.addEventListener("click", () => highlightAll());
+  tabs.addEventListener("click", () => highlightAll())
 }
 
-await highlightAll();
+await highlightAll()

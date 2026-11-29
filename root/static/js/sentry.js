@@ -1,9 +1,9 @@
-import * as Sentry from "@sentry/browser";
+import * as Sentry from "@sentry/browser"
 
-import { fetchUserProfile } from "#js/user-profile.js";
+import { fetchUserProfile } from "#js/user-profile.js"
 
 function readMetaContent(name) {
-  return document.querySelector(`meta[name="${name}"]`)?.content;
+  return document.querySelector(`meta[name="${name}"]`)?.content
 }
 
 const client = Sentry.init({
@@ -11,8 +11,8 @@ const client = Sentry.init({
   environment: readMetaContent("sentry-environment"),
   release: readMetaContent("sentry-release") || undefined,
   beforeSend(event) {
-    delete event.user;
-    return event;
+    delete event.user
+    return event
   },
   dataCollection: {
     userInfo: false,
@@ -28,17 +28,17 @@ const client = Sentry.init({
       useSentryUser: { email: "email", name: "name" },
     }),
   ],
-});
+})
 
 client?.on("beforeSendFeedback", ({ contexts }) => {
-  contexts.feedback.url = contexts.feedback.url?.replace(/[?#].*$/, "");
-});
+  contexts.feedback.url = contexts.feedback.url?.replace(/[?#].*$/, "")
+})
 
 client?.on("beforeSendSession", (session) => {
-  delete session.did;
-});
+  delete session.did
+})
 
 fetchUserProfile().then((user) => {
-  Sentry.setUser(user);
-  Sentry.getFeedback()?.createWidget();
-});
+  Sentry.setUser(user)
+  Sentry.getFeedback()?.createWidget()
+})

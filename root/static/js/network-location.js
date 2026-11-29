@@ -1,7 +1,7 @@
-import { LitElement, html } from "lit";
+import { LitElement, html } from "lit"
 
-const cache = new Map();
-const ENDPOINT = "https://ipwho.is/";
+const cache = new Map()
+const ENDPOINT = "https://ipwho.is/"
 
 /** Show the network behind an address, with an optional map. */
 export class NetworkLocation extends LitElement {
@@ -13,102 +13,102 @@ export class NetworkLocation extends LitElement {
     error: { state: true },
     loading: { state: true },
     mapReady: { state: true },
-  };
+  }
 
   constructor() {
-    super();
-    this.address = "";
-    this.map = false;
-    this.hideAddress = false;
-    this.details = null;
-    this.error = false;
-    this.loading = false;
-    this.mapReady = false;
-    this.visible = false;
-    this.pending = "";
+    super()
+    this.address = ""
+    this.map = false
+    this.hideAddress = false
+    this.details = null
+    this.error = false
+    this.loading = false
+    this.mapReady = false
+    this.visible = false
+    this.pending = ""
   }
 
   createRenderRoot() {
-    return this;
+    return this
   }
 
   connectedCallback() {
-    super.connectedCallback();
+    super.connectedCallback()
     // Dialogs keep their content out of view until opened, so the lookup
     // waits for the first paint instead of running for every message.
     this.observer = new IntersectionObserver(async (entries) => {
       if (entries.some((entry) => entry.isIntersecting)) {
-        this.observer.disconnect();
-        this.visible = true;
+        this.observer.disconnect()
+        this.visible = true
         if (this.map) {
           try {
-            await import("#js/location-map.js");
-            this.mapReady = true;
+            await import("#js/location-map.js")
+            this.mapReady = true
           } catch {
-            this.map = false;
+            this.map = false
           }
         }
-        this.lookup();
+        this.lookup()
       }
-    });
-    this.observer.observe(this);
+    })
+    this.observer.observe(this)
   }
 
   disconnectedCallback() {
-    this.observer?.disconnect();
-    super.disconnectedCallback();
+    this.observer?.disconnect()
+    super.disconnectedCallback()
   }
 
   updated(changedProperties) {
     if (changedProperties.has("address") && this.visible) {
-      this.lookup();
+      this.lookup()
     }
   }
 
   get labels() {
-    const labels = document.getElementById("transmission-profile")?.dataset ?? {};
+    const labels = document.getElementById("transmission-profile")?.dataset ?? {}
     return {
       unavailable: this.dataset.unavailable || labels.unavailable,
       retry: this.dataset.retry || labels.retry,
       map: this.dataset.map || labels.map,
-    };
+    }
   }
 
   async lookup() {
-    const address = this.address;
+    const address = this.address
     if (!address || this.pending === address) {
-      return;
+      return
     }
     if (cache.has(address)) {
-      this.details = cache.get(address);
-      this.error = false;
-      this.loading = false;
-      return;
+      this.details = cache.get(address)
+      this.error = false
+      this.loading = false
+      return
     }
-    this.pending = address;
-    this.loading = true;
-    this.error = false;
+    this.pending = address
+    this.loading = true
+    this.error = false
     try {
       const response = await fetch(`${ENDPOINT}${encodeURIComponent(address)}`, {
         referrerPolicy: "no-referrer",
         signal: AbortSignal.timeout(8000),
-      });
-      const data = await response.json();
+      })
+      const data = await response.json()
       if (!data.success) {
-        throw new Error(data.message || "lookup failed");
+        throw new Error(data.message || "lookup failed")
       }
-      cache.set(address, data);
+      cache.set(address, data)
       if (this.address === address) {
-        this.details = data;
+        this.details = data
       }
     } catch {
       if (this.address === address) {
-        this.error = true;
+        this.error = true
       }
     } finally {
       if (this.address === address) {
-        this.loading = false;
-        this.pending = "";
+        this.loading = false
+        this.pending = ""
       }
     }
   }
@@ -116,16 +116,16 @@ export class NetworkLocation extends LitElement {
   get location() {
     return [this.details?.city, this.details?.region, this.details?.country]
       .filter(Boolean)
-      .join(", ");
+      .join(", ")
   }
 
   get network() {
-    return this.details?.connection?.org || this.details?.connection?.isp;
+    return this.details?.connection?.org || this.details?.connection?.isp
   }
 
   renderMap() {
-    const { latitude, longitude } = this.details;
-    const label = `${this.labels.map || "Map"}: ${this.address}`;
+    const { latitude, longitude } = this.details
+    const label = `${this.labels.map || "Map"}: ${this.address}`
     return html`
       <location-map
         class="block aspect-[3/2] w-full border-b border-border"
@@ -133,7 +133,7 @@ export class NetworkLocation extends LitElement {
         data-longitude=${longitude}
         aria-label=${label}
       ></location-map>
-    `;
+    `
   }
 
   renderSkeleton() {
@@ -147,7 +147,7 @@ export class NetworkLocation extends LitElement {
           }
           <div class="skeleton h-5 w-40"></div>
         </div>
-      `;
+      `
     }
     return html`
       <div class="card gap-0 overflow-hidden p-0" data-size="sm">
@@ -157,7 +157,7 @@ export class NetworkLocation extends LitElement {
           <div class="skeleton h-3 w-40"></div>
         </header>
       </div>
-    `;
+    `
   }
 
   renderUnavailable() {
@@ -180,7 +180,7 @@ export class NetworkLocation extends LitElement {
           ${this.labels.retry || "Retry"}
         </button>
       </div>
-    `;
+    `
   }
 
   renderSummary() {
@@ -202,13 +202,13 @@ export class NetworkLocation extends LitElement {
             : ""
         }
       </div>
-    `;
+    `
   }
 
   renderCard() {
     const hasMap =
       typeof this.details.latitude === "number" &&
-      typeof this.details.longitude === "number";
+      typeof this.details.longitude === "number"
     return html`
       <div class="card gap-0 overflow-hidden ${hasMap ? "p-0" : ""}" data-size="sm">
         ${
@@ -230,21 +230,21 @@ export class NetworkLocation extends LitElement {
           }
         </header>
       </div>
-    `;
+    `
   }
 
   render() {
     if (!this.address) {
-      return html``;
+      return html``
     }
     if (this.loading) {
-      return this.renderSkeleton();
+      return this.renderSkeleton()
     }
     if (this.error || !this.details) {
-      return this.renderUnavailable();
+      return this.renderUnavailable()
     }
-    return this.map ? this.renderCard() : this.renderSummary();
+    return this.map ? this.renderCard() : this.renderSummary()
   }
 }
 
-customElements.define("network-location", NetworkLocation);
+customElements.define("network-location", NetworkLocation)
