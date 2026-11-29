@@ -94,7 +94,9 @@
         "package.json",
         "pnpm-lock.yaml"
       ],
-      "output": []
+      "output": [
+        "coverage-js/**"
+      ]
     }
   }
 }
