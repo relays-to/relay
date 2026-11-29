@@ -14,35 +14,35 @@ if (!fs.existsSync(importMapPath)) {
   );
 }
 
-const generated = JSON.parse(fs.readFileSync(importMapPath, "utf8"));
+const generatedImportMap = JSON.parse(fs.readFileSync(importMapPath, "utf8"));
 
-function servedUrl(filePath) {
+function toUrlPath(filePath) {
   return `/${path.relative(rootDir, filePath).split(path.sep).join("/")}`;
 }
 
 const imports = Object.fromEntries(
-  Object.entries(generated.imports).map(([specifier, url]) => [
+  Object.entries(generatedImportMap.imports).map(([specifier, url]) => [
     specifier,
     url.startsWith("./")
-      ? servedUrl(path.join(rootDir, "staticfiles/esm", url.slice(2)))
+      ? toUrlPath(path.join(rootDir, "staticfiles/esm", url.slice(2)))
       : url,
   ]),
 );
 
 // Dependencies the tests and the framework load directly, which esimport leaves out.
-imports.qunit = servedUrl(path.join(nodeModules, "qunit/qunit/esm/qunit.module.js"));
-imports["@web/test-runner-core/browser/session.js"] = servedUrl(
+imports.qunit = toUrlPath(path.join(nodeModules, "qunit/qunit/esm/qunit.module.js"));
+imports["@web/test-runner-core/browser/session.js"] = toUrlPath(
   path.join(nodeModules, "@web/test-runner-core/browser/session.js"),
 );
 
-const importMap = `<script type="importmap">${JSON.stringify({ imports })}</script>`;
+const importMapScript = `<script type="importmap">${JSON.stringify({ imports })}</script>`;
 
 // The runner injects a module script at the start of head, so the map goes in front of it.
 const importMapPlugin = {
   name: "relay-import-map",
   transform(context) {
     if (context.path === "/" && context.response.is("html")) {
-      context.body = context.body.replace("<head>", `<head>${importMap}`);
+      context.body = context.body.replace("<head>", `<head>${importMapScript}`);
     }
   },
 };

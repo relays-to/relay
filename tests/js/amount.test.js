@@ -1,7 +1,7 @@
 import QUnit from "qunit";
 import { RelayAmount } from "#js/amount.js";
 
-QUnit.module("relay-amount", {
+QUnit.module("#js/amount.js", {
   beforeEach() {
     this.lang = document.documentElement.lang;
   },

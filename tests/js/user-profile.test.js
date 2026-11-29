@@ -1,7 +1,7 @@
 import QUnit from "qunit";
 import { fetchUserProfile } from "#js/user-profile.js";
 
-QUnit.module("user-profile", {
+QUnit.module("#js/user-profile.js", {
   beforeEach() {
     this.meta = document.createElement("meta");
     this.meta.name = "user-profile-url";
@@ -25,10 +25,10 @@ QUnit.test("caches the first profile request", async (assert) => {
     });
   };
 
-  const first = await fetchUserProfile();
-  const second = await fetchUserProfile();
+  const profile = await fetchUserProfile();
+  const cachedProfile = await fetchUserProfile();
 
-  assert.deepEqual(first, { email: "ada@example.com" });
-  assert.strictEqual(second, first);
+  assert.deepEqual(profile, { email: "ada@example.com" });
+  assert.strictEqual(cachedProfile, profile);
   assert.strictEqual(calls, 1);
 });

@@ -1,7 +1,7 @@
 import QUnit from "qunit";
 import { IpAddress } from "#js/ip-address.js";
 
-QUnit.module("ip-address");
+QUnit.module("#js/ip-address.js");
 
 QUnit.test("opens the dialog", async (assert) => {
   const element = new IpAddress();

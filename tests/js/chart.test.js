@@ -1,7 +1,7 @@
 import QUnit from "qunit";
 import { toRgba } from "#abstract/chart.js";
 
-QUnit.module("chart", {
+QUnit.module("#abstract/chart.js", {
   afterEach() {
     document.documentElement.style.removeProperty("--qunit-color");
   },

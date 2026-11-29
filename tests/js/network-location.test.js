@@ -1,7 +1,7 @@
 import QUnit from "qunit";
 import { NetworkLocation } from "#js/network-location.js";
 
-QUnit.module("network-location");
+QUnit.module("#js/network-location.js");
 
 QUnit.test("joins the location parts", (assert) => {
   const element = new NetworkLocation();

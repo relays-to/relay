@@ -1,7 +1,7 @@
 import QUnit from "qunit";
 import "#js/amount.js";
 
-QUnit.module("price slider");
+QUnit.module("#js/start.js");
 
 QUnit.test("updates the volume and price", async (assert) => {
   document.getElementById("qunit-fixture").innerHTML = `
