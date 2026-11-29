@@ -2,7 +2,9 @@ import re
 from base64 import b64encode
 from hashlib import sha512
 
+import sentry_sdk
 from django.conf import settings
+from django.contrib.auth import SESSION_KEY
 from django.middleware.csp import (
     ContentSecurityPolicyMiddleware as DjangoContentSecurityPolicyMiddleware,
 )
@@ -69,3 +71,26 @@ class ContentSecurityPolicyMiddleware(DjangoContentSecurityPolicyMiddleware):
         ):
             response.headers["Integrity-Policy-Report-Only"] = self.INTEGRITY_POLICY
         return super().process_response(request, response)
+
+
+class SentryUserMiddleware:
+    """
+    Attach the signed-in user's primary key to reported exceptions.
+
+    Only the primary key is sent, not personal data such as email, username, or
+    IP address. This keeps the payload pseudonymous for GDPR.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_exception(self, request, exception):
+        # Read the session only on failure, so public pages stay I/O-free.
+        # This runs before Sentry's outer middleware reports the exception.
+        if request.session.session_key and (
+            user_id := request.session.get(SESSION_KEY)
+        ):
+            sentry_sdk.set_user({"id": str(user_id)})

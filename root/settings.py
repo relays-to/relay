@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/stable/ref/settings/
 import base64
 import datetime as dt
 import hashlib
+import logging
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -231,6 +232,7 @@ MIDDLEWARE = [
         if DEBUG and not TEST
         else []
     ),
+    "root.middleware.SentryUserMiddleware",
     "accounts.middleware.UserTimeZoneMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -639,10 +641,50 @@ if SENTRY_DSN:
             AsyncioIntegration(),
             ThreadingIntegration(),
             MCPIntegration(),
-            LoggingIntegration(capture_sentry_logs=True),
+            LoggingIntegration(event_level=logging.ERROR),
         ],
         release=SENTRY_RELEASE or None,
-        send_default_pii=False,
+        # GDPR: keep personal data out of Sentry.
+        data_collection={
+            # No automatic user identity.
+            "user_info": False,
+            # No request bodies, which can contain email content.
+            "http_bodies": [],
+            "graphql": {
+                "document": False,
+                "variables": False,
+            },
+            "gen_ai": {
+                "inputs": False,
+                "outputs": False,
+            },
+            # No MCP tool inputs or outputs, which can contain email content.
+            "mcp": {
+                "inputs": False,
+                "outputs": False,
+            },
+            # No SQL parameters, which can contain personal data.
+            "database_query_data": False,
+            # No queue message bodies, which can contain personal data.
+            "queues": False,
+            # Scrub sensitive local variables.
+            "stack_frame_variables": {"mode": "denylist"},
+            # Scrub sensitive headers, cookies, and query parameters.
+            "http_headers": {
+                "request": {
+                    "mode": "denylist",
+                    "terms": ["forwarded", "-ip", "remote-", "via", "-user"],
+                },
+            },
+            "cookies": {
+                "mode": "denylist",
+                "terms": ["forwarded", "-ip", "remote-", "via", "-user"],
+            },
+            "url_query_params": {
+                "mode": "denylist",
+                "terms": ["forwarded", "-ip", "remote-", "via", "-user"],
+            },
+        },
         traces_sample_rate=float(
             env("SENTRY_TRACES_SAMPLE_RATE", default="").strip() or "1.0"
         ),
