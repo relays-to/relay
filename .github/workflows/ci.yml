@@ -84,6 +84,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read
+      pull-requests: write
+      statuses: write
     steps:
       - uses: actions/checkout@v7.0.0
       - uses: actions/setup-node@v7
@@ -97,6 +100,17 @@ jobs:
         with:
           name: javascript-coverage
           path: coverage-js/lcov.info
+      - uses: getsentry/coverage-action@0.4.4
+        if: always()
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          files: coverage-js/lcov.info
+          coverage-format: lcov
+          enable-tests: false
+          flags: javascript
+          name: JavaScript
+          comment-key: javascript-coverage
+          post-pr-comment: true
   vendored:
     name: Check the vendored add-ons
     # Only a Docker bump can move these tags without touching the manifests.
