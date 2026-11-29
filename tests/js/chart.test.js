@@ -7,11 +7,11 @@ QUnit.module("#abstract/chart.js", {
   },
 });
 
-QUnit.test("converts a hex color and alpha", (assert) => {
+QUnit.test("convert a hex color and alpha", (assert) => {
   assert.strictEqual(toRgba("#ff0000", 0.5), "rgba(255, 0, 0, 0.5)");
 });
 
-QUnit.test("resolves a CSS custom property", (assert) => {
+QUnit.test("resolve a CSS custom property", (assert) => {
   document.documentElement.style.setProperty("--qunit-color", "#00ff00");
 
   assert.strictEqual(toRgba("var(--qunit-color)"), "rgba(0, 255, 0, 1)");

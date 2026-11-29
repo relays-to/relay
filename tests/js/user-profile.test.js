@@ -15,7 +15,7 @@ QUnit.module("#js/user-profile.js", {
   },
 });
 
-QUnit.test("caches the first profile request", async (assert) => {
+QUnit.test("cache the first profile request", async (assert) => {
   let calls = 0;
   globalThis.fetch = async () => {
     calls += 1;
@@ -30,5 +30,5 @@ QUnit.test("caches the first profile request", async (assert) => {
 
   assert.deepEqual(profile, { email: "ada@example.com" });
   assert.strictEqual(cachedProfile, profile);
-  assert.strictEqual(calls, 1);
+  assert.strictEqual(calls, 1, "fetch the profile once");
 });

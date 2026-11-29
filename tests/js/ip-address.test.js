@@ -3,7 +3,7 @@ import { IpAddress } from "#js/ip-address.js";
 
 QUnit.module("#js/ip-address.js");
 
-QUnit.test("opens the dialog", async (assert) => {
+QUnit.test("open the dialog", async (assert) => {
   const element = new IpAddress();
   element.address = "203.0.113.7";
   document.getElementById("qunit-fixture").append(element);
@@ -19,7 +19,7 @@ QUnit.test("opens the dialog", async (assert) => {
   assert.true(opened);
 });
 
-QUnit.test("closes only on a backdrop click", async (assert) => {
+QUnit.test("close only on a backdrop click", async (assert) => {
   const element = new IpAddress();
   element.address = "203.0.113.7";
   document.getElementById("qunit-fixture").append(element);
@@ -33,8 +33,8 @@ QUnit.test("closes only on a backdrop click", async (assert) => {
   };
 
   element.closeOnBackdrop({ target: card, currentTarget: dialog });
-  assert.false(closed);
+  assert.false(closed, "click inside the card");
 
   element.closeOnBackdrop({ target: dialog, currentTarget: dialog });
-  assert.true(closed);
+  assert.true(closed, "click the backdrop");
 });

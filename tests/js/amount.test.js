@@ -10,7 +10,7 @@ QUnit.module("#js/amount.js", {
   },
 });
 
-QUnit.test("formats the amount for the page language", async (assert) => {
+QUnit.test("format the amount for the page language", async (assert) => {
   document.documentElement.lang = "de-DE";
   const element = new RelayAmount();
   element.amount = 0.69;
@@ -19,5 +19,6 @@ QUnit.test("formats the amount for the page language", async (assert) => {
 
   await element.updateComplete;
 
+  // Chrome separates the symbol with a narrow no-break space.
   assert.strictEqual(element.shadowRoot.textContent.replace(/\s/g, " "), "0,69 €");
 });
