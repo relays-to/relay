@@ -14,6 +14,8 @@ import base64
 import datetime as dt
 import hashlib
 import logging
+import os
+import socket
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -644,6 +646,7 @@ if SENTRY_DSN:
             LoggingIntegration(event_level=logging.ERROR),
         ],
         release=SENTRY_RELEASE or None,
+        server_name=os.environ.get("POD_NAME") or socket.gethostname(),
         # GDPR: keep personal data out of Sentry.
         data_collection={
             # No automatic user identity.

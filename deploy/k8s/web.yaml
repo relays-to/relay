@@ -102,6 +102,10 @@ spec:
             - --max-tasks-jitter
             - "100"
           env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
             - name: HOSTNAME
               valueFrom:
                 secretKeyRef: {name: relay-infra, key: HOSTNAME}
@@ -163,6 +167,10 @@ spec:
             - --max-tasks-jitter
             - "100"
           env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
             - name: HOSTNAME
               valueFrom:
                 secretKeyRef: {name: relay-infra, key: HOSTNAME}
