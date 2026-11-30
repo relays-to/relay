@@ -6,7 +6,7 @@ from django.tasks import DEFAULT_TASK_QUEUE_NAME, task
 from django.urls import reverse
 from threadmill.retry import ExponentialBackoff
 
-from .indexing import IndexNow
+from .indexing import IndexNow, RateLimitError
 
 
 @task(
@@ -14,7 +14,7 @@ from .indexing import IndexNow
     retry=ExponentialBackoff(
         base_delay=dt.timedelta(seconds=10),
         max_retries=3,
-        expected_exceptions=(httpx.TransportError, IndexNow.RateLimitError),
+        expected_exceptions=(httpx.TransportError, RateLimitError),
     ),
 )
 def submit_domain_check(name: str) -> None:

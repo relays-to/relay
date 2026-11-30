@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from well_known.indexing import IndexNow
+from well_known.indexing import IndexNow, RateLimitError
 
 
 class Response:
@@ -56,7 +56,7 @@ def test_submit__raises_a_rate_limit_error(monkeypatch, settings):
         "well_known.indexing.httpx.post", lambda *args, **kwargs: response
     )
 
-    with pytest.raises(IndexNow.RateLimitError):
+    with pytest.raises(RateLimitError):
         IndexNow.submit("https://relay.example/domain-check/example.com/")
 
     assert not response.raised
