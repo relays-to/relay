@@ -2,7 +2,7 @@
 name: Deliverability
 description: Keep your mail out of spam, handle bounces, and understand delivery retries
 author: Johannes Maron
-modified_at: 2026-11-24
+modified_at: 2026-11-30
 ---
 
 # Deliverability
@@ -47,6 +47,9 @@ In both cases, relay sets the message to `bounced`, a hard bounce, and
 suppresses the address. Later submissions to that address get the
 `suppressed` status. The SMTP transaction still replies with `250`, so your
 application does not retry.
+
+relay checks the list again when delivery starts. A message that waits for a
+requested delivery time can therefore get the `suppressed` status.
 
 relay stores each entry as a salted SHA-256 hash. relay can compare an
 address with the list but cannot read the address back.

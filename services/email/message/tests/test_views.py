@@ -1,8 +1,11 @@
+import datetime as dt
+
 import pytest
 from django.apps import apps
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 
 from domains.models import Domain
 
@@ -134,3 +137,49 @@ class TestMessageListView:
 
         assert response.status_code == 200
         assert 'data-dialog="dlg-test-email"' in empty_state(response)
+
+    def test_get__shows_the_requested_delivery_time_for_a_pending_message(
+        self, admin_client, org
+    ):
+        outgoing = apps.get_model("msa", "OutgoingMessage")
+        domain = Domain.objects.create(name="example.com", org=org)
+        scheduled_at = timezone.now() + dt.timedelta(hours=2)
+        outgoing.objects.create(
+            org=org,
+            domain=domain,
+            mail_from="alice@example.com",
+            rcpt_to="bob@example.com",
+            status=outgoing.Status.PENDING,
+            scheduled_at=scheduled_at,
+        )
+
+        response = admin_client.get(f"/org/{org.slug}/email/messages/")
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "#tabler-clock" in content
+        assert f'datetime="{timezone.localtime(scheduled_at).isoformat()}"' in content
+
+    def test_get__shows_the_creation_time_of_a_delivered_message(
+        self, admin_client, org
+    ):
+        outgoing = apps.get_model("msa", "OutgoingMessage")
+        domain = Domain.objects.create(name="example.com", org=org)
+        message = outgoing.objects.create(
+            org=org,
+            domain=domain,
+            mail_from="alice@example.com",
+            rcpt_to="bob@example.com",
+            status=outgoing.Status.SENT,
+            scheduled_at=timezone.now() + dt.timedelta(hours=2),
+        )
+
+        response = admin_client.get(f"/org/{org.slug}/email/messages/")
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "#tabler-clock" not in content
+        assert (
+            f'datetime="{timezone.localtime(message.created_at).isoformat()}"'
+            in content
+        )

@@ -174,7 +174,16 @@
               {{ message.status_display }}
             </span>
           </div>
-          {% timestamp message.created_at %}
+          {% with scheduled_at=message|scheduled_at %}
+            {% if message.status == "pending" and scheduled_at %}
+              <span class="inline-flex items-center gap-1">
+                {% tabler name="clock" size="3.5" %}
+                {% timestamp scheduled_at %}
+              </span>
+            {% else %}
+              {% timestamp message.created_at %}
+            {% endif %}
+          {% endwith %}
         </aside>
       </a>
     {% empty %}

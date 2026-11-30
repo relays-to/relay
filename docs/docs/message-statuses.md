@@ -2,7 +2,7 @@
 name: Message statuses
 description: Read the status of an outgoing or incoming message and its delivery attempts
 author: Johannes Maron
-modified_at: 2026-11-24
+modified_at: 2026-11-30
 ---
 
 # Message statuses
@@ -35,13 +35,13 @@ stateDiagram-v2
 
 | Status         | Meaning                                                                                                                               | What to do                                                                                                     |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `pending`      | relay stored the message. The scan or delivery is not finished.                                                                       | Wait. Read the transmissions if the status does not change.                                                    |
+| `pending`      | relay stored the message. The scan or delivery is not finished, or relay waits for the requested delivery time.                       | Wait. Read the transmissions if the status does not change.                                                    |
 | `held`         | The spam or malware scan held the message. relay did not deliver it.                                                                  | Read the scan result. If it is a spam hold, click **Release and send**.                                        |
 | `sent`         | A recipient mail server accepted the message.                                                                                         | Nothing. A late bounce report can still change the status to `bounced`.                                        |
 | `soft_bounced` | A recipient server rejected the message with a temporary 4xx reply, and the retries ran out.                                          | Nothing. The condition is temporary. The recipient stays off the suppression list. Send again later if needed. |
 | `bounced`      | A recipient server rejected the message permanently. relay calls this a hard bounce.                                                  | The recipient is on the suppression list. Remove the entry only if the mailbox accepts mail again.             |
 | `failed`       | relay did not deliver the message after all retries and no host sent a 4xx reply. A configuration error or MTA-STS can also end here. | Open the transmissions and read the reply from each host.                                                      |
-| `suppressed`   | The recipient was on the suppression list at submission.                                                                              | relay did not deliver the message. Remove the address from the list to send again.                             |
+| `suppressed`   | The recipient was on the suppression list at submission or at delivery.                                                               | relay did not deliver the message. Remove the address from the list to send again.                             |
 | `sandboxed`    | The message came from a sandbox credential. relay did not deliver it.                                                                 | Nothing. The message is a test message.                                                                        |
 | `dropped`      | relay suspended the organization, so it dropped the queued message.                                                                   | Contact support.                                                                                               |
 
@@ -113,6 +113,7 @@ it.
 Open a message from the **Message log**. The detail page shows:
 
 - The status badge and the scan result.
+- The clock badge with the requested delivery time while a message waits.
 - The sender, recipient, and subject.
 - The transmissions with their status and time.
 - The message body and the headers.
@@ -166,6 +167,10 @@ below it.
 
 A sandbox message carries a blue **sandbox** badge beside its status while it
 is pending or held. The `sandboxed` status uses the same blue.
+
+A message with a requested delivery time carries a clock badge beside its
+status while it is pending. The message list shows the requested time
+instead of the creation time, but only while the message is pending.
 
 ## Related pages
 

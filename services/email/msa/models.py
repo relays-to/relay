@@ -28,20 +28,25 @@ class OutgoingMessageQuerySet(models.QuerySet):
     def release(self) -> int:
         """Release held spam messages and return how many moved."""
         with transaction.atomic():
-            pks = list(
+            rows = list(
                 self.select_for_update(skip_locked=True)
                 .filter(
                     status=OutgoingMessage.Status.HELD,
                     virus_action=VirusAction.CLEAN,
                 )
-                .values_list("pk", flat=True)
+                .values_list("pk", "scheduled_at")
             )
-            if released := self.filter(pk__in=pks).update(
+            if released := self.filter(pk__in=[pk for pk, _ in rows]).update(
                 status=OutgoingMessage.Status.PENDING,
                 modified_at=timezone.now(),
             ):
                 transaction.on_commit(
-                    lambda: [deliver_message.enqueue(message_id=str(pk)) for pk in pks]
+                    lambda: [
+                        deliver_message.using(run_after=scheduled_at).enqueue(
+                            message_id=str(pk)
+                        )
+                        for pk, scheduled_at in rows
+                    ]
                 )
         return released
 
@@ -89,6 +94,15 @@ class OutgoingMessage(Message):
         help_text=_(
             "Whether a sandbox credential submitted the message, which "
             "relay never transmits."
+        ),
+    )
+    scheduled_at = models.DateTimeField(
+        _("scheduled at"),
+        null=True,
+        blank=True,
+        help_text=_(
+            "Delivery time requested by the X-Send-After header. "
+            "A past time sends the message immediately."
         ),
     )
 

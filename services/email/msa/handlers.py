@@ -1,8 +1,11 @@
 """Store and submit outgoing mail."""
 
 import base64
+import datetime as dt
 import logging
 from email import message_from_bytes
+from email.parser import BytesHeaderParser
+from email.utils import parsedate_to_datetime
 
 from aiosmtpd.smtp import TLSSetupException
 from asgiref.sync import sync_to_async
@@ -25,22 +28,74 @@ from .tasks import check_outgoing_spam, deliver_message
 logger = logging.getLogger(__name__)
 
 
-def add_feedback_id(raw_bytes: bytes, org: Organization, domain: Domain) -> bytes:
+class SendAfterFormatError(ValueError):
+    MESSAGES_BY_REASON = {
+        "repeated": "X-Send-After must appear once",
+        "invalid_timestamp": "X-Send-After is not a valid timestamp",
+        "naive_timestamp": "X-Send-After has no timezone",
+        "overflow": "X-Send-After is out of range",
+        "far_ahead": "X-Send-After is more than 7 days ahead",
+    }
+
+    def __init__(self, reason: str) -> None:
+        self.message = self.MESSAGES_BY_REASON[reason]
+        super().__init__(self.message)
+
+
+class SendAfterHeader:
+    HEADER = "X-Send-After"
+    MAX_DELAY = dt.timedelta(days=7)
+
+    @classmethod
+    def parse(cls, raw_bytes: bytes) -> dt.datetime | None:
+        """
+        Return the delivery time requested in the X-Send-After field.
+
+        Accepts an RFC 5322 date or an ISO 8601 timestamp that carries a
+        UTC offset. An offset of -0000 means UTC. A time in the past is
+        valid.
+
+        Raises `SendAfterFormatError` when the field appears more than
+        once, has no offset, cannot be read, is out of range, or lands
+        more than seven days ahead.
+        """
+        if values := BytesHeaderParser().parsebytes(raw_bytes).get_all(cls.HEADER):
+            if len(values) > 1:
+                raise SendAfterFormatError("repeated")
+            value = decode_header_value(values[0])
+            try:
+                scheduled_at = parsedate_to_datetime(value)
+            except ValueError:
+                try:
+                    scheduled_at = dt.datetime.fromisoformat(value)
+                except ValueError as error:
+                    raise SendAfterFormatError("invalid_timestamp") from error
+            if timezone.is_naive(scheduled_at):
+                if not value.rstrip().endswith("-0000"):
+                    raise SendAfterFormatError("naive_timestamp")
+                scheduled_at = scheduled_at.replace(tzinfo=dt.UTC)
+            try:
+                scheduled_at = scheduled_at.astimezone(dt.UTC)
+            except OverflowError as error:
+                raise SendAfterFormatError("overflow") from error
+            if scheduled_at > timezone.now() + cls.MAX_DELAY:
+                raise SendAfterFormatError("far_ahead")
+        else:
+            scheduled_at = None
+        return scheduled_at
+
+
+def remove_header_fields(raw_bytes: bytes, name: str) -> bytes:
     """
-    Prepend the relay Feedback-ID header, replacing customer-supplied ones.
+    Return a raw message without the named metadata entry.
 
-    The identifiers are the sending domain, the organization, and the mail
-    type, followed by the SenderId that stays the same for every message.
-    Providers aggregate FBL data per identifier, so a value that changes
-    with each message would never be reported.
+    Every match goes, together with its folded continuation lines. The
+    body stays byte for byte. When the name does not occur, the input
+    comes back unchanged.
     """
-    header = f"Feedback-ID: {domain.sender_domain}:{org.pk}:tx:relay\015\012"
-    return header.encode("ascii") + remove_feedback_id_headers(raw_bytes)
-
-
-def remove_feedback_id_headers(raw_bytes: bytes) -> bytes:
-    """Return raw_bytes without customer-supplied Feedback-ID headers."""
+    field = name.lower().encode("ascii")
     kept = []
+    removed = False
     in_headers = True
     deleting = False
     for line in raw_bytes.splitlines(keepends=True):
@@ -52,11 +107,29 @@ def remove_feedback_id_headers(raw_bytes: bytes) -> bytes:
         elif deleting and line[:1] in b" \t":
             pass
         else:
-            name = line.partition(b":")[0]
-            deleting = name.lower().rstrip(b" \t") == b"feedback-id"
-            if not deleting:
+            deleting = line.partition(b":")[0].lower().rstrip(b" \t") == field
+            if deleting:
+                removed = True
+            else:
                 kept.append(line)
-    return b"".join(kept)
+    return b"".join(kept) if removed else raw_bytes
+
+
+class FeedbackID:
+    HEADER = "Feedback-ID"
+
+    @classmethod
+    def add(cls, raw_bytes: bytes, org: Organization, domain: Domain) -> bytes:
+        """
+        Prepend the relay Feedback-ID header, replacing customer-supplied ones.
+
+        The identifiers are the sending domain, the organization, and the mail
+        type, followed by the SenderId that stays the same for every message.
+        Providers aggregate FBL data per identifier, so a value that changes
+        with each message would never be reported.
+        """
+        header = f"{cls.HEADER}: {domain.sender_domain}:{org.pk}:tx:relay\015\012"
+        return header.encode("ascii") + remove_header_fields(raw_bytes, cls.HEADER)
 
 
 class SMTPHandler(ProxyProtocolMixin):
@@ -184,6 +257,7 @@ def store_outgoing_message(
     started_at,
     is_system_mail=False,
     message_pk=None,
+    scheduled_at=None,
 ):
     """
     Store an outgoing message with its submission record.
@@ -209,6 +283,7 @@ def store_outgoing_message(
             domain=domain,
             credential=credential,
             is_sandbox=is_sandbox,
+            scheduled_at=scheduled_at,
             status=status,
             headers=OutgoingMessage.headers_from_raw(raw_bytes),
             raw_body=SimpleUploadedFile(
@@ -250,7 +325,7 @@ def submit_relay_message(
     message_pk renders the body against the ID the message will carry, so a
     message can link to its own transmission trace.
     """
-    raw_bytes = add_feedback_id(email.message().as_bytes(), org, domain)
+    raw_bytes = FeedbackID.add(email.message().as_bytes(), org, domain)
     raw_bytes = sign_message(raw_bytes, domain)
     return store_outgoing_message(
         org=org,
@@ -302,10 +377,17 @@ def process_message(
     ):
         return "550 Sender domain not registered"
 
+    try:
+        scheduled_at = SendAfterHeader.parse(raw_bytes)
+    except SendAfterFormatError as error:
+        return f"550 {error.message}"
+    if scheduled_at:
+        raw_bytes = remove_header_fields(raw_bytes, SendAfterHeader.HEADER)
+
     if SuppressionEntry.objects.is_suppressed(credential.org, rcpt_to):
         # Suppressed mail never leaves relay, so relay mints no Feedback-ID
         # and the stored copy carries none.
-        raw_bytes = remove_feedback_id_headers(raw_bytes)
+        raw_bytes = remove_header_fields(raw_bytes, FeedbackID.HEADER)
         message = store_outgoing_message(
             org=credential.org,
             rcpt_to=rcpt_to,
@@ -330,7 +412,7 @@ def process_message(
     if credential.org.suspended_at:
         return "550 Account suspended due to sender reputation"
 
-    raw_bytes = add_feedback_id(raw_bytes, credential.org, domain)
+    raw_bytes = FeedbackID.add(raw_bytes, credential.org, domain)
     raw_bytes = sign_message(raw_bytes, domain)
     store_outgoing_message(
         org=credential.org,
@@ -343,5 +425,6 @@ def process_message(
         client_ip=client_ip,
         raw_bytes=raw_bytes,
         started_at=started_at,
+        scheduled_at=scheduled_at,
     )
     return "250 OK"

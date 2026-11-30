@@ -148,10 +148,11 @@ def deliver_message(message_id):
     Deliver a queued outgoing message to its recipients.
 
     A message that already reached a final status is never transmitted.
-    Drop the message instead when the org is suspended. A temporary failure
+    Suppress it instead when the recipient is on the suppression list. Drop
+    the message instead when the org is suspended. A temporary failure
     keeps the status pending, and the last attempt ends it failed.
     """
-    from .models import OutgoingMessage
+    from .models import OutgoingMessage, SuppressionEntry
 
     message = OutgoingMessage.objects.select_related("domain", "org").get(pk=message_id)
     if message.status != OutgoingMessage.Status.PENDING:
@@ -160,6 +161,10 @@ def deliver_message(message_id):
             message,
             message.status,
         )
+        return
+    if SuppressionEntry.objects.is_suppressed(message.org, message.rcpt_to):
+        message.status = OutgoingMessage.Status.SUPPRESSED
+        message.save(update_fields=["status", "modified_at"])
         return
     if message.org.suspended_at:
         record_drop(message, SUSPENSION_OUTPUT)
@@ -564,7 +569,9 @@ def check_outgoing_spam(message_pk, client_ip):
         ]
     )
     if not is_spam:
-        deliver_message.enqueue(message_id=str(message.pk))
+        deliver_message.using(run_after=message.scheduled_at).enqueue(
+            message_id=str(message.pk)
+        )
 
 
 class DsnAction(StrEnum):
