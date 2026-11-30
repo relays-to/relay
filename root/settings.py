@@ -380,6 +380,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 HOSTNAME = env("HOSTNAME", default="localhost")
 PLATFORM_DOMAIN = env("PLATFORM_DOMAIN", default=HOSTNAME.split(":")[0])
 PLATFORM_URL = f"{'http' if DEBUG else 'https'}://{HOSTNAME}"
+INDEXNOW_KEY = env("INDEXNOW_KEY", default="")
 
 STORAGE_DOMAIN = env("STORAGE_DOMAIN", default=f"storage.{PLATFORM_DOMAIN}")
 if AWS_STORAGE_BUCKET_NAME:
