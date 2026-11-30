@@ -1878,7 +1878,7 @@ requires-dist = [
     { name = "sentry-sdk", specifier = ">=3.0.1" },
     { name = "servestatic", specifier = ">=4.5" },
     { name = "starlette", specifier = ">=1.10" },
-    { name = "threadmill", extras = ["redis", "sentry"], specifier = ">=0.11" },
+    { name = "threadmill", extras = ["redis", "sentry"], specifier = ">=0.12" },
     { name = "validators", specifier = ">=0.36" },
 ]
 
@@ -1897,7 +1897,7 @@ dev = [
     { name = "pytest-randomly", specifier = ">=5.1" },
     { name = "pytest-sugar", specifier = ">=1.1.1" },
     { name = "pytest-xdist", specifier = ">=3.8" },
-    { name = "threadmill", extras = ["inspector"], specifier = ">=0.11" },
+    { name = "threadmill", extras = ["inspector"], specifier = ">=0.12" },
 ]
 test = [
     { name = "django-coverage-plugin", specifier = ">=3.2.2" },
@@ -2097,15 +2097,15 @@ wheels = [
 
 [[package]]
 name = "threadmill"
-version = "0.11.0"
+version = "0.12.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2d/54/311c92cc8aef4111e56dfd1af10274a2aef7789812edb02645bbf586ac6b/threadmill-0.11.0.tar.gz", hash = "sha256:be101ba4d674fc383df4341e53c716c9c3b4ca559c9b71b4aa15fd446d6976ef", size = 42510, upload-time = "2026-11-26T15:44:09.989Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ca/73/c0405f7c1cba706d556c6195eca1ab1f1b92c6bcfa1938afb1edb0f40510/threadmill-0.12.0.tar.gz", hash = "sha256:48839abe38b9e70de52ddba934fdb091a646aaa0c05c26c2f4d72e55e21ffad7", size = 44962, upload-time = "2026-11-30T08:59:14.999Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6f/e3/c62a1caa149cff18240e5f8e9f2ae1e987df942666dc922232365782496b/threadmill-0.11.0-py3-none-any.whl", hash = "sha256:35f78fa78ea342ccd7dc391822638447b8ca0b79acfe769aedb162509804afe9", size = 43793, upload-time = "2026-11-26T15:44:08.971Z" },
+    { url = "https://files.pythonhosted.org/packages/fc/9a/8d8daebdadb17968fbefc810c5a7974ee8693c859d90c4c41cb91f4f6092/threadmill-0.12.0-py3-none-any.whl", hash = "sha256:9666f6176b2e96dada1e4e721cc5187e29c970198737407645c04f067e959b46", size = 46478, upload-time = "2026-11-30T08:59:13.847Z" },
 ]
 
 [package.optional-dependencies]
