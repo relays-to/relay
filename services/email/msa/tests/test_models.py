@@ -1,3 +1,4 @@
+import datetime as dt
 import secrets
 from unittest.mock import ANY, patch
 
@@ -259,10 +260,37 @@ class TestOutgoingMessageRelease:
         ):
             assert OutgoingMessage.objects.release() == 2
 
-        assert {call.kwargs["message_id"] for call in task.enqueue.call_args_list} == {
-            str(first.pk),
-            str(second.pk),
-        }
+        assert [enqueue_call.kwargs for enqueue_call in task.using.call_args_list] == [
+            {"run_after": None},
+            {"run_after": None},
+        ]
+        assert {
+            enqueue_call.kwargs["message_id"]
+            for enqueue_call in task.using.return_value.enqueue.call_args_list
+        } == {str(first.pk), str(second.pk)}
+
+    def test_release__keeps_the_requested_delivery_time(
+        self, org, user, django_capture_on_commit_callbacks
+    ):
+        scheduled_at = timezone.now() + dt.timedelta(hours=2)
+        message = make_message(
+            org,
+            user,
+            status=OutgoingMessage.Status.HELD,
+            virus_action=VirusAction.CLEAN,
+            scheduled_at=scheduled_at,
+        )
+
+        with (
+            patch("services.email.msa.models.deliver_message") as task,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            assert OutgoingMessage.objects.release() == 1
+
+        task.using.assert_called_once_with(run_after=scheduled_at)
+        task.using.return_value.enqueue.assert_called_once_with(
+            message_id=str(message.pk)
+        )
 
     def test_release__does_not_enqueue_when_nothing_matches(
         self, org, user, django_capture_on_commit_callbacks
@@ -280,7 +308,7 @@ class TestOutgoingMessageRelease:
         ):
             assert OutgoingMessage.objects.release() == 0
 
-        task.enqueue.assert_not_called()
+        task.using.assert_not_called()
 
 
 @pytest.mark.django_db

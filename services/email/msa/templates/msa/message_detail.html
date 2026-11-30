@@ -1,5 +1,13 @@
 {% extends "message/message_detail.html" %}
 {% load i18n abstract message %}
+{% block status_badges %}
+  {% if message.status == "pending" and message|scheduled_at %}
+    <span class="badge" data-size="sm" data-variant="outline">
+      {% tabler name="clock" size=None %}
+      {% timestamp message|scheduled_at %}
+    </span>
+  {% endif %}
+{% endblock %}
 {% block status_actions %}
   {% if message.can_release %}
     <form method="post" action="{% url 'msa:message-release' org.slug message.pk %}" class="m-0">

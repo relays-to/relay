@@ -441,6 +441,29 @@ class TestDeliverMessage:
         assert transmission.code == 550
         assert transmission.output == "550 Account suspended due to sender reputation"
 
+    def test_deliver_message__suppresses_message_to_a_suppressed_recipient(
+        self, user, org
+    ):
+        message = OutgoingMessage.objects.create(
+            org=org,
+            rcpt_to="bob@example.com",
+            mail_from="alice@example.com",
+            domain=Domain.objects.get(org=org),
+        )
+        message.raw_body.save("test.eml", ContentFile(b"test"), save=False)
+        message.save()
+        SuppressionEntry.objects.create_or_update(org=org, email="bob@example.com")
+        modified_at = message.modified_at
+
+        with patch("services.email.msa.tasks.aiosmtplib.SMTP") as mock_smtp:
+            deliver_message.func(message_id=str(message.id))
+
+        mock_smtp.assert_not_called()
+        message.refresh_from_db()
+        assert message.status == OutgoingMessage.Status.SUPPRESSED
+        assert message.modified_at > modified_at
+        assert not Transmission.objects.filter(message=message).exists()
+
     def test_deliver_message__skips_message_with_final_status(self, user, org):
         message = OutgoingMessage.objects.create(
             org=org,
@@ -1058,7 +1081,10 @@ class TestCheckOutgoingSpam:
         ):
             check_outgoing_spam.func(message_pk=str(msg.id), client_ip="")
 
-        mock_deliver.enqueue.assert_called_once_with(message_id=str(msg.pk))
+        mock_deliver.using.assert_called_once_with(run_after=None)
+        mock_deliver.using.return_value.enqueue.assert_called_once_with(
+            message_id=str(msg.pk)
+        )
         msg.refresh_from_db()
         assert msg.status == OutgoingMessage.Status.PENDING
         assert msg.spam_score == 0.0
@@ -1083,11 +1109,43 @@ class TestCheckOutgoingSpam:
         ):
             check_outgoing_spam.func(message_pk=str(msg.id), client_ip="")
 
-        mock_deliver.enqueue.assert_called_once_with(message_id=str(msg.pk))
+        mock_deliver.using.assert_called_once_with(run_after=None)
+        mock_deliver.using.return_value.enqueue.assert_called_once_with(
+            message_id=str(msg.pk)
+        )
         msg.refresh_from_db()
         assert msg.status == OutgoingMessage.Status.PENDING
         assert msg.spam_score == 0.0
         assert not Transmission.objects.filter(message=msg).exists()
+
+    def test_check_outgoing_spam__defers_delivery_to_the_scheduled_time(
+        self, user, org
+    ):
+        domain = Domain.objects.get(org=org)
+        scheduled_at = timezone.now() + dt.timedelta(hours=1)
+        msg = OutgoingMessage.objects.create(
+            org=org,
+            rcpt_to="bob@example.com",
+            mail_from="alice@example.com",
+            domain=domain,
+            scheduled_at=scheduled_at,
+        )
+        msg.raw_body.save("test.eml", ContentFile(b"clean body"), save=False)
+        msg.save()
+
+        with (
+            patch(
+                "services.email.msa.tasks.check_message",
+                return_value=SpamResult(score=0.0),
+            ),
+            patch("services.email.msa.tasks.deliver_message") as mock_deliver,
+        ):
+            check_outgoing_spam.func(message_pk=str(msg.id), client_ip="")
+
+        mock_deliver.using.assert_called_once_with(run_after=scheduled_at)
+        mock_deliver.using.return_value.enqueue.assert_called_once_with(
+            message_id=str(msg.pk)
+        )
 
 
 class TestParseDeliveryStatus:

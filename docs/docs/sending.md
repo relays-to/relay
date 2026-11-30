@@ -2,7 +2,7 @@
 name: Sending
 description: Connect your application over SMTP and submit your first message
 author: Johannes Maron
-modified_at: 2026-11-18
+modified_at: 2026-11-30
 ---
 
 # Sending
@@ -86,7 +86,9 @@ flowchart TD
     B -- No --> C[535 Authentication failed]
     B -- Yes --> D{From-domain belongs to your organization?}
     D -- No --> E[550 Sender domain not registered]
-    D -- Yes --> F{Recipient on the suppression list?}
+    D -- Yes --> S{X-Send-After time valid?}
+    S -- No --> T[550 with the error message]
+    S -- Yes --> F{Recipient on the suppression list?}
     F -- Yes --> G[Store as suppressed and reply with 250]
     F -- No --> H{Billing active, or recipient is a member?}
     H -- No --> I[550 Recipient not allowed without active billing]
@@ -120,6 +122,50 @@ external recipients.
 If relay suspends your organization for sender reputation, submissions fail
 with `550 Account suspended due to sender reputation`.
 
+## Schedule a message
+
+To deliver a message later, add an `X-Send-After` header with the delivery
+time.
+
+1. Choose a time within the next 7 days. relay rejects later times.
+2. Write the time as an RFC 5322 date or an ISO 8601 timestamp. Include a
+   timezone offset. Use `-0000` for UTC.
+3. Add one `X-Send-After` header to the message.
+4. Send the message as usual. relay scans it now and delivers it at or after
+   the chosen time.
+
+For example:
+
+```text
+X-Send-After: Tue, 01 Dec 2026 12:00:00 +0100
+X-Send-After: 2026-12-01T12:00:00+01:00
+```
+
+Set the header like any other header. This Python example uses the standard
+library:
+
+```python
+from email.message import EmailMessage
+
+message = EmailMessage()
+message["From"] = "billing@acme.com"
+message["To"] = "kim@example.net"
+message["Subject"] = "Invoice reminder"
+message["X-Send-After"] = "2026-12-01T12:00:00+01:00"
+message.set_content("Your invoice is due tomorrow.")
+```
+
+relay removes the header before delivery. The recipient never sees it.
+
+A time in the past is valid. relay delivers the message at once.
+
+After relay accepts the message, you cannot change the time. You cannot stop
+the message.
+
+If the scan holds the message, relay keeps the chosen time. **Release and
+send** delivers it at or after that time. If the time has passed, relay
+delivers at once.
+
 ## SMTP replies
 
 | Reply                                              | Meaning                                                                                   | What to do                                                                                 |
@@ -144,6 +190,9 @@ relay then does these steps:
 2. Looks up the recipient MX hosts.
 3. Attempts delivery to each host.
 4. Records every attempt in the message log.
+
+A message with an `X-Send-After` header waits for the requested time between
+the scan and the lookup. See **Schedule a message**.
 
 If the scan holds the message, relay does not deliver it. The message gets
 the `held` status. Open the message detail page. Then click **Release and
@@ -173,6 +222,7 @@ production.
 | `535 Authentication failed`        | Wrong organization slug or key.                        | Copy the slug from the dashboard. Create a new key if you lost the old one. |
 | `530 Authentication required`      | The application sent AUTH before STARTTLS.             | Use STARTTLS or port 465.                                                   |
 | `550 Sender domain not registered` | The From-domain is not verified for this organization. | Add the domain or use the managed domain.                                   |
+| `550 X-Send-After ...`             | The scheduled time is invalid.                         | Fix the value. Read **Schedule a message**.                                 |
 | The message stays `pending`        | Delivery retries are in progress.                      | Open the message detail page and read the transmissions.                    |
 | The message is `held`              | The spam or malware scan held it.                      | Read the scan result. Release spam holds only.                              |
 

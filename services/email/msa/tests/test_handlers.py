@@ -1,4 +1,5 @@
 import base64
+import datetime as dt
 import logging
 import secrets
 from email import message_from_bytes
@@ -13,9 +14,11 @@ from django.utils import timezone
 from domains.models import Domain
 from services.email.message.models import Transmission
 from services.email.msa.handlers import (
+    FeedbackID,
     ImplicitTLSHandler,
+    SendAfterFormatError,
+    SendAfterHeader,
     SMTPHandler,
-    add_feedback_id,
     authenticate,
     process_message,
     store_outgoing_message,
@@ -41,21 +44,21 @@ SENDER_DOMAIN = SimpleNamespace(sender_domain="mail.relay.example.com")
 FEEDBACK_ID_HEADER = b"Feedback-ID: mail.relay.example.com:9:tx:relay\r\n"
 
 
-class TestAddFeedbackId:
-    def test_add_feedback_id__prepends_the_relay_header(self):
+class TestFeedbackID:
+    def test_add__prepends_the_relay_header(self):
         original = make_email("alice@example.com", "bob@example.com").as_bytes()
 
-        result = add_feedback_id(original, ORG, SENDER_DOMAIN)
+        result = FeedbackID.add(original, ORG, SENDER_DOMAIN)
 
         assert result == FEEDBACK_ID_HEADER + original
 
-    def test_add_feedback_id__stays_the_same_for_every_message(self):
-        first = add_feedback_id(
+    def test_add__stays_the_same_for_every_message(self):
+        first = FeedbackID.add(
             make_email("alice@example.com", "bob@example.com").as_bytes(),
             ORG,
             SENDER_DOMAIN,
         )
-        second = add_feedback_id(
+        second = FeedbackID.add(
             make_email("carol@example.com", "dave@example.com").as_bytes(),
             ORG,
             SENDER_DOMAIN,
@@ -64,12 +67,12 @@ class TestAddFeedbackId:
         assert first.startswith(FEEDBACK_ID_HEADER)
         assert second.startswith(FEEDBACK_ID_HEADER)
 
-    def test_add_feedback_id__replaces_customer_header(self):
+    def test_add__replaces_customer_header(self):
         message = make_email("alice@example.com", "bob@example.com")
         message["Feedback-ID"] = "customer-id"
         original = message.as_bytes()
 
-        result = add_feedback_id(original, ORG, SENDER_DOMAIN)
+        result = FeedbackID.add(original, ORG, SENDER_DOMAIN)
 
         assert result.count(b"Feedback-ID:") == 1
         assert b"customer-id" not in result
@@ -77,7 +80,7 @@ class TestAddFeedbackId:
         body = original.split(b"\n\n", 1)[1]
         assert result.endswith(b"\n\n" + body)
 
-    def test_add_feedback_id__removes_folded_customer_header(self):
+    def test_add__removes_folded_customer_header(self):
         original = (
             b"From: alice@example.com\r\n"
             b"Feedback-ID: customer\r\n one\r\n"
@@ -86,7 +89,7 @@ class TestAddFeedbackId:
             b"Hello"
         )
 
-        result = add_feedback_id(original, ORG, SENDER_DOMAIN)
+        result = FeedbackID.add(original, ORG, SENDER_DOMAIN)
 
         assert result.count(b"Feedback-ID:") == 1
         assert b"customer" not in result
@@ -94,7 +97,7 @@ class TestAddFeedbackId:
         assert result.startswith(FEEDBACK_ID_HEADER)
         assert result.endswith(b"To: bob@example.com\r\n\r\nHello")
 
-    def test_add_feedback_id__removes_every_customer_header(self):
+    def test_add__removes_every_customer_header(self):
         original = (
             b"Feedback-ID: first\r\n"
             b"Feedback-ID: second\r\n"
@@ -104,7 +107,7 @@ class TestAddFeedbackId:
             b"Hello"
         )
 
-        result = add_feedback_id(original, ORG, SENDER_DOMAIN)
+        result = FeedbackID.add(original, ORG, SENDER_DOMAIN)
 
         assert result.count(b"Feedback-ID:") == 1
         assert b"first" not in result
@@ -114,7 +117,7 @@ class TestAddFeedbackId:
             b"From: alice@example.com\r\nTo: bob@example.com\r\n\r\nHello"
         )
 
-    def test_add_feedback_id__removes_obs_form_customer_header_with_fold(self):
+    def test_add__removes_obs_form_customer_header_with_fold(self):
         original = (
             b"From: alice@example.com\r\n"
             b"Feedback-ID : tenant\r\n"
@@ -124,14 +127,14 @@ class TestAddFeedbackId:
             b"Hello"
         )
 
-        result = add_feedback_id(original, ORG, SENDER_DOMAIN)
+        result = FeedbackID.add(original, ORG, SENDER_DOMAIN)
 
         assert b"tenant" not in result
         assert b"continuation" not in result
         assert FEEDBACK_ID_HEADER in result
         assert result.endswith(b"To: bob@example.com\r\n\r\nHello")
 
-    def test_add_feedback_id__keeps_lookalike_headers(self):
+    def test_add__keeps_lookalike_headers(self):
         original = (
             b"From: alice@example.com\r\n"
             b"X-Feedback-ID: x-tenant\r\n"
@@ -141,12 +144,72 @@ class TestAddFeedbackId:
             b"Hello"
         )
 
-        result = add_feedback_id(original, ORG, SENDER_DOMAIN)
+        result = FeedbackID.add(original, ORG, SENDER_DOMAIN)
 
         assert result.startswith(FEEDBACK_ID_HEADER)
         assert b"X-Feedback-ID: x-tenant\r\n" in result
         assert b"Feedback-ID-Legacy: legacy\r\n" in result
         assert result.endswith(b"To: bob@example.com\r\n\r\nHello")
+
+
+def make_send_after_raw(*values: str) -> bytes:
+    headers = "".join(f"X-Send-After: {value}\r\n" for value in values)
+    return f"{headers}\r\nHello".encode()
+
+
+class TestSendAfterHeaderParse:
+    def test_parse__returns_none_without_the_header(self):
+        raw = make_email("alice@example.com", "bob@example.com").as_bytes()
+
+        assert SendAfterHeader.parse(raw) is None
+
+    def test_parse__reads_an_rfc_5322_date(self):
+        raw = make_send_after_raw("Tue, 01 Dec 2026 12:00:00 +0100")
+
+        assert SendAfterHeader.parse(raw) == dt.datetime(2026, 12, 1, 11, tzinfo=dt.UTC)
+
+    def test_parse__reads_an_iso_8601_date(self):
+        raw = make_send_after_raw("2026-12-01T12:00:00+01:00")
+
+        assert SendAfterHeader.parse(raw) == dt.datetime(2026, 12, 1, 11, tzinfo=dt.UTC)
+
+    def test_parse__rejects_a_date_without_a_timezone(self):
+        raw = make_send_after_raw("2026-12-01T12:00:00")
+
+        with pytest.raises(SendAfterFormatError, match="has no timezone"):
+            SendAfterHeader.parse(raw)
+
+    def test_parse__treats_the_unknown_offset_as_utc(self):
+        raw = make_send_after_raw("Tue, 01 Dec 2026 12:00:00 -0000")
+
+        assert SendAfterHeader.parse(raw) == dt.datetime(2026, 12, 1, 12, tzinfo=dt.UTC)
+
+    def test_parse__rejects_an_unparseable_date(self):
+        raw = make_send_after_raw("not a date")
+
+        with pytest.raises(SendAfterFormatError, match="not a valid timestamp"):
+            SendAfterHeader.parse(raw)
+
+    def test_parse__rejects_a_repeated_header(self):
+        raw = make_send_after_raw(
+            "2026-12-01T12:00:00+00:00", "2026-12-02T12:00:00+00:00"
+        )
+
+        with pytest.raises(SendAfterFormatError, match="must appear once"):
+            SendAfterHeader.parse(raw)
+
+    def test_parse__rejects_more_than_seven_days_ahead(self):
+        scheduled_at = dt.datetime.now(dt.UTC) + dt.timedelta(days=8)
+        raw = make_send_after_raw(scheduled_at.isoformat())
+
+        with pytest.raises(SendAfterFormatError, match="more than 7 days ahead"):
+            SendAfterHeader.parse(raw)
+
+    def test_parse__rejects_a_date_the_utc_conversion_cannot_hold(self):
+        raw = make_send_after_raw("9999-12-31T23:59:59-05:00")
+
+        with pytest.raises(SendAfterFormatError, match="out of range"):
+            SendAfterHeader.parse(raw)
 
 
 class TestHandleData:
@@ -678,6 +741,61 @@ class TestProcessMessage:
         assert not outgoing.is_sandbox
         assert stored["Feedback-ID"] == f"{domain.sender_domain}:{org.pk}:tx:relay"
         assert any(name == "DKIM-Signature" for name, _ in outgoing.headers)
+
+    async def test_process_message__stores_the_requested_delivery_time(
+        self,
+        user,
+        org,
+    ):
+
+        domain = await Domain.objects.aget(org=org, is_managed=True)
+        credential, _ = MsaCredential.objects.create_with_key(org=org)
+        mail_from = f"alice@{domain.name}"
+        scheduled_at = timezone.now() + dt.timedelta(hours=1)
+        message = make_email(mail_from, user.email)
+        message["X-Send-After"] = scheduled_at.isoformat()
+
+        with patch("services.email.msa.handlers.check_outgoing_spam"):
+            result = await process_message(
+                mail_from,
+                user.email,
+                message.as_bytes(),
+                credential,
+                False,
+                "",
+                timezone.now(),
+            )
+
+        outgoing = await OutgoingMessage.objects.aget(org=org)
+        assert result == "250 OK"
+        assert outgoing.scheduled_at == scheduled_at
+        assert b"X-Send-After" not in outgoing.raw_body.read()
+        assert not any(name == "X-Send-After" for name, _ in outgoing.headers)
+
+    async def test_process_message__rejects_a_malformed_send_after_header(
+        self,
+        user,
+        org,
+    ):
+
+        domain = await Domain.objects.aget(org=org, is_managed=True)
+        credential, _ = MsaCredential.objects.create_with_key(org=org)
+        mail_from = f"alice@{domain.name}"
+        message = make_email(mail_from, user.email)
+        message["X-Send-After"] = "not a date"
+
+        result = await process_message(
+            mail_from,
+            user.email,
+            message.as_bytes(),
+            credential,
+            False,
+            "",
+            timezone.now(),
+        )
+
+        assert result == "550 X-Send-After is not a valid timestamp"
+        assert not await OutgoingMessage.objects.filter(org=org).aexists()
 
 
 @pytest.mark.django_db

@@ -1,3 +1,4 @@
+import datetime as dt
 import re
 from email import message_from_bytes, policy
 from email.message import EmailMessage
@@ -9,6 +10,7 @@ from django.contrib.messages import get_messages
 from django.core.files.base import ContentFile
 from django.templatetags.static import static
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.html import escape
 from django.utils.http import http_date
 
@@ -40,6 +42,7 @@ def make_message(org, user, **kwargs):
         subject=kwargs.get("subject", "Test"),
         status=kwargs.get("status", OutgoingMessage.Status.PENDING),
         virus_action=kwargs.get("virus_action", ""),
+        scheduled_at=kwargs.get("scheduled_at"),
     )
     raw = EmailMessage()
     raw["From"] = msg.mail_from
@@ -72,6 +75,17 @@ class TestMessageDetailView:
         assert (
             response.headers["Cache-Control"] == "private, max-age=5, must-revalidate"
         )
+
+    def test_get__shows_the_scheduled_delivery_badge(self, admin_client, org, user):
+        scheduled_at = timezone.now() + dt.timedelta(hours=2)
+        msg = make_message(org, user, scheduled_at=scheduled_at)
+
+        response = admin_client.get(f"/org/{org.slug}/email/messages/{msg.id}")
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "#tabler-clock" in content
+        assert f'datetime="{timezone.localtime(scheduled_at).isoformat()}"' in content
 
     def test_get__not_modified_when_etag_matches(self, admin_client, org, user):
         msg = make_message(org, user)

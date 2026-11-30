@@ -25,6 +25,7 @@
             <span class="status" data-variant="{{ message.status_badge_variant }}">
               {{ message.status_display|capfirst }}
             </span>
+            {% block status_badges %}{% endblock %}
             {% if message|is_sandbox and message.status != "sandboxed" %}
               {% include "message/_sandbox_badge.html" %}
             {% endif %}

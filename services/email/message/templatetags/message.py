@@ -1,5 +1,7 @@
 """Email syntax highlighting template filter."""
 
+import datetime as dt
+
 from django import template
 from django.utils.safestring import mark_safe
 from pygments import highlight
@@ -33,6 +35,20 @@ def is_sandbox(message) -> bool:
         return bool(message.is_sandbox)
     outgoing = getattr(message, "outgoingmessage", None)
     return bool(outgoing and outgoing.is_sandbox)
+
+
+@register.filter
+def scheduled_at(message) -> dt.datetime | None:
+    """
+    Return the delivery time the sender requested, if any.
+
+    A shared queryset returns base `Message` instances, so a list view
+    selects the outgoing child with `select_related("outgoingmessage")`.
+    """
+    if hasattr(message, "scheduled_at"):
+        return message.scheduled_at
+    outgoing = getattr(message, "outgoingmessage", None)
+    return outgoing.scheduled_at if outgoing else None
 
 
 @register.filter
