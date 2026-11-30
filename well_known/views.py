@@ -2,9 +2,10 @@ import datetime as dt
 
 from django.conf import settings
 from django.contrib.sitemaps.views import index, sitemap
-from django.http import JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.template import loader
 from django.urls import reverse
+from django.utils.crypto import constant_time_compare
 from django.views import generic
 
 from abstract.scopes import scopes
@@ -158,6 +159,15 @@ class SitemapSectionView(CacheControlMixin, generic.View):
 
     def get(self, request, section, sitemaps, *args, **kwargs):
         return sitemap(request, sitemaps=sitemaps, section=section)
+
+
+class IndexNowKeyView(generic.View):
+    """Serve the token that proves ownership of the domain to search engines."""
+
+    def get(self, request, key, *args, **kwargs):
+        if constant_time_compare(key, settings.INDEXNOW_KEY):
+            return HttpResponse(settings.INDEXNOW_KEY, content_type="text/plain")
+        raise Http404
 
 
 class OAuthProtectedResourceView(CacheControlMixin, generic.View):

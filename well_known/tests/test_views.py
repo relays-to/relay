@@ -1,6 +1,9 @@
 import pytest
 from django.apps import apps
+from django.http import Http404
 from django.urls import reverse
+
+from well_known import views
 
 
 class TestRobotsTxt:
@@ -204,3 +207,22 @@ class TestSitemapSection:
         )
 
         assert response.headers["Last-Modified"]
+
+
+class TestIndexNowKey:
+    def test_get__returns_the_configured_key(self, client, settings):
+        settings.INDEXNOW_KEY = "secret"
+
+        response = client.get(
+            reverse("well_known:indexnow-key", kwargs={"key": "secret"})
+        )
+
+        assert response.status_code == 200
+        assert "text/plain" in response["Content-Type"]
+        assert response.content.decode() == "secret"
+
+    def test_get__unknown_key_raises_404(self, rf, settings):
+        settings.INDEXNOW_KEY = "secret"
+
+        with pytest.raises(Http404):
+            views.IndexNowKeyView.as_view()(rf.get("/guess.txt"), key="guess")

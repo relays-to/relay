@@ -29,6 +29,11 @@ urlpatterns = [
     path("llms.txt", views.LlmsTxtView.as_view(), name="llms-txt"),
     path("llms-full.txt", views.LlmsFullTxtView.as_view(), name="llms-full-txt"),
     path(
+        "<str:key>.txt",
+        views.IndexNowKeyView.as_view(),
+        name="indexnow-key",
+    ),
+    path(
         "sitemap.xml",
         views.SitemapIndexView.as_view(),
         {"sitemaps": sitemaps},
