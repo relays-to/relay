@@ -5,6 +5,10 @@ import httpx
 from django.conf import settings
 
 
+class RateLimitError(Exception):
+    """IndexNow asked the caller to slow down."""
+
+
 class IndexNow:
     """
     Notify participating search engines that a page changed.
@@ -14,9 +18,6 @@ class IndexNow:
     """
 
     ENDPOINT = "https://api.indexnow.org/indexnow"
-
-    class RateLimitError(Exception):
-        """IndexNow asked the caller to slow down."""
 
     @classmethod
     def submit(cls, url: str) -> None:
@@ -31,5 +32,5 @@ class IndexNow:
             timeout=10,
         )
         if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-            raise cls.RateLimitError
+            raise RateLimitError
         response.raise_for_status()
