@@ -518,20 +518,23 @@ wheels = [
 
 [[package]]
 name = "django-crontask"
-version = "2.2.0"
+version = "2.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "apscheduler" },
     { name = "django" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/16/9a/0a627154f19de340271882278b323001f5f209450dba2765981406a687d1/django_crontask-2.2.0.tar.gz", hash = "sha256:602a9c661f8382d8161758bfbc7ad6b52c7d47eda6471a15ba3ad0b469e68731", size = 10033, upload-time = "2026-10-10T22:03:35.192Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8e/e5/764373ba80c4a4c01b332542b110f8915de95ed44f7be2294ec07ddd80de/django_crontask-2.3.0.tar.gz", hash = "sha256:4703aa9af059f8714b6483e672ce53b54a23c5a58f135ffbb23f40c91c611333", size = 13266, upload-time = "2026-12-02T21:36:35.931Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/14/09/cb2643099f4c7371999a2d4d67887e2b94eb137e285d867cb9f8c2b87e70/django_crontask-2.2.0-py3-none-any.whl", hash = "sha256:ddcba084fa9aaaf99c89e9f40bdaab74c15da3d3e02e887e84a00ce91ae7c5dd", size = 10371, upload-time = "2026-10-10T22:03:33.879Z" },
+    { url = "https://files.pythonhosted.org/packages/ac/5d/f1eaee48b6039e22ed5e02ca25ed9eba3b4e3f759d2bdba17f2e679c7137/django_crontask-2.3.0-py3-none-any.whl", hash = "sha256:3592535f2957db889a421360ed8255ddcb04bde1e736b37c458cf7cd190928ea", size = 13771, upload-time = "2026-12-02T21:36:34.698Z" },
 ]
 
 [package.optional-dependencies]
 redis = [
     { name = "redis" },
+]
+tui = [
+    { name = "textual" },
 ]
 
 [[package]]
@@ -1804,6 +1807,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "django-coverage-plugin" },
+    { name = "django-crontask", extra = ["tui"] },
     { name = "django-debug-toolbar" },
     { name = "django-devbar" },
     { name = "pytest" },
@@ -1816,6 +1820,7 @@ dev = [
     { name = "pytest-randomly" },
     { name = "pytest-sugar" },
     { name = "pytest-xdist" },
+    { name = "rich" },
     { name = "threadmill", extra = ["inspector"] },
 ]
 test = [
@@ -1842,7 +1847,7 @@ requires-dist = [
     { name = "django", specifier = ">=6.1.3,<6.2" },
     { name = "django-allauth", extras = ["idp-oidc", "socialaccount"], specifier = ">=65.23" },
     { name = "django-cmdbar", specifier = ">=0.1.1" },
-    { name = "django-crontask", specifier = ">=2.2" },
+    { name = "django-crontask", specifier = ">=2.3" },
     { name = "django-environ", specifier = ">=0.14" },
     { name = "django-esm", specifier = ">=0.12" },
     { name = "django-health-check", extras = ["atlassian", "crontask", "psutil", "redis", "rss", "threadmill"], specifier = ">=4.11.4" },
@@ -1868,14 +1873,15 @@ requires-dist = [
     { name = "sentry-sdk", specifier = ">=3.0.1" },
     { name = "servestatic", specifier = ">=4.5" },
     { name = "starlette", specifier = ">=1.10" },
-    { name = "structlog", specifier = ">=26.1.0" },
-    { name = "threadmill", extras = ["redis", "sentry"], specifier = ">=0.12" },
+    { name = "structlog", specifier = ">=26.1" },
+    { name = "threadmill", extras = ["redis", "sentry"], specifier = ">=0.12.2" },
     { name = "validators", specifier = ">=0.36" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "django-coverage-plugin", specifier = ">=3.2.2" },
+    { name = "django-crontask", extras = ["tui"], specifier = ">=2.3" },
     { name = "django-debug-toolbar", specifier = ">=8" },
     { name = "django-devbar", specifier = ">=1" },
     { name = "pytest", specifier = ">=9.2" },
@@ -1888,7 +1894,8 @@ dev = [
     { name = "pytest-randomly", specifier = ">=5.1" },
     { name = "pytest-sugar", specifier = ">=1.1.1" },
     { name = "pytest-xdist", specifier = ">=3.8" },
-    { name = "threadmill", extras = ["inspector"], specifier = ">=0.12" },
+    { name = "rich", specifier = ">=15" },
+    { name = "threadmill", extras = ["inspector"], specifier = ">=0.12.2" },
 ]
 test = [
     { name = "django-coverage-plugin", specifier = ">=3.2.2" },
@@ -2097,15 +2104,15 @@ wheels = [
 
 [[package]]
 name = "threadmill"
-version = "0.12.0"
+version = "0.12.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ca/73/c0405f7c1cba706d556c6195eca1ab1f1b92c6bcfa1938afb1edb0f40510/threadmill-0.12.0.tar.gz", hash = "sha256:48839abe38b9e70de52ddba934fdb091a646aaa0c05c26c2f4d72e55e21ffad7", size = 44962, upload-time = "2026-11-30T08:59:14.999Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/08/96/bcc964c1fa6d838c039c0c5d3d1e1d655f9d10ce088e9b84f39eaf52f907/threadmill-0.12.2.tar.gz", hash = "sha256:aa58878c6b1c8e8e9d7d0624a5b5a12c954a1e1bc663185a10fd5eb31ca93896", size = 45289, upload-time = "2026-12-02T22:29:59.83Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fc/9a/8d8daebdadb17968fbefc810c5a7974ee8693c859d90c4c41cb91f4f6092/threadmill-0.12.0-py3-none-any.whl", hash = "sha256:9666f6176b2e96dada1e4e721cc5187e29c970198737407645c04f067e959b46", size = 46478, upload-time = "2026-11-30T08:59:13.847Z" },
+    { url = "https://files.pythonhosted.org/packages/d3/0f/28cdb7dacd7666ad9b139c5fab90e1ca654f234a29c7d598d6cf16cc9e8f/threadmill-0.12.2-py3-none-any.whl", hash = "sha256:3564a1feed0fdec964490bc3510706b9b069388702de5cd6e63ef7e5278cc4ff", size = 46477, upload-time = "2026-12-02T22:29:58.702Z" },
 ]
 
 [package.optional-dependencies]

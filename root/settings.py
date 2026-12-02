@@ -598,14 +598,21 @@ LOGGING = {
     "formatters": {
         # Mirrors granian.log.config.json.
         "json": {"()": "abstract.logging.json_formatter"},
+        "console": {"()": "abstract.logging.console_formatter"},
     },
     "handlers": {
         "console": {
             "class": "logging.StreamHandler",
-            "formatter": "json",
+            "formatter": "console" if DEBUG else "json",
         },
+        "null": {"class": "logging.NullHandler"},
     },
     "loggers": {
+        # Django logs every task state transition. threadmill logs them too.
+        "django.tasks": {
+            "handlers": ["null"],
+            "propagate": False,
+        },
         "mail.log": {
             "level": "WARNING",
         },

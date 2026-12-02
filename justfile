@@ -93,6 +93,11 @@ worker:
         --queues ingress egress delivery default \
         --workers 2 --threads 4
 
+# Run the local cron scheduler.
+[group('local')]
+crontask:
+    uv run --env-file .env python manage.py crontask
+
 # Create a relocatable venv, because the app reuses and moves worktrees.
 [group('quality')]
 create-venv:

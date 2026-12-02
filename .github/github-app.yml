@@ -9,6 +9,8 @@ scripts:
       just serve
   - name: Worker
     command: just worker
+  - name: Cron
+    command: just crontask
   - name: Dump test data
     command: just dump-fixtures
     disabled: true

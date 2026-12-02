@@ -1,11 +1,11 @@
-"""Structured JSON logging shared by Django and Granian."""
+"""Logging configuration shared by Django and Granian."""
 
 import logging
 
 import structlog
 
-# Runs for structlog events and for records from the standard library. The
-# final rename gives Dozzle the `message` key it reads.
+# Runs for structlog events and for records from the standard library.
+# Renderers format exceptions themselves, so never add format_exc_info here.
 PROCESSORS = [
     structlog.contextvars.merge_contextvars,
     structlog.stdlib.add_log_level,
@@ -14,8 +14,6 @@ PROCESSORS = [
     structlog.stdlib.PositionalArgumentsFormatter(),
     structlog.processors.TimeStamper(fmt="iso", utc=True, key="time"),
     structlog.processors.StackInfoRenderer(),
-    structlog.processors.format_exc_info,
-    structlog.processors.EventRenamer("message"),
 ]
 
 
@@ -35,6 +33,34 @@ def configure_structlog() -> None:
 def json_formatter() -> logging.Formatter:
     """Build the formatter for Django's and Granian's logging config."""
     return structlog.stdlib.ProcessorFormatter(
-        processor=structlog.processors.JSONRenderer(),
+        # JSON cannot serialise `exc_info`, and Dozzle reads `message`.
+        processors=[
+            structlog.processors.format_exc_info,
+            structlog.processors.EventRenamer("message"),
+            structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+            structlog.processors.JSONRenderer(),
+        ],
         foreign_pre_chain=PROCESSORS,
     )
+
+
+def console_formatter() -> logging.Formatter:
+    """Build the colorized formatter for local development."""
+    return structlog.stdlib.ProcessorFormatter(
+        processors=[
+            drop_queued_message,
+            structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+            structlog.dev.ConsoleRenderer(
+                timestamp_key="time",
+                exception_formatter=structlog.dev.rich_traceback,
+            ),
+        ],
+        foreign_pre_chain=PROCESSORS,
+    )
+
+
+def drop_queued_message(logger, name, event_dict):
+    """Drop the duplicate `message` that QueueHandler adds to worker records."""
+    if event_dict.get("message") == event_dict.get("event"):
+        event_dict.pop("message")
+    return event_dict
