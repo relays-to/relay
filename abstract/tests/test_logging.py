@@ -34,7 +34,7 @@ def test_json_formatter__formats_exceptions():
     with pytest.raises(ValueError, match="boom") as error:
         raise ValueError("boom")
     record = logging.LogRecord(
-        "demo", logging.ERROR, __file__, 1, "Failed", (), error.exc_info
+        "demo", logging.ERROR, __file__, 1, "Failed", (), error.value
     )
 
     assert "ValueError: boom" in format_record(record)["exception"]
