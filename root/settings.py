@@ -25,6 +25,7 @@ from cryptography.hazmat.primitives import serialization
 from django.tasks import DEFAULT_TASK_QUEUE_NAME
 from django.utils.csp import CSP
 
+from abstract.logging import configure_structlog
 from services.mcp.keys import development_signing_key
 
 env = environ.Env(
@@ -587,20 +588,16 @@ SOCIALACCOUNT_QUERY_EMAIL = True  # linking reads the provider's verified addres
 
 # Logging
 # https://docs.djangoproject.com/en/stable/topics/logging/
+# https://www.structlog.org/en/stable/standard-library.html
 
-# Mirrors granian.log.config.json.
-JSON_LOG_FORMATTER = {
-    "()": "pythonjsonlogger.json.JsonFormatter",
-    "fmt": ["levelname", "name", "message"],
-    "rename_fields": {"levelname": "level", "name": "logger"},
-    "timestamp": True,
-}
+configure_structlog()
 
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {
-        "json": JSON_LOG_FORMATTER,
+        # Mirrors granian.log.config.json.
+        "json": {"()": "abstract.logging.json_formatter"},
     },
     "handlers": {
         "console": {
