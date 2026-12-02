@@ -6,17 +6,7 @@
       "fmt": "%(message)s"
     },
     "json": {
-      "()": "pythonjsonlogger.json.JsonFormatter",
-      "fmt": [
-        "levelname",
-        "name",
-        "message"
-      ],
-      "rename_fields": {
-        "levelname": "level",
-        "name": "logger"
-      },
-      "timestamp": true
+      "()": "abstract.logging.json_formatter"
     }
   },
   "handlers": {
