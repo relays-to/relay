@@ -155,6 +155,12 @@
 	}
 }
 
+# www is an alias, not a second origin. The redirect keeps sessions, CSRF
+# tokens and the OAuth callback on the canonical host.
+www.{$HOSTNAME} {
+	redir https://{$HOSTNAME}{uri} permanent
+}
+
 smtp.{$HOSTNAME} {
 	respond "OK" 200
 }
