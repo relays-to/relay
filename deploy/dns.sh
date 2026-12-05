@@ -51,10 +51,11 @@ zone_record_names() {
     printf '%s\n' "@" "*" ns1 ns2 mx1 mx2 smtp
 }
 
-# The hostnames the zone answers for. The wildcard covers pg, redis and the
-# storage host, so a name without a record of its own still resolves.
+# The hostnames the zone answers for. The wildcard covers www, pg, redis and
+# the storage host, so a name without a record of its own still resolves.
 platform_hostnames() {
-    printf '%s\n' "$RELAY_HOSTNAME" "ns1.$RELAY_HOSTNAME" "ns2.$RELAY_HOSTNAME" \
+    printf '%s\n' "$RELAY_HOSTNAME" "www.$RELAY_HOSTNAME" \
+        "ns1.$RELAY_HOSTNAME" "ns2.$RELAY_HOSTNAME" \
         "mx1.$RELAY_HOSTNAME" "mx2.$RELAY_HOSTNAME" "smtp.$RELAY_HOSTNAME" \
         "pg.$RELAY_HOSTNAME" "redis.$RELAY_HOSTNAME" "$STORAGE_HOSTNAME"
 }
