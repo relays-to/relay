@@ -101,7 +101,7 @@ repos:
         files: ^.*(Container|Docker)file.*$
         args: ["--write", "--newline"]
   - repo: https://github.com/koalaman/shellcheck-precommit
-    rev: v0.11.0
+    rev: v0.12.0
     hooks:
       - id: shellcheck
         # Follow the modules the deploy steps source, which sit next to them.
