@@ -1,10 +1,12 @@
 - name: Microsoft 365
+  security_domain: microsoft.com
   country_code: US
   country_name: United States
   suffixes:
     - mail.protection.outlook.com
     - outlook.com
 - name: Google Workspace
+  security_domain: google.com
   country_code: US
   country_name: United States
   suffixes:
@@ -12,18 +14,21 @@
     - google.com
     - googlemail.com
 - name: Amazon
+  security_domain: aws.amazon.com
   country_code: US
   country_name: United States
   suffixes:
     - amazonaws.com
     - awsapps.com
 - name: Apple iCloud
+  security_domain: apple.com
   country_code: US
   country_name: United States
   suffixes:
     - mail.icloud.com
     - icloud.com
 - name: Cloudflare Email Routing
+  security_domain: cloudflare.com
   country_code: US
   country_name: United States
   suffixes:
@@ -39,6 +44,7 @@
   suffixes:
     - barracudanetworks.com
 - name: Cisco
+  security_domain: cisco.com
   country_code: US
   country_name: United States
   suffixes:
@@ -49,6 +55,7 @@
   suffixes:
     - mimecast.com
 - name: Zoho
+  security_domain: zoho.com
   country_code: IN
   country_name: India
   suffixes:
@@ -56,6 +63,7 @@
     - zoho.eu
     - zohomail.com
 - name: Proton
+  security_domain: proton.me
   country_code: CH
   country_name: Switzerland
   suffixes:
@@ -68,6 +76,7 @@
   suffixes:
     - mailbox.org
 - name: IONOS
+  security_domain: ionos.com
   country_code: DE
   country_name: Germany
   suffixes:
@@ -76,12 +85,14 @@
     - 1and1.com
     - kundenserver.de
 - name: Hetzner
+  security_domain: hetzner.com
   country_code: DE
   country_name: Germany
   suffixes:
     - your-server.de
     - hetzner.com
 - name: OVHcloud
+  security_domain: ovhcloud.com
   country_code: FR
   country_name: France
   suffixes:
@@ -94,6 +105,7 @@
   suffixes:
     - scaleway.com
 - name: Infomaniak
+  security_domain: infomaniak.com
   country_code: CH
   country_name: Switzerland
   suffixes:
@@ -112,12 +124,14 @@
   suffixes:
     - posteo.de
 - name: Fastmail
+  security_domain: fastmail.com
   country_code: AU
   country_name: Australia
   suffixes:
     - messagingengine.com
     - fastmail.com
 - name: Yandex
+  security_domain: yandex.com
   country_code: RU
   country_name: Russia
   suffixes:
@@ -131,6 +145,7 @@
     - mail.ru
     - vk.com
 - name: Alibaba Cloud
+  security_domain: alibabacloud.com
   country_code: CN
   country_name: China
   suffixes:
@@ -169,6 +184,7 @@
   suffixes:
     - retarus.com
 - name: Yahoo
+  security_domain: yahoo.com
   country_code: US
   country_name: United States
   suffixes:
@@ -176,6 +192,7 @@
     - yahoo.com
     - aol.com
 - name: GMX
+  security_domain: gmx.net
   country_code: DE
   country_name: Germany
   suffixes:
@@ -439,6 +456,7 @@
   suffixes:
     - mxroute.com
 - name: Amazon SES
+  security_domain: aws.amazon.com
   country_code: US
   country_name: United States
   suffixes:

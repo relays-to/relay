@@ -226,6 +226,26 @@ class TestAccessors:
         assert lookup.mx("example.com") == MxLookup()
 
 
+class TestResolveZone:
+    SOA = "ns.example.com. hostmaster.example.com. 1 3600 600 86400 60"
+
+    def test_resolve_zone__returns_the_zone(self, lookup, dns_resolver):
+        dns_resolver.add("example.com", "SOA", self.SOA)
+
+        assert lookup.resolve_zone("mail.example.com") == "example.com"
+
+    def test_resolve_zone__returns_none_without_a_zone(self, lookup):
+        assert lookup.resolve_zone("mail.example.com") is None
+
+    def test_resolve_zone__stops_at_the_tld(self, lookup, dns_resolver):
+        dns_resolver.add("com", "SOA", self.SOA)
+
+        assert lookup.resolve_zone("mail.example.com") is None
+
+    def test_resolve_zone__returns_none_for_a_malformed_name(self, lookup):
+        assert lookup.resolve_zone("mail..example.com") is None
+
+
 class TestFetchAsn:
     def test_fetch_asn__reads_the_asn_and_network(self, lookup, dns_resolver):
         dns_resolver.add(

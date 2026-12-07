@@ -12,7 +12,8 @@ import threading
 import time
 import typing
 from collections.abc import Iterable, Iterator, Mapping
-from urllib.parse import urlsplit, urlunsplit
+from email.utils import parsedate_to_datetime
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import dns.rdatatype
 import httpx
@@ -721,6 +722,13 @@ class DmarcCheck(Check):
         return cls.result(subchecks)
 
 
+@dataclasses.dataclass(frozen=True, slots=True)
+class StreamedBody:
+    body: bytes | None = None
+    location: str | None = None
+    cache_seconds: int | None = None
+
+
 class MtaStsCheck(Check):
     """
     Grade the record, policy, and every MX host's STARTTLS handshake.
@@ -780,8 +788,11 @@ class MtaStsCheck(Check):
     FETCH_TIMEOUT = dt.timedelta(seconds=30)
     PROBE_TIMEOUT = dt.timedelta(seconds=30)
     FETCH_CACHE = dt.timedelta(hours=1)
+    MAX_FETCH_CACHE = dt.timedelta(days=1)
     PROBE_CACHE = dt.timedelta(hours=1)
     POLICY_LIMIT_BYTES = 64 * 1024
+    MAX_FETCH_ADDRESSES = 5
+    MAX_REDIRECTS = 3
 
     @classmethod
     def upgrade_subcheck(cls, subcheck: dict[str, typing.Any]) -> dict[str, typing.Any]:
@@ -822,43 +833,151 @@ class MtaStsCheck(Check):
         return parsed, port
 
     @classmethod
-    def fetch_netloc(
-        cls, hostname: str, port: int | None, lookup: Lookup
-    ) -> str | None:
-        """Return the verified address and port to fetch the policy from."""
-        resolved = lookup.addresses(hostname)
-        if not resolved or not all(cls.is_global_address(item) for item in resolved):
-            return None
-        address = resolved[0]
-        netloc = f"[{address}]" if ":" in address else address
-        return f"{netloc}:{port}" if port else netloc
+    def resolve_netlocs(
+        cls,
+        hostname: str,
+        port: int | None,
+        lookup: Lookup,
+        max_addresses: int | None = None,
+    ) -> tuple[str, ...]:
+        """Return the verified addresses and ports to fetch the document from."""
+        if max_addresses is None:
+            max_addresses = cls.MAX_FETCH_ADDRESSES
+        addresses = [
+            address
+            for address in dict.fromkeys(lookup.addresses(hostname))
+            if cls.is_global_address(address)
+        ][:max_addresses]
+        netlocs = []
+        for address in addresses:
+            host = f"[{address}]" if ":" in address else address
+            netlocs.append(f"{host}:{port}" if port else host)
+        return tuple(netlocs)
 
     @classmethod
-    def fetch_body(cls, url: str, limit_bytes: int, lookup: Lookup) -> bytes | None:
-        """Fetch a policy document over HTTPS from a global address."""
-        target = cls.parse_target(url)
-        if target is None:
-            return None
-        parsed, port = target
-        cache_key = f"domain_check:fetch:{hashlib.sha256(url.encode()).hexdigest()}"
-        if (cached := cache.get(cache_key)) is not None:
-            return cached
-        netloc = cls.fetch_netloc(parsed.hostname, port, lookup)
-        if netloc is None:
-            return None
-        for attempt in range(Lookup.DNS_RETRIES):
-            try:
-                body = cls.stream_body(parsed, netloc, port, limit_bytes)
-            except httpx.TransportError:
-                if attempt == Lookup.DNS_RETRIES - 1:
+    def stream_with_retries(
+        cls,
+        parsed,
+        port: int | None,
+        netlocs: tuple[str, ...],
+        limit_bytes: int,
+        timeout: dt.timedelta,
+        retries: int,
+    ) -> StreamedBody | None:
+        """Try each address until one answers without a transport error."""
+        for netloc in netlocs:
+            for attempt in range(retries):
+                try:
+                    return cls.stream_response(
+                        parsed, netloc, port, limit_bytes, timeout
+                    )
+                except httpx.TransportError:
+                    if attempt == retries - 1:
+                        break
+                    time.sleep((Lookup.DNS_RETRY_DELAY * 2**attempt).total_seconds())
+                except httpx.HTTPError, httpx.InvalidURL:
                     return None
-                time.sleep((Lookup.DNS_RETRY_DELAY * 2**attempt).total_seconds())
-            except httpx.HTTPError, httpx.InvalidURL:
-                return None
+        return None
+
+    @staticmethod
+    def cache_and_return(cache_key: str, streamed: StreamedBody) -> bytes | None:
+        """Cache a response under the requested URL and return its body."""
+        if streamed.cache_seconds:
+            cache.set(cache_key, streamed, streamed.cache_seconds)
+        return streamed.body
+
+    @staticmethod
+    def parse_cache_control(headers: Mapping[str, str]) -> dict[str, str]:
+        """Parse the Cache-Control header into its directives."""
+        directives = {}
+        for directive in headers.get("cache-control", "").split(","):
+            key, _, value = directive.partition("=")
+            if key.strip():
+                directives[key.strip().lower()] = value.strip().strip('"')
+        return directives
+
+    @staticmethod
+    def calculate_expires_seconds(value: str, checked_at: dt.datetime) -> int | None:
+        """Return the lifetime of an Expires header, or None when invalid."""
+        try:
+            expires_at = parsedate_to_datetime(value)
+        except TypeError, ValueError:
+            return None
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=dt.UTC)
+        return int((expires_at - checked_at).total_seconds())
+
+    @classmethod
+    def calculate_cache_seconds(
+        cls, headers: Mapping[str, str], checked_at: dt.datetime
+    ) -> int:
+        """Return the cache lifetime from the HTTP response headers."""
+        normalized = {key.lower(): value for key, value in headers.items()}
+        fallback = int(cls.FETCH_CACHE.total_seconds())
+        max_cache = int(cls.MAX_FETCH_CACHE.total_seconds())
+        directives = cls.parse_cache_control(normalized)
+        if directives.keys() & {"no-store", "no-cache"}:
+            return 0
+        if "max-age" in directives:
+            try:
+                seconds = int(directives["max-age"])
+            except ValueError:
+                pass
             else:
-                if body is not None:
-                    cache.set(cache_key, body, cls.FETCH_CACHE.total_seconds())
-                return body
+                if seconds > 0:
+                    return min(seconds, max_cache)
+        expires = normalized.get("expires")
+        seconds = (
+            cls.calculate_expires_seconds(expires, checked_at) if expires else None
+        )
+        if seconds is not None and seconds > 0:
+            return min(seconds, max_cache)
+        return fallback
+
+    @classmethod
+    def fetch_body(
+        cls,
+        url: str,
+        limit_bytes: int,
+        lookup: Lookup,
+        *,
+        follow_redirects: bool = False,
+        timeout: dt.timedelta | None = None,
+        retries: int | None = None,
+        max_addresses: int | None = None,
+    ) -> bytes | None:
+        """Fetch a policy document over HTTPS from a global address."""
+        if timeout is None:
+            timeout = cls.FETCH_TIMEOUT
+        if retries is None:
+            retries = Lookup.DNS_RETRIES
+        cache_key = f"domain_check:fetch:{hashlib.sha256(url.encode()).hexdigest()}"
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached.body if isinstance(cached, StreamedBody) else cached
+        current_url = url
+        for _ in range(cls.MAX_REDIRECTS if follow_redirects else 1):
+            target = cls.parse_target(current_url)
+            if target is None:
+                return None
+            parsed, port = target
+            netlocs = cls.resolve_netlocs(parsed.hostname, port, lookup, max_addresses)
+            streamed = cls.stream_with_retries(
+                parsed, port, netlocs, limit_bytes, timeout, retries
+            )
+            if streamed is None:
+                return None
+            if streamed.location is None:
+                return cls.cache_and_return(cache_key, streamed)
+            if not follow_redirects:
+                return cls.cache_and_return(
+                    cache_key, StreamedBody(cache_seconds=streamed.cache_seconds)
+                )
+            current_url = urljoin(current_url, streamed.location)
+            if cls.parse_target(current_url) is None:
+                return cls.cache_and_return(
+                    cache_key, StreamedBody(cache_seconds=streamed.cache_seconds)
+                )
         return None
 
     @classmethod
@@ -866,13 +985,30 @@ class MtaStsCheck(Check):
         cls, parsed, netloc: str, port: int | None, limit_bytes: int
     ) -> bytes | None:
         """Stream a policy body, stopping at the size limit or the deadline."""
-        deadline = time.monotonic() + cls.FETCH_TIMEOUT.total_seconds()
+        return cls.stream_response(parsed, netloc, port, limit_bytes).body
+
+    @classmethod
+    def stream_response(
+        cls,
+        parsed,
+        netloc: str,
+        port: int | None,
+        limit_bytes: int,
+        timeout: dt.timedelta | None = None,
+    ) -> StreamedBody:
+        """Stream one response, returning a redirect target or the body."""
+        if timeout is None:
+            timeout = cls.FETCH_TIMEOUT
+        deadline = time.monotonic() + timeout.total_seconds()
+        # Connect to the resolved address so DNS cannot rebind to an internal
+        # host. The Host header and SNI keep virtual hosting and certificate
+        # verification on the original name.
         headers = {"Host": f"{parsed.hostname}:{port}" if port else parsed.hostname}
         with (
             httpx.Client(
                 trust_env=False,
                 follow_redirects=False,
-                timeout=cls.FETCH_TIMEOUT.total_seconds(),
+                timeout=timeout.total_seconds(),
             ) as client,
             client.stream(
                 "GET",
@@ -883,18 +1019,28 @@ class MtaStsCheck(Check):
                 extensions={"sni_hostname": parsed.hostname},
             ) as response,
         ):
+            if response.status_code in {301, 302, 303, 307, 308}:
+                checked_at = dt.datetime.now(dt.UTC)
+                return StreamedBody(
+                    location=response.headers.get("Location"),
+                    cache_seconds=cls.calculate_cache_seconds(
+                        response.headers, checked_at
+                    ),
+                )
+            checked_at = dt.datetime.now(dt.UTC)
+            cache_seconds = cls.calculate_cache_seconds(response.headers, checked_at)
             if response.status_code != 200:
-                return None
+                return StreamedBody(cache_seconds=cache_seconds)
             chunks = []
             size = 0
             for chunk in response.iter_bytes():
                 if time.monotonic() > deadline:
-                    return None
+                    return StreamedBody(cache_seconds=cache_seconds)
                 size += len(chunk)
                 if size > limit_bytes:
-                    return None
+                    return StreamedBody(cache_seconds=cache_seconds)
                 chunks.append(chunk)
-            return b"".join(chunks)
+            return StreamedBody(body=b"".join(chunks), cache_seconds=cache_seconds)
 
     @staticmethod
     def parse_policy(body: bytes) -> dict | None:
@@ -1232,6 +1378,256 @@ class TlsRptCheck(Check):
         )
 
 
+class SecurityPolicyCheck(Check):
+    """Grade the security policy of the domain and its mail hosts."""
+
+    KEY = "security_policy"
+    LABEL = "Security policy"
+    HINTS = {
+        "Domain": (
+            "Publish a valid security policy with a Contact field and a "
+            "future Expires field. "
+            "See [RFC 9116](https://datatracker.ietf.org/doc/html/rfc9116)."
+        ),
+        "SPF hosts": (
+            "Serve a valid security policy with a Contact field and a future "
+            "Expires field at the primary domain for each host in the SPF "
+            "record."
+        ),
+        "MX hosts": (
+            "Serve a valid security policy with a Contact field and a future "
+            "Expires field at the primary domain for each MX host."
+        ),
+    }
+    WELL_KNOWN_PATH = "/.well-known/security.txt"
+    LEGACY_PATH = "/security.txt"
+    LIMIT_BYTES = 64 * 1024
+    FETCH_TIMEOUT = dt.timedelta(seconds=5)
+    FETCH_RETRIES = 1
+    MAX_FETCH_ADDRESSES = 2
+    HOST_WORKERS = 8
+    MAX_SPF_HOSTS = 10
+    MAX_LISTED_HOSTS = 5
+
+    @staticmethod
+    def is_uri(value: str, *, https_only: bool = False) -> bool:
+        """Return whether a field value is a URI, and HTTPS for web links."""
+        if not value or any(character.isspace() for character in value):
+            return False
+        try:
+            parsed = urlsplit(value)
+        except ValueError:
+            return False
+        if https_only:
+            return parsed.scheme == "https" and bool(parsed.netloc)
+        if parsed.scheme in {"http", "https"}:
+            return parsed.scheme == "https" and bool(parsed.netloc)
+        return bool(parsed.scheme)
+
+    @staticmethod
+    def parse_timestamp(value: str) -> dt.datetime | None:
+        """Parse an RFC 3339 timestamp and require an explicit offset."""
+        try:
+            parsed = dt.datetime.fromisoformat(value.replace("z", "Z"))
+        except ValueError:
+            return None
+        if parsed.tzinfo is None:
+            return None
+        return parsed.astimezone(dt.UTC)
+
+    @classmethod
+    def parse_fields(cls, body: bytes) -> dict[str, list[str]] | None:
+        """Parse the field lines of an RFC 9116 file."""
+        try:
+            text = body.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+        fields: dict[str, list[str]] = {}
+        for line in text.splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                name, separator, value = line.partition(":")
+                if separator:
+                    fields.setdefault(name.strip().lower(), []).append(value.strip())
+        return fields
+
+    @classmethod
+    def validate_expires(cls, values: list[str], checked_at: dt.datetime) -> str | None:
+        """Validate the mandatory Expires field."""
+        if not values:
+            return "no Expires"
+        if len(values) > 1:
+            return "multiple Expires"
+        expires_at = cls.parse_timestamp(values[0])
+        if expires_at is None:
+            return "invalid Expires"
+        if expires_at <= checked_at:
+            return "expired"
+        return None
+
+    @classmethod
+    def validate(cls, body: bytes, checked_at: dt.datetime) -> str | None:
+        """Return the first RFC 9116 problem, or None for a usable file."""
+        fields = cls.parse_fields(body)
+        if fields is None:
+            return "not UTF-8"
+        contacts = fields.get("contact", ())
+        if not contacts or not all(cls.is_uri(value) for value in contacts):
+            return "no valid Contact"
+        if problem := cls.validate_expires(fields.get("expires", []), checked_at):
+            return problem
+        for name, label in (
+            ("acknowledgments", "Acknowledgments"),
+            ("canonical", "Canonical"),
+            ("hiring", "Hiring"),
+            ("policy", "Policy"),
+        ):
+            if not all(
+                cls.is_uri(value, https_only=True) for value in fields.get(name, ())
+            ):
+                return f"invalid {label}"
+        if not all(cls.is_uri(value) for value in fields.get("encryption", ())):
+            return "invalid Encryption"
+        return None
+
+    @staticmethod
+    def match_provider_domain(host: str) -> str | None:
+        """Return the provider's primary domain that matches the host."""
+        host = host.lower().rstrip(".")
+        provider = match(host)
+        if provider is None:
+            return None
+        if security_domain := provider.get("security_domain"):
+            return security_domain
+        matching = (
+            suffix
+            for suffix in provider["suffixes"]
+            if host == suffix or host.endswith(f".{suffix}")
+        )
+        return min(matching, key=lambda suffix: (suffix.count("."), len(suffix)))
+
+    @classmethod
+    def resolve_apex(cls, host: str, name: str, lookup: Lookup) -> str | None:
+        """Return the apex domain to check, or None when the domain covers it."""
+        host = host.lower().rstrip(".")
+        if host == name or host.endswith(f".{name}"):
+            return None
+        if provider_domain := cls.match_provider_domain(host):
+            if provider_domain == name or provider_domain.endswith(f".{name}"):
+                return None
+            return provider_domain
+        zone = lookup.resolve_zone(host)
+        if zone is None or zone == name or zone.endswith(f".{name}"):
+            return None
+        return zone
+
+    @classmethod
+    def resolve_apexes(
+        cls, hosts: tuple[str, ...], name: str, lookup: Lookup
+    ) -> tuple[str, ...]:
+        """Map hosts to unique apex domains, dropping the checked domain."""
+        apexes = (
+            apex for host in hosts if (apex := cls.resolve_apex(host, name, lookup))
+        )
+        return tuple(dict.fromkeys(apexes))
+
+    @classmethod
+    def fetch_problem(cls, host: str, lookup: Lookup) -> str | None:
+        """Fetch the host's security policy and return the first problem."""
+        checked_at = dt.datetime.now(dt.UTC)
+        for path in (cls.WELL_KNOWN_PATH, cls.LEGACY_PATH):
+            body = MtaStsCheck.fetch_body(
+                f"https://{host}{path}",
+                cls.LIMIT_BYTES,
+                lookup,
+                follow_redirects=True,
+                timeout=cls.FETCH_TIMEOUT,
+                retries=cls.FETCH_RETRIES,
+                max_addresses=cls.MAX_FETCH_ADDRESSES,
+            )
+            if body is not None:
+                return cls.validate(body, checked_at)
+        return "no file"
+
+    @classmethod
+    def grade_hosts(
+        cls,
+        label: str,
+        hosts: tuple[str, ...],
+        problems: Mapping[str, str | None],
+        no_hosts_detail: str,
+    ) -> SubCheck:
+        """Grade one group of hosts by the findings their policy files return."""
+        if not hosts:
+            return SubCheck(label, "skip", no_hosts_detail)
+        failures = [(host, problems[host]) for host in hosts if problems[host]]
+        if not failures:
+            if len(hosts) == 1:
+                return SubCheck(label, "pass", "Valid policy")
+            return SubCheck(label, "pass", f"{len(hosts)} hosts publish a valid policy")
+        listed = ", ".join(
+            f"{host} ({problem})" for host, problem in failures[: cls.MAX_LISTED_HOSTS]
+        )
+        hidden_count = len(failures) - cls.MAX_LISTED_HOSTS
+        if hidden_count > 0:
+            listed += f" (+{hidden_count} more)"
+        return SubCheck(label, "fail", listed, severity="weak")
+
+    @classmethod
+    def run(cls, name: str, lookup: Lookup) -> CheckResult:
+        spf = SpfCheck.resolve(name, lookup)
+        mx = lookup.mx(name)
+        spf_hosts = (
+            tuple(host for host in spf.hosts if host != name.lower())
+            if not spf.error and len(spf.records) == 1
+            else ()
+        )[: cls.MAX_SPF_HOSTS]
+        mx_hosts = (
+            () if mx.failed or mx.null else mx.exchanges[: MxCheck.MAX_MX_EXCHANGES]
+        )
+        spf_apexes = cls.resolve_apexes(spf_hosts, name, lookup)
+        mx_apexes = cls.resolve_apexes(mx_hosts, name, lookup)
+        hosts = tuple(dict.fromkeys((name, *spf_apexes, *mx_apexes)))
+        with concurrent.futures.ThreadPoolExecutor(cls.HOST_WORKERS) as pool:
+            host_problems = list(
+                pool.map(
+                    functools.partial(cls.fetch_problem, lookup=lookup),
+                    hosts,
+                )
+            )
+        problems = dict(zip(hosts, host_problems))
+        subchecks = [cls.grade_hosts("Domain", (name,), problems, "")]
+        if spf.error:
+            subchecks.append(SubCheck("SPF hosts", "skip", "Lookup failed"))
+        elif not spf.records:
+            subchecks.append(SubCheck("SPF hosts", "skip", "No SPF record"))
+        elif len(spf.records) > 1:
+            subchecks.append(SubCheck("SPF hosts", "skip", "No valid SPF record"))
+        else:
+            subchecks.append(
+                cls.grade_hosts(
+                    "SPF hosts",
+                    spf_apexes,
+                    problems,
+                    "No SPF host" if not spf_hosts else "Covered by the domain",
+                )
+            )
+        if mx.failed:
+            subchecks.append(SubCheck("MX hosts", "skip", "Lookup failed"))
+        elif mx.null or not mx.exchanges:
+            subchecks.append(SubCheck("MX hosts", "skip", "No MX host"))
+        else:
+            subchecks.append(
+                cls.grade_hosts(
+                    "MX hosts",
+                    mx_apexes,
+                    problems,
+                    "No MX host" if not mx_hosts else "Covered by the domain",
+                )
+            )
+        return cls.result(subchecks)
+
+
 @dataclasses.dataclass(frozen=True, slots=True)
 class BlocklistAnswer:
     codes: tuple[str, ...] = ()
@@ -1389,5 +1785,6 @@ CHECKS: tuple[type[Check], ...] = (
     DmarcCheck,
     MtaStsCheck,
     TlsRptCheck,
+    SecurityPolicyCheck,
     BlocklistsCheck,
 )

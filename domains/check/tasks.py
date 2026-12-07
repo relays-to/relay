@@ -19,6 +19,7 @@ from .evaluation import (
     DmarcCheck,
     MtaStsCheck,
     MxCheck,
+    SecurityPolicyCheck,
     SpfCheck,
     TlsRptCheck,
 )
@@ -131,7 +132,11 @@ def monitor_domains() -> None:
 def check_delivery(name: str) -> None:
     lookup = Lookup()
     if changes := DomainCheck.store(
-        name, [check.run(name, lookup) for check in (MxCheck, MtaStsCheck, TlsRptCheck)]
+        name,
+        [
+            check.run(name, lookup)
+            for check in (MxCheck, MtaStsCheck, TlsRptCheck, SecurityPolicyCheck)
+        ],
     ):
         enqueue_changes(name, changes)
 

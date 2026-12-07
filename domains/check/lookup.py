@@ -153,6 +153,19 @@ class Lookup:
             + self.query(host, dns.rdatatype.AAAA).records
         )
 
+    def resolve_zone(self, name: str) -> str | None:
+        """Return the DNS zone apex that owns the name."""
+        try:
+            candidate = dns.name.from_text(name)
+        except dns.exception.DNSException, ValueError:
+            return None
+        while len(candidate) > 2:
+            answer = self.query(str(candidate), dns.rdatatype.SOA)
+            if answer.records:
+                return answer.canonical_name or str(candidate).rstrip(".")
+            candidate = candidate.parent()
+        return None
+
     def ttl(
         self, name: str, record_type: dns.rdatatype.RdataType
     ) -> dt.timedelta | None:
