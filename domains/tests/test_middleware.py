@@ -20,6 +20,19 @@ class TestMtaStsHostMiddleware:
         )
         assert response.status_code == 421
 
+    def test__serve_robots_for_mta_sts_host(self, client, settings):
+        settings.ALLOWED_HOSTS = ["localhost"]
+        response = client.get("/robots.txt", HTTP_HOST="mta-sts.example.com")
+        assert response.status_code == 200
+        assert response["Content-Type"] == "text/plain; charset=utf-8"
+        assert response.content.decode() == "User-agent: *\nDisallow: /\n"
+
+    def test__pass_robots_through_for_other_host(self, client, settings):
+        settings.ALLOWED_HOSTS = ["example.com"]
+        response = client.get("/robots.txt", HTTP_HOST="example.com")
+        assert response.status_code == 200
+        assert "Allow: /" in response.content.decode()
+
     @pytest.mark.django_db
     def test__returns_options_response_without_render(self, client, org):
         Domain.objects.create(name="example.com", org=org)

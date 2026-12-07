@@ -114,6 +114,16 @@
 		reverse_proxy web:8000
 	}
 
+	@mta_sts_robots {
+		path /robots.txt
+		protocol https
+		expression {http.request.host}.lowerAscii().startsWith("mta-sts.")
+	}
+	handle @mta_sts_robots {
+		respond @websocket "WebSocket is not supported." 400
+		reverse_proxy web:8000
+	}
+
 	handle {
 		respond "Misdirected Request" 421
 	}
