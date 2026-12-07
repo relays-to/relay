@@ -21,6 +21,7 @@ from abstract.blocklists import (
     BlocklistProvider,
     reverse_pointer,
 )
+from abstract.templatetags.abstract import markdown
 from domains.check import evaluation
 from domains.check.evaluation import (
     BlocklistAnswer,
@@ -30,6 +31,7 @@ from domains.check.evaluation import (
     DmarcCheck,
     MtaStsCheck,
     MxCheck,
+    SecurityPolicyCheck,
     SpfCheck,
     SpfLookup,
     SubCheck,
@@ -249,6 +251,12 @@ class TestCheck:
         assert "X25519MLKEM768" in hint
         assert "STARTTLS" not in hint
 
+    def test_hint__renders_the_security_policy_fix(self):
+        rendered = markdown(SecurityPolicyCheck.hint("Domain"))
+
+        assert "security policy" in rendered
+        assert "datatracker.ietf.org/doc/html/rfc9116" in rendered
+
     def test_evaluate__yields_every_check_in_order(self, dns_resolver):
         results = list(Check.evaluate("example.com"))
 
@@ -268,6 +276,7 @@ class TestCheck:
             "dmarc",
             "mta_sts",
             "tls_rpt",
+            "security_policy",
             "blocklists",
         )
 
@@ -945,46 +954,51 @@ class TestMtaStsParseTarget:
         assert MtaStsCheck.parse_target(url) is None
 
 
-class TestMtaStsFetchNetloc:
-    def test_fetch_netloc__returns_none_without_an_address(self, lookup):
-        assert MtaStsCheck.fetch_netloc("mta-sts.example.com", None, lookup) is None
+class TestMtaStsResolveNetlocs:
+    def test_resolve_netlocs__returns_empty_without_an_address(self, lookup):
+        assert MtaStsCheck.resolve_netlocs("mta-sts.example.com", None, lookup) == ()
 
-    def test_fetch_netloc__returns_none_for_a_private_address(
+    def test_resolve_netlocs__returns_empty_for_a_private_address(
         self, lookup, dns_resolver
     ):
         dns_resolver.add("mta-sts.example.com", "A", "192.168.0.1")
 
-        assert MtaStsCheck.fetch_netloc("mta-sts.example.com", None, lookup) is None
+        assert MtaStsCheck.resolve_netlocs("mta-sts.example.com", None, lookup) == ()
 
-    def test_fetch_netloc__returns_none_when_one_address_is_private(
-        self, lookup, dns_resolver
-    ):
+    def test_resolve_netlocs__keeps_the_global_address(self, lookup, dns_resolver):
         dns_resolver.add("mta-sts.example.com", "A", "8.8.8.8", "192.168.0.1")
 
-        assert MtaStsCheck.fetch_netloc("mta-sts.example.com", None, lookup) is None
-
-    def test_fetch_netloc__returns_the_address(self, lookup, dns_resolver):
-        dns_resolver.add("mta-sts.example.com", "A", "8.8.8.8")
-
-        assert (
-            MtaStsCheck.fetch_netloc("mta-sts.example.com", None, lookup) == "8.8.8.8"
+        assert MtaStsCheck.resolve_netlocs("mta-sts.example.com", None, lookup) == (
+            "8.8.8.8",
         )
 
-    def test_fetch_netloc__appends_the_port(self, lookup, dns_resolver):
+    def test_resolve_netlocs__returns_the_address(self, lookup, dns_resolver):
         dns_resolver.add("mta-sts.example.com", "A", "8.8.8.8")
 
-        assert (
-            MtaStsCheck.fetch_netloc("mta-sts.example.com", 8443, lookup)
-            == "8.8.8.8:8443"
+        assert MtaStsCheck.resolve_netlocs("mta-sts.example.com", None, lookup) == (
+            "8.8.8.8",
         )
 
-    def test_fetch_netloc__brackets_an_ipv6_address(self, lookup, dns_resolver):
+    def test_resolve_netlocs__appends_the_port(self, lookup, dns_resolver):
+        dns_resolver.add("mta-sts.example.com", "A", "8.8.8.8")
+
+        assert MtaStsCheck.resolve_netlocs("mta-sts.example.com", 8443, lookup) == (
+            "8.8.8.8:8443",
+        )
+
+    def test_resolve_netlocs__brackets_an_ipv6_address(self, lookup, dns_resolver):
         dns_resolver.add("mta-sts.example.com", "AAAA", "2001:4860:4860::8888")
 
-        assert (
-            MtaStsCheck.fetch_netloc("mta-sts.example.com", None, lookup)
-            == "[2001:4860:4860::8888]"
+        assert MtaStsCheck.resolve_netlocs("mta-sts.example.com", None, lookup) == (
+            "[2001:4860:4860::8888]",
         )
+
+    def test_resolve_netlocs__keeps_every_global_address(self, lookup, dns_resolver):
+        dns_resolver.add("mta-sts.example.com", "A", "8.8.8.8", "8.8.4.4")
+
+        assert set(
+            MtaStsCheck.resolve_netlocs("mta-sts.example.com", None, lookup)
+        ) == {"8.8.8.8", "8.8.4.4"}
 
 
 class TestMtaStsStreamBody:
@@ -1013,6 +1027,20 @@ class TestMtaStsStreamBody:
         MtaStsCheck.stream_body(parsed, "8.8.8.8", port, 64)
 
         assert seen["host"] == "mta-sts.example.com:8443"
+
+    def test_stream_body__sends_the_original_sni_hostname(self, http):
+        seen = {}
+
+        def handler(request):
+            seen["sni_hostname"] = request.extensions.get("sni_hostname")
+            return httpx.Response(200, content=b"policy")
+
+        http(handler)
+        parsed, port = MtaStsCheck.parse_target(self.URL)
+
+        MtaStsCheck.stream_body(parsed, "8.8.8.8", port, 64)
+
+        assert seen["sni_hostname"] == "mta-sts.example.com"
 
     def test_stream_body__rejects_a_non_200_response(self, http):
         http(lambda request: httpx.Response(404))
@@ -1082,6 +1110,61 @@ class TestMtaStsParsePolicy:
         assert MtaStsCheck.parse_policy(body) is None
 
 
+class TestMtaStsCacheSeconds:
+    CHECKED_AT = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
+
+    def test_calculate_cache_seconds__uses_max_age(self):
+        assert (
+            MtaStsCheck.calculate_cache_seconds(
+                {"cache-control": "public, max-age=120"}, self.CHECKED_AT
+            )
+            == 120
+        )
+
+    def test_calculate_cache_seconds__uses_expires(self):
+        assert (
+            MtaStsCheck.calculate_cache_seconds(
+                {"expires": "Thu, 01 Jan 2026 01:00:00 GMT"}, self.CHECKED_AT
+            )
+            == 3600
+        )
+
+    def test_calculate_cache_seconds__falls_back_to_an_hour(self):
+        assert MtaStsCheck.calculate_cache_seconds({}, self.CHECKED_AT) == 3600
+
+    def test_calculate_cache_seconds__falls_back_for_zero_max_age(self):
+        assert (
+            MtaStsCheck.calculate_cache_seconds(
+                {"cache-control": "private, max-age=0"}, self.CHECKED_AT
+            )
+            == 3600
+        )
+
+    def test_calculate_cache_seconds__falls_back_for_a_stale_expiry(self):
+        assert (
+            MtaStsCheck.calculate_cache_seconds(
+                {"expires": "Wed, 31 Dec 2025 23:00:00 GMT"}, self.CHECKED_AT
+            )
+            == 3600
+        )
+
+    def test_calculate_cache_seconds__does_not_cache_no_store(self):
+        assert (
+            MtaStsCheck.calculate_cache_seconds(
+                {"cache-control": "no-store"}, self.CHECKED_AT
+            )
+            == 0
+        )
+
+    def test_calculate_cache_seconds__caps_the_lifetime(self):
+        assert (
+            MtaStsCheck.calculate_cache_seconds(
+                {"cache-control": "max-age=999999"}, self.CHECKED_AT
+            )
+            == MtaStsCheck.MAX_FETCH_CACHE.total_seconds()
+        )
+
+
 class TestMtaStsFetchBody:
     URL = "https://mta-sts.example.com/.well-known/mta-sts.txt"
 
@@ -1104,12 +1187,113 @@ class TestMtaStsFetchBody:
         http(lambda request: httpx.Response(200, content=b"policy"))
 
         assert MtaStsCheck.fetch_body(self.URL, 64, lookup) == b"policy"
+        cached = cache.get(
+            f"domain_check:fetch:{__import__('hashlib').sha256(self.URL.encode()).hexdigest()}"
+        )
+        assert cached.body == b"policy"
+        assert cached.cache_seconds == 3600
+
+    def test_fetch_body__caches_with_the_response_lifetime(
+        self, lookup, dns_resolver, http
+    ):
+        dns_resolver.add("mta-sts.example.com", "A", "8.8.8.8")
+        http(
+            lambda request: httpx.Response(
+                200, content=b"policy", headers={"Cache-Control": "max-age=120"}
+            )
+        )
+
+        assert MtaStsCheck.fetch_body(self.URL, 64, lookup) == b"policy"
+        cached = cache.get(
+            f"domain_check:fetch:{__import__('hashlib').sha256(self.URL.encode()).hexdigest()}"
+        )
+        assert cached.cache_seconds == 120
+
+    def test_fetch_body__caches_a_missing_file(self, lookup, dns_resolver, http):
+        dns_resolver.add("mta-sts.example.com", "A", "8.8.8.8")
+        requested = []
+
+        def handler(request):
+            requested.append(request)
+            return httpx.Response(404)
+
+        http(handler)
+
+        assert MtaStsCheck.fetch_body(self.URL, 64, lookup) is None
+        assert MtaStsCheck.fetch_body(self.URL, 64, lookup) is None
+        assert len(requested) == 1
+
+    def test_fetch_body__uses_a_global_address_from_a_mixed_answer(
+        self, lookup, dns_resolver, http
+    ):
+        dns_resolver.add("mta-sts.example.com", "A", "192.168.0.1", "8.8.8.8")
+        http(lambda request: httpx.Response(200, content=b"policy"))
+
+        assert MtaStsCheck.fetch_body(self.URL, 64, lookup) == b"policy"
+
+    def test_fetch_body__rejects_a_redirect_by_default(
+        self, lookup, dns_resolver, http
+    ):
+        dns_resolver.add("mta-sts.example.com", "A", "8.8.8.8")
+        http(
+            lambda request: httpx.Response(
+                301, headers={"Location": "/.well-known/security.txt"}
+            )
+        )
+
+        assert MtaStsCheck.fetch_body(self.URL, 64, lookup) is None
+
+    def test_fetch_body__follows_a_same_host_redirect(self, lookup, dns_resolver, http):
+        dns_resolver.add("mta-sts.example.com", "A", "8.8.8.8")
+        requested = []
+
+        def handler(request):
+            requested.append(request.url.path)
+            if request.url.path == "/security.txt":
+                return httpx.Response(
+                    301, headers={"Location": "/.well-known/security.txt"}
+                )
+            return httpx.Response(200, content=b"policy")
+
+        http(handler)
+
         assert (
-            cache.get(
-                f"domain_check:fetch:{__import__('hashlib').sha256(self.URL.encode()).hexdigest()}"
+            MtaStsCheck.fetch_body(
+                "https://mta-sts.example.com/security.txt",
+                64,
+                lookup,
+                follow_redirects=True,
             )
             == b"policy"
         )
+        assert requested == ["/security.txt", "/.well-known/security.txt"]
+
+    def test_fetch_body__pins_a_cross_host_redirect(self, lookup, dns_resolver, http):
+        dns_resolver.add("mta-sts.example.com", "A", "8.8.8.8")
+        dns_resolver.add("www.example.com", "A", "8.8.4.4")
+        seen = []
+
+        def handler(request):
+            seen.append((request.url.host, request.headers["host"]))
+            if request.headers["host"] == "mta-sts.example.com":
+                return httpx.Response(
+                    301,
+                    headers={
+                        "Location": "https://www.example.com/.well-known/security.txt"
+                    },
+                )
+            return httpx.Response(200, content=b"policy")
+
+        http(handler)
+
+        assert (
+            MtaStsCheck.fetch_body(self.URL, 64, lookup, follow_redirects=True)
+            == b"policy"
+        )
+        assert seen == [
+            ("8.8.8.8", "mta-sts.example.com"),
+            ("8.8.4.4", "www.example.com"),
+        ]
 
     def test_fetch_body__returns_none_for_a_non_200_response(
         self, lookup, dns_resolver, http
@@ -1148,6 +1332,25 @@ class TestMtaStsFetchBody:
         monkeypatch.setattr("domains.check.evaluation.time.sleep", lambda seconds: None)
 
         assert MtaStsCheck.fetch_body(self.URL, 64, lookup) is None
+
+    def test_fetch_body__tries_the_next_address_after_a_transport_error(
+        self, lookup, dns_resolver, http, monkeypatch
+    ):
+        dns_resolver.add("mta-sts.example.com", "A", "8.8.8.8", "8.8.4.4")
+        seen = []
+
+        def handler(request):
+            seen.append(request.url.host)
+            if len(seen) <= Lookup.DNS_RETRIES:
+                raise httpx.ConnectError(CONNECTION_REFUSED)
+            return httpx.Response(200, content=b"policy")
+
+        http(handler)
+        monkeypatch.setattr("domains.check.evaluation.time.sleep", lambda seconds: None)
+
+        assert MtaStsCheck.fetch_body(self.URL, 64, lookup) == b"policy"
+        assert len(set(seen)) == 2
+        assert seen.count(seen[0]) == Lookup.DNS_RETRIES
 
     def test_fetch_body__returns_none_for_an_invalid_url(
         self, lookup, dns_resolver, http
@@ -1829,6 +2032,325 @@ class TestTlsRptCheck:
 
         assert result.subchecks[1] == SubCheck("Reporting address", "fail", "No rua")
         assert result.detail == "Record without rua."
+
+
+class TestSecurityPolicyValidate:
+    CHECKED_AT = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
+
+    def test_validate__accepts_contact_and_a_future_expiry(self):
+        body = b"Contact: mailto:security@example.com\nExpires: 2027-01-01T00:00:00Z\n"
+
+        assert SecurityPolicyCheck.validate(body, self.CHECKED_AT) is None
+
+    def test_validate__rejects_a_missing_contact(self):
+        body = b"Expires: 2027-01-01T00:00:00Z\n"
+
+        assert SecurityPolicyCheck.validate(body, self.CHECKED_AT) == "no valid Contact"
+
+    def test_validate__rejects_a_web_contact_over_http(self):
+        body = b"Contact: http://example.com/security\nExpires: 2027-01-01T00:00:00Z\n"
+
+        assert SecurityPolicyCheck.validate(body, self.CHECKED_AT) == "no valid Contact"
+
+    def test_validate__accepts_a_telephone_contact(self):
+        body = b"Contact: tel:+1-201-555-0123\nExpires: 2027-01-01T00:00:00Z\n"
+
+        assert SecurityPolicyCheck.validate(body, self.CHECKED_AT) is None
+
+    def test_validate__rejects_a_missing_expiry(self):
+        body = b"Contact: mailto:security@example.com\n"
+
+        assert SecurityPolicyCheck.validate(body, self.CHECKED_AT) == "no Expires"
+
+    def test_validate__rejects_multiple_expiries(self):
+        body = (
+            b"Contact: mailto:security@example.com\n"
+            b"Expires: 2027-01-01T00:00:00Z\n"
+            b"Expires: 2028-01-01T00:00:00Z\n"
+        )
+
+        assert SecurityPolicyCheck.validate(body, self.CHECKED_AT) == "multiple Expires"
+
+    def test_validate__rejects_a_stale_file(self):
+        body = b"Contact: mailto:security@example.com\nExpires: 2025-01-01T00:00:00Z\n"
+
+        assert SecurityPolicyCheck.validate(body, self.CHECKED_AT) == "expired"
+
+    def test_validate__rejects_an_expiry_without_an_offset(self):
+        body = b"Contact: mailto:security@example.com\nExpires: 2027-01-01T00:00:00\n"
+
+        assert SecurityPolicyCheck.validate(body, self.CHECKED_AT) == "invalid Expires"
+
+    def test_validate__accepts_a_lowercase_zulu_offset(self):
+        body = b"Contact: mailto:security@example.com\nExpires: 2027-01-01T00:00:00z\n"
+
+        assert SecurityPolicyCheck.validate(body, self.CHECKED_AT) is None
+
+    def test_validate__rejects_a_policy_over_http(self):
+        body = (
+            b"Contact: mailto:security@example.com\n"
+            b"Expires: 2027-01-01T00:00:00Z\n"
+            b"Policy: http://example.com/policy\n"
+        )
+
+        assert SecurityPolicyCheck.validate(body, self.CHECKED_AT) == "invalid Policy"
+
+    def test_validate__rejects_a_binary_file(self):
+        assert SecurityPolicyCheck.validate(b"\xff", self.CHECKED_AT) == "not UTF-8"
+
+    def test_validate__ignores_comments_and_unknown_fields(self):
+        body = (
+            b"# comment\n"
+            b"X-Custom: value\n"
+            b"Contact: mailto:security@example.com\n"
+            b"Expires: 2027-01-01T00:00:00Z\n"
+        )
+
+        assert SecurityPolicyCheck.validate(body, self.CHECKED_AT) is None
+
+
+class TestSecurityPolicyApex:
+    SOA = "ns.example.net. hostmaster.example.net. 1 3600 600 86400 60"
+
+    def test_match_provider_domain__returns_the_provider_apex(self):
+        assert (
+            SecurityPolicyCheck.match_provider_domain("aspmx.l.google.com")
+            == "google.com"
+        )
+
+    def test_match_provider_domain__prefers_the_shortest_apex(self):
+        assert (
+            SecurityPolicyCheck.match_provider_domain("smtp.google.com") == "google.com"
+        )
+
+    def test_match_provider_domain__returns_the_primary_domain(self):
+        assert (
+            SecurityPolicyCheck.match_provider_domain("amazonses.com")
+            == "aws.amazon.com"
+        )
+        assert (
+            SecurityPolicyCheck.match_provider_domain("googlemail.com") == "google.com"
+        )
+        assert SecurityPolicyCheck.match_provider_domain("protonmail.ch") == "proton.me"
+
+    def test_match_provider_domain__normalizes_the_host(self):
+        assert (
+            SecurityPolicyCheck.match_provider_domain("ASPMX.L.GOOGLE.COM.")
+            == "google.com"
+        )
+
+    def test_match_provider_domain__returns_none_for_an_unknown_host(self):
+        assert SecurityPolicyCheck.match_provider_domain("mail.example.net") is None
+
+    def test_resolve_apex__drops_hosts_below_the_domain(self, lookup):
+        assert (
+            SecurityPolicyCheck.resolve_apex("mail.example.com", "example.com", lookup)
+            is None
+        )
+
+    def test_resolve_apex__returns_the_provider_apex(self, lookup):
+        assert (
+            SecurityPolicyCheck.resolve_apex(
+                "aspmx.l.google.com", "example.com", lookup
+            )
+            == "google.com"
+        )
+
+    def test_resolve_apex__returns_the_dns_zone(self, lookup, dns_resolver):
+        dns_resolver.add("example.net", "SOA", self.SOA)
+
+        assert (
+            SecurityPolicyCheck.resolve_apex("spf.example.net", "example.com", lookup)
+            == "example.net"
+        )
+
+
+@pytest.fixture
+def security_policy_body():
+    return b"Contact: mailto:security@example.com\nExpires: 2099-01-01T00:00:00Z\n"
+
+
+class TestSecurityPolicyFetchProblem:
+    def test_fetch_problem__prefers_the_well_known_path(
+        self, lookup, dns_resolver, http, security_policy_body
+    ):
+        dns_resolver.add("example.com", "A", "8.8.8.8")
+        requested = []
+
+        def handler(request):
+            requested.append(request.url.path)
+            return httpx.Response(200, content=security_policy_body)
+
+        http(handler)
+
+        assert SecurityPolicyCheck.fetch_problem("example.com", lookup) is None
+        assert requested == ["/.well-known/security.txt"]
+
+    def test_fetch_problem__falls_back_to_the_legacy_path(
+        self, lookup, dns_resolver, http, security_policy_body
+    ):
+        dns_resolver.add("example.com", "A", "8.8.8.8")
+        requested = []
+
+        def handler(request):
+            requested.append(request.url.path)
+            if request.url.path == "/.well-known/security.txt":
+                return httpx.Response(404)
+            return httpx.Response(200, content=security_policy_body)
+
+        http(handler)
+
+        assert SecurityPolicyCheck.fetch_problem("example.com", lookup) is None
+        assert requested == ["/.well-known/security.txt", "/security.txt"]
+
+    def test_fetch_problem__reports_a_missing_file(self, lookup, dns_resolver, http):
+        dns_resolver.add("example.com", "A", "8.8.8.8")
+        http(lambda request: httpx.Response(404))
+
+        assert SecurityPolicyCheck.fetch_problem("example.com", lookup) == "no file"
+
+
+class TestSecurityPolicyRun:
+    SOA = "ns.example.net. hostmaster.example.net. 1 3600 600 86400 60"
+
+    def serve(self, http, body, statuses=None):
+        statuses = statuses or {}
+
+        def handler(request):
+            status = statuses.get(request.headers["host"], 200)
+            if status != 200:
+                return httpx.Response(status)
+            return httpx.Response(200, content=body)
+
+        http(handler)
+
+    def add_mail_hosts(self, dns_resolver):
+        dns_resolver.add("example.com", "TXT", '"v=spf1 include:spf.example.net -all"')
+        dns_resolver.add("spf.example.net", "TXT", '"v=spf1 -all"')
+        dns_resolver.add("example.com", "MX", "10 mx.example.net.")
+        dns_resolver.add("example.net", "SOA", self.SOA)
+        dns_resolver.add("example.net", "A", "8.8.8.8")
+        dns_resolver.add("example.com", "A", "8.8.8.8")
+
+    def test_run__passes_every_sending_and_receiving_host(
+        self, lookup, dns_resolver, http, security_policy_body
+    ):
+        self.add_mail_hosts(dns_resolver)
+        self.serve(http, security_policy_body)
+
+        result = SecurityPolicyCheck.run("example.com", lookup)
+
+        assert result.subchecks == (
+            SubCheck("Domain", "pass", "Valid policy"),
+            SubCheck("SPF hosts", "pass", "Valid policy"),
+            SubCheck("MX hosts", "pass", "Valid policy"),
+        )
+
+    def test_run__checks_the_provider_apex(
+        self, lookup, dns_resolver, http, security_policy_body
+    ):
+        dns_resolver.add("example.com", "TXT", '"v=spf1 include:_spf.google.com -all"')
+        dns_resolver.add("_spf.google.com", "TXT", '"v=spf1 -all"')
+        dns_resolver.add("example.com", "MX", "10 aspmx.l.google.com.")
+        dns_resolver.add("example.com", "A", "8.8.8.8")
+        dns_resolver.add("google.com", "A", "8.8.4.4")
+        seen = []
+
+        def handler(request):
+            seen.append(request.headers["host"])
+            return httpx.Response(200, content=security_policy_body)
+
+        http(handler)
+
+        result = SecurityPolicyCheck.run("example.com", lookup)
+
+        assert result.subchecks == (
+            SubCheck("Domain", "pass", "Valid policy"),
+            SubCheck("SPF hosts", "pass", "Valid policy"),
+            SubCheck("MX hosts", "pass", "Valid policy"),
+        )
+        assert set(seen) == {"example.com", "google.com"}
+
+    def test_run__skips_hosts_below_the_domain(
+        self, lookup, dns_resolver, http, security_policy_body
+    ):
+        dns_resolver.add("example.com", "TXT", '"v=spf1 include:mail.example.com -all"')
+        dns_resolver.add("mail.example.com", "TXT", '"v=spf1 -all"')
+        dns_resolver.add("example.com", "A", "8.8.8.8")
+        http(lambda request: httpx.Response(200, content=security_policy_body))
+
+        result = SecurityPolicyCheck.run("example.com", lookup)
+
+        assert result.subchecks[1] == SubCheck(
+            "SPF hosts", "skip", "Covered by the domain"
+        )
+
+    def test_run__fails_a_receiving_host_without_a_file(
+        self, lookup, dns_resolver, http, security_policy_body
+    ):
+        self.add_mail_hosts(dns_resolver)
+        self.serve(http, security_policy_body, {"example.net": 404})
+
+        result = SecurityPolicyCheck.run("example.com", lookup)
+
+        assert result.subchecks[2] == SubCheck(
+            "MX hosts",
+            "fail",
+            "example.net (no file)",
+            severity="weak",
+        )
+
+    def test_run__skips_the_mx_hosts_of_a_null_mx(
+        self, lookup, dns_resolver, http, security_policy_body
+    ):
+        dns_resolver.add("example.com", "TXT", '"v=spf1 -all"')
+        dns_resolver.add("example.com", "MX", "0 .")
+        dns_resolver.add("example.com", "A", "8.8.8.8")
+        self.serve(http, security_policy_body)
+
+        result = SecurityPolicyCheck.run("example.com", lookup)
+
+        assert result.subchecks[1] == SubCheck("SPF hosts", "skip", "No SPF host")
+        assert result.subchecks[2] == SubCheck("MX hosts", "skip", "No MX host")
+
+    def test_run__skips_the_spf_hosts_of_a_failed_lookup(
+        self, lookup, dns_resolver, http, security_policy_body
+    ):
+        dns_resolver.fail("example.com", "TXT", dns.exception.DNSException())
+        dns_resolver.add("example.com", "MX", "10 mx.example.net.")
+        dns_resolver.add("example.net", "SOA", self.SOA)
+        dns_resolver.add("example.net", "A", "8.8.8.8")
+        dns_resolver.add("example.com", "A", "8.8.8.8")
+        self.serve(http, security_policy_body)
+
+        result = SecurityPolicyCheck.run("example.com", lookup)
+
+        assert result.subchecks[1] == SubCheck("SPF hosts", "skip", "Lookup failed")
+
+    def test_run__reports_an_invalid_domain_file(
+        self, lookup, dns_resolver, http, security_policy_body
+    ):
+        self.add_mail_hosts(dns_resolver)
+        http(
+            lambda request: httpx.Response(
+                200,
+                content=(
+                    b"Contact: mailto:security@example.com\n"
+                    b"Expires: 2020-01-01T00:00:00Z\n"
+                )
+                if request.headers["host"] == "example.com"
+                else security_policy_body,
+            )
+        )
+
+        result = SecurityPolicyCheck.run("example.com", lookup)
+
+        assert result.subchecks[0] == SubCheck(
+            "Domain",
+            "fail",
+            "example.com (expired)",
+            severity="weak",
+        )
 
 
 SPF_ADDRESS = "8.8.8.8"

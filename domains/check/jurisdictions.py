@@ -10,6 +10,7 @@ class MailProvider(typing.TypedDict):
     country_code: str
     country_name: str
     suffixes: list[str]
+    security_domain: typing.NotRequired[str]
 
 
 MAIL_PROVIDERS: list[MailProvider] = yaml.safe_load(

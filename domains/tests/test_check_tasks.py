@@ -138,7 +138,12 @@ class TestCheckWorkers:
 
         check.refresh_from_db()
         assert check.status == DomainCheck.Status.RUNNING
-        assert [row["key"] for row in check.checks] == ["mx", "mta_sts", "tls_rpt"]
+        assert [row["key"] for row in check.checks] == [
+            "mx",
+            "mta_sts",
+            "tls_rpt",
+            "security_policy",
+        ]
 
     def test_check_authentication__stores_the_authentication_checks(self, dns_resolver):
         check = make_check(status=DomainCheck.Status.RUNNING)

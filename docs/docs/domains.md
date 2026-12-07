@@ -2,7 +2,7 @@
 name: Managed domains and DNS
 description: Use the managed sender domain, add your own domain, verify the DNS records, and monitor them
 author: Johannes Maron
-modified_at: 2026-11-26
+modified_at: 2026-12-07
 ---
 
 # Managed domains and DNS
@@ -185,6 +185,21 @@ such as `X25519MLKEM768` keeps the top tier in reach. The detail line shows
 the TLS version, the key exchange group, and the certificate key type, for
 example `RSA 2048`, `ECDSA secp256r1`, `Ed25519`, or `ML-DSA-65`.
 
+## Security policy
+
+relay checks the security policy of the domain. It also checks the primary
+domain of up to ten hosts named in the SPF record and up to five MX hosts.
+The policy must use HTTPS and follow [RFC 9116][rfc-9116]. It needs a
+`Contact` field and one future `Expires` field. relay follows HTTPS redirects.
+relay skips hosts below the checked domain.
+
+relay caches each response for up to one day. It uses the lifetime in the
+`Cache-Control` or `Expires` header. Without a usable lifetime, relay caches
+for one hour.
+
+A missing or stale policy shows a warning. Each group costs half a tier: the
+domain, its SPF hosts, and its MX hosts.
+
 ## Receiving-only domain
 
 You can receive mail on a subdomain without sending from it. Add the subdomain
@@ -223,6 +238,7 @@ domain. relay manages those names.
 | The TLS handshake check fails                       | The MX host does not complete the TLS handshake.                     | Enable TLS 1.2 or later on the MX host with a valid certificate.                                 |
 | The post-quantum key exchange check shows a warning | The MX host negotiates a classical key exchange.                     | Enable TLS 1.3 and a hybrid post-quantum ML-KEM group such as `X25519MLKEM768` on every MX host. |
 | The TLS-RPT check fails                             | The `_smtp._tls` CNAME is missing or wrong.                          | Publish the CNAME from the **Reporting** tab.                                                    |
+| The security policy check fails                     | A host does not serve a valid security policy.                       | Publish a security policy with Contact and a future Expires field on each host.                  |
 | A check stays pending after you publish a record    | DNS caching.                                                         | Wait for the TTL of your zone. Then verify again.                                                |
 | The monitor email does not arrive                   | The **Domain monitoring** notification is off.                       | Turn on **Domain monitoring** in **Notifications**.                                              |
 | The monitor email never arrives                     | Your account has no email address.                                   | Contact support to add an address.                                                               |
@@ -237,3 +253,4 @@ domain. relay manages those names.
   domain ownership.
 
 [rfc-8996]: https://www.rfc-editor.org/info/rfc8996/
+[rfc-9116]: https://datatracker.ietf.org/doc/html/rfc9116
