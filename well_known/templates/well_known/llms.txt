@@ -1,9 +1,14 @@
-# relay
+{% load humanize %}# relay
 
 > B2B SaaS communication platform with a built-in authoritative nameserver.
 > Users set NS delegation and DMARC. The nameserver serves MX, SPF, DKIM, and Return-Path automatically.
 
 Article pages serve Markdown when you add `?md` to the URL or send `Accept: text/markdown`.
+
+## Pricing
+
+- First {{ pricing.free_monthly_messages|intcomma }} emails free every month.
+- €{{ pricing.price_per_1000_messages|floatformat:2 }} per 1,000 emails after that.
 
 ## Docs
 

@@ -1,6 +1,7 @@
 *.lock binary
 *-lock.* binary
 fixtures/* linguist-generated
+seo/** linguist-generated
 product/updates/** linguist-generated
 captains_log/static/captains_log/** linguist-generated
 **/migrations/*.py linguist-generated

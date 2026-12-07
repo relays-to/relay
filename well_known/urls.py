@@ -7,19 +7,21 @@ from .sitemaps import (
     DocsSitemap,
     DomainCheckListSitemap,
     DomainCheckSitemap,
-    HomeSitemap,
     KnowHowSitemap,
     LegalSitemap,
+    ProductSitemap,
+    StationLogSitemap,
 )
 
 app_name = "well_known"
 
 sitemaps = {
-    "home": HomeSitemap,
+    "products": ProductSitemap,
     "legal": LegalSitemap,
     "docs": DocsSitemap,
     "know-how": KnowHowSitemap,
     "alternative-to": AlternativeToSitemap,
+    "station-log": StationLogSitemap,
     "domain-check": DomainCheckListSitemap,
     "domain-check-results": DomainCheckSitemap,
 }

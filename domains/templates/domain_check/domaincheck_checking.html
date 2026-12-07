@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% load abstract i18n %}
 {% block topbar %}{% include "partials/topbar_static.html" %}{% endblock %}
-{% block title %}{{ domain_check.name }} | {% translate "domain check"|capfirst %}{% endblock %}
+{% block title %}{{ seo_title }}{% endblock %}
 {% block meta_tags %}
   {{ block.super }}
+  <meta name="robots" content="noindex">
   <meta http-equiv="refresh" content="{{ refresh_secs }}">
 {% endblock meta_tags %}
 

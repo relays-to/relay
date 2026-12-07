@@ -308,10 +308,11 @@ class MarkdownView(
         last_updated = date_format(modified_at, "F j, Y") if modified_at else None
         return super().get_context_data(**kwargs) | {
             "title": self.title,
-            "meta_description": "",
+            "meta_description": getattr(self, "description", ""),
             "markdown_template": self.get_markdown_template(),
             "toc_levels": self.toc_levels,
             "last_updated": last_updated,
+            "modified_at": modified_at,
         }
 
 
@@ -370,5 +371,6 @@ class MarkdownArticleDetailView(MarkdownView):
         metadata = self.content.get_article_metadata(self.kwargs["slug"])
         return super().get_context_data(**kwargs) | {
             "title": metadata["name"],
-            "meta_description": metadata.get("description", ""),
+            "meta_description": metadata["description"],
+            "author": metadata["author"],
         }

@@ -273,6 +273,14 @@ class TestDomainCheckDetailView:
         assert "8.8.8.8" in content
         assert "Fix:" in content
 
+    def test_get__sets_a_single_line_title(self, client):
+        make_check()
+
+        response = client.get("/domain-check/example.com/")
+
+        title = response.content.decode().split("<title>", 1)[1].split("</title>", 1)[0]
+        assert title == "example.com email authentication: tier S | relay"
+
     def test_get__renders_a_markdown_hint(self, client):
         make_check(
             checks=[

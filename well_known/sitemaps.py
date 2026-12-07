@@ -5,22 +5,29 @@ from django.contrib.sitemaps import Sitemap
 from django.urls import reverse
 
 from alternative_to.content import AlternativeToContent
+from captains_log.content import CaptainsLogContent
 from docs.content import DocsContent
 from know_how.content import KnowHowContent
 from legal.content import LegalContent
 
 
-class HomeSitemap(Sitemap):
-    """Marketing landing page."""
+class ProductSitemap(Sitemap):
+    """Marketing product pages."""
 
     changefreq = "weekly"
-    priority = 1.0
+    PRIORITIES = {
+        "home": 1.0,
+        "open-source": 0.5,
+    }
 
     def items(self):
-        return ["home"]
+        return list(self.PRIORITIES)
 
     def location(self, item):
         return reverse(item)
+
+    def priority(self, item):
+        return self.PRIORITIES[item]
 
 
 class LegalSitemap(Sitemap):
@@ -39,52 +46,46 @@ class LegalSitemap(Sitemap):
         return LegalContent.get_article_modified_at(slug)
 
 
-class DocsSitemap(Sitemap):
+class MarkdownSitemap(Sitemap):
+    changefreq = "monthly"
+    priority = 0.6
+
+    def items(self):
+        return [slug for slug, _ in self.content.get_articles()]
+
+    def location(self, slug):
+        return reverse(self.url_name, args=[slug])
+
+    def lastmod(self, slug):
+        return self.content.get_article_modified_at(slug)
+
+
+class DocsSitemap(MarkdownSitemap):
     """One entry per product documentation article."""
 
-    changefreq = "monthly"
-    priority = 0.6
-
-    def items(self):
-        return [slug for slug, _ in DocsContent.get_articles()]
-
-    def location(self, slug):
-        return reverse("docs:detail", args=[slug])
-
-    def lastmod(self, slug):
-        return DocsContent.get_article_modified_at(slug)
+    content = DocsContent
+    url_name = "docs:detail"
 
 
-class KnowHowSitemap(Sitemap):
+class KnowHowSitemap(MarkdownSitemap):
     """One entry per know-how article."""
 
-    changefreq = "monthly"
-    priority = 0.6
-
-    def items(self):
-        return [slug for slug, _ in KnowHowContent.get_articles()]
-
-    def location(self, slug):
-        return reverse("know_how:detail", args=[slug])
-
-    def lastmod(self, slug):
-        return KnowHowContent.get_article_modified_at(slug)
+    content = KnowHowContent
+    url_name = "know_how:detail"
 
 
-class AlternativeToSitemap(Sitemap):
+class AlternativeToSitemap(MarkdownSitemap):
     """One entry per alternative-to comparison article."""
 
-    changefreq = "monthly"
-    priority = 0.6
+    content = AlternativeToContent
+    url_name = "alternative_to:detail"
 
-    def items(self):
-        return [slug for slug, _ in AlternativeToContent.get_articles()]
 
-    def location(self, slug):
-        return reverse("alternative_to:detail", args=[slug])
+class StationLogSitemap(MarkdownSitemap):
+    """One entry per station log product update."""
 
-    def lastmod(self, slug):
-        return AlternativeToContent.get_article_modified_at(slug)
+    content = CaptainsLogContent
+    url_name = "captains_log:detail"
 
 
 class DomainCheckListSitemap(Sitemap):
@@ -109,7 +110,13 @@ class DomainCheckSitemap(Sitemap):
     def items(self):
         # The import graph keeps well_known out of domains, so go through the
         # app registry instead of importing the model.
-        return apps.get_model("domains", "DomainCheck").objects.order_by("name")
+        domain_check = apps.get_model("domains", "DomainCheck")
+        return domain_check.objects.filter(
+            status=domain_check.Status.COMPLETE
+        ).order_by("name")
 
     def location(self, check):
         return check.get_absolute_url()
+
+    def lastmod(self, check):
+        return check.modified_at

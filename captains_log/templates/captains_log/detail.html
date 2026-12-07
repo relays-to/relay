@@ -2,6 +2,7 @@
 {% load i18n %}
 {% block topbar %}{% include "partials/topbar_static.html" %}{% endblock %}
 {% block title %}Station log: {{ title }} | relay{% endblock %}
+{% block og_type %}article{% endblock %}
 {% block meta_description %}{{ meta_description|default:"relay: developer-first email infrastructure." }}{% endblock %}
 {% block meta_tags %}
   {{ block.super }}

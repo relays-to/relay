@@ -69,6 +69,10 @@ class LlmsTxtView(CacheControlMixin, generic.TemplateView):
             "know_how_url": absolute_url("know_how:list"),
             "alternative_to_url": absolute_url("alternative_to:list"),
             "legal_pages": legal_pages,
+            "pricing": {
+                "free_monthly_messages": settings.FREE_MONTHLY_MESSAGES,
+                "price_per_1000_messages": settings.PRICE_PER_1000_MESSAGES,
+            },
             "mcp": {"discovery_url": absolute_url("well_known:mcp-discovery")},
         }
 

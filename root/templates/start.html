@@ -2,7 +2,7 @@
 {% load abstract esm humanize i18n l10n static %}
 {% block topbar %}{% endblock %}
 {% block chrome %}{% endblock %}
-{% block title %}{% translate "relay: communication as a service" %}{% endblock %}
+{% block title %}{% translate "relay: email infrastructure as a service" %}{% endblock %}
 {% block content %}
   <div class="start relative isolate -mx-6 sm:-mx-8">
     <div
@@ -49,6 +49,10 @@
         <a href="{% url 'accounts:org-start' %}" rel="nofollow" class="btn" data-size="lg">
           {% tabler name="rocket" %}
           {% translate "get early access"|capfirst %}
+        </a>
+        <a href="{% url 'domain_check:list' %}" class="btn" data-variant="outline" data-size="lg">
+          {% tabler name="shield-check" %}
+          {% translate "check your domain free"|capfirst %}
         </a>
       </div>
       <p class="text-sm text-muted-foreground flex flex-wrap items-center justify-center gap-x-3 gap-y-2 m-0 font-mono">
