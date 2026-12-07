@@ -1,0 +1,8 @@
+Contact: mailto:support@relays.to?subject=security%20disclosure
+Contact: mailto:postmaster@relays.to
+Encryption: https://relays.to/security/postmaster.asc
+Expires: {{ expires }}
+{% if canonical_url %}Canonical: {{ canonical_url }}
+{% endif %}Policy: https://github.com/relays-to/relay/security
+Acknowledgments: https://github.com/relays-to/relay/security/advisories
+Preferred-Languages: en, de

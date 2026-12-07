@@ -11,15 +11,22 @@ from abstract.scopes import scopes
 from abstract.views import CacheControlMixin
 
 
-class SecurityTxtView(CacheControlMixin, generic.View):
-    """Serve the repository security policy at the well-known location."""
+class SecurityTxtView(CacheControlMixin, generic.TemplateView):
+    """Serve the RFC 9116 security contact file at the well-known location."""
 
+    template_name = "well_known/security.txt"
     content_type = "text/plain; charset=utf-8"
     cache_control = {"public": True, "max_age": dt.timedelta(minutes=5)}
 
-    def get(self, request, *args, **kwargs):
-        policy = (settings.BASE_DIR / "SECURITY.md").read_text(encoding="utf-8")
-        return HttpResponse(policy, content_type=self.content_type)
+    def get_context_data(self, **kwargs):
+        expires = dt.datetime.now(dt.UTC) + dt.timedelta(days=364)
+        canonical_url = f"{settings.PLATFORM_URL}/.well-known/security.txt"
+        return super().get_context_data(**kwargs) | {
+            "expires": expires.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "canonical_url": canonical_url
+            if canonical_url.startswith("https://")
+            else None,
+        }
 
 
 class RobotsTxtView(CacheControlMixin, generic.TemplateView):
