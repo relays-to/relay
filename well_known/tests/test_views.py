@@ -1,3 +1,5 @@
+import datetime as dt
+
 import pytest
 from django.apps import apps
 from django.http import Http404
@@ -7,13 +9,41 @@ from well_known import views
 
 
 class TestSecurityTxt:
-    def test_get__serves_the_security_policy(self, client):
+    def test_get__serves_rfc9116_fields(self, client):
         response = client.get(reverse("well_known:security-txt"))
         assert response.status_code == 200
         assert "text/plain" in response["Content-Type"]
         body = response.content.decode()
-        assert body.startswith("# Security Policy")
-        assert "support@relays.to" in body
+        assert body.startswith("Contact: mailto:support@relays.to")
+        assert "Contact: mailto:postmaster@relays.to" in body
+        assert "Encryption: https://relays.to/security/postmaster.asc" in body
+        assert "Policy: https://github.com/relays-to/relay/security" in body
+        assert (
+            "Acknowledgments: https://github.com/relays-to/relay/security/advisories"
+            in body
+        )
+        assert "Preferred-Languages: en, de" in body
+
+    def test_get__expires_within_one_year(self, client):
+        response = client.get(reverse("well_known:security-txt"))
+        expires = next(
+            line.split(": ", 1)[1]
+            for line in response.content.decode().splitlines()
+            if line.startswith("Expires: ")
+        )
+        expiry = dt.datetime.fromisoformat(expires)
+        now = dt.datetime.now(dt.UTC)
+        assert now < expiry < now + dt.timedelta(days=366)
+
+    def test_get__lists_canonical_url(self, client, settings):
+        settings.PLATFORM_URL = "https://relays.to"
+
+        response = client.get(reverse("well_known:security-txt"))
+
+        assert (
+            "Canonical: https://relays.to/.well-known/security.txt"
+            in response.content.decode()
+        )
 
     def test_get__short_public_cache(self, client):
         response = client.get(reverse("well_known:security-txt"))
