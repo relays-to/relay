@@ -112,6 +112,13 @@ class TestLlmsTxt:
         assert "scope" not in body.lower()
         assert settings.MCP_RESOURCE_URL not in body
 
+    def test_get__includes_pricing(self, client, settings):
+        response = client.get(reverse("well_known:llms-txt"))
+        body = response.content.decode()
+        assert "## Pricing" in body
+        assert f"First {settings.FREE_MONTHLY_MESSAGES:,} emails free" in body
+        assert f"€{settings.PRICE_PER_1000_MESSAGES:.2f} per 1,000 emails" in body
+
 
 @pytest.mark.django_db
 class TestSitemapIndex:
@@ -131,11 +138,12 @@ class TestSitemapIndex:
         response = client.get(reverse("well_known:sitemap"))
         body = response.content.decode()
         for section in [
-            "home",
+            "products",
             "legal",
             "docs",
             "know-how",
             "alternative-to",
+            "station-log",
             "domain-check",
             "domain-check-results",
         ]:
@@ -160,6 +168,14 @@ class TestSitemapSection:
             reverse("well_known:sitemap-section", kwargs={"section": "know-how"})
         )
         assert response.headers["Cache-Control"] == "public, max-age=300"
+
+    def test_get__contains_product_pages(self, client):
+        response = client.get(
+            reverse("well_known:sitemap-section", kwargs={"section": "products"})
+        )
+        body = response.content.decode()
+        assert body.count("<url>") == 2
+        assert "/open-source/" in body
 
     def test_get__contains_know_how_articles(self, client):
         response = client.get(

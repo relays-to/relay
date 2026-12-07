@@ -31,7 +31,6 @@ class CaptainsLogDetailView(MarkdownArticleDetailView):
         og_image = self.request.build_absolute_uri(static(image)) if image else ""
         return super().get_context_data(**kwargs) | {
             "date": metadata["date"],
-            "author": metadata.get("author", ""),
             "og_image": og_image,
             "content_html": self.content.render_body(slug),
             "toc_html": md_toc(article.content, depth=self.toc_levels),

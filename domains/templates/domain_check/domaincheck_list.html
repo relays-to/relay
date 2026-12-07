@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% load abstract i18n %}
 {% block topbar %}{% include "partials/topbar_static.html" %}{% endblock %}
-{% block title %}{% translate "domain check"|capfirst %}{% endblock %}
+{% block title %}{% translate "free email authentication check"|capfirst %} | relay{% endblock %}
 {% block og_title %}{% translate "Domain check: every domain's email authentication tier" %}{% endblock %}
-{% block og_description %}{% translate "MX, SPF, DMARC, MTA-STS, TLS-RPT, and blocklists, tiered A to F. Keep your mail encrypted, protect your sender reputation, and stay out of spam. Free, without a signup." %}{% endblock %}
+{% block og_description %}{% translate "MX, SPF, DMARC, MTA-STS, TLS-RPT, and blocklists, tiered S to F. Keep your mail encrypted, protect your sender reputation, and stay out of spam. Free, without a signup." %}{% endblock %}
 
 {% block content %}
   <div class="py-8 max-w-5xl mx-auto">
