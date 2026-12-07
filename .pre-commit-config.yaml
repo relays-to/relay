@@ -33,7 +33,7 @@ repos:
     hooks:
       - id: cssupgrade
   - repo: https://github.com/thibaudcolas/pre-commit-stylelint
-    rev: v18.1.0
+    rev: v18.2.0
     hooks:
       - id: stylelint
         additional_dependencies:
@@ -43,11 +43,11 @@ repos:
         args: [--fix]
         exclude: (?:^|/)(?:static|templates)/emails/
   - repo: https://github.com/oxc-project/mirrors-oxlint
-    rev: v1.96.0
+    rev: v1.60.0
     hooks:
       - id: oxlint
   - repo: https://github.com/oxc-project/mirrors-oxfmt
-    rev: v0.81.0
+    rev: v0.82.0
     hooks:
       - id: oxfmt
   - repo: https://github.com/asottile/pyupgrade
