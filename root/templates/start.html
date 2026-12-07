@@ -148,7 +148,7 @@
           <h3 class="m-0 text-lg">{% translate "hosted in the EU"|capfirst %}</h3>
           <p class="text-muted-foreground m-0 leading-relaxed">
             {% blocktranslate trimmed %}
-              GDPR compliant, EU data sovereignty, no third-country transfer.
+              GDPR compliant, EU data sovereignty, message content stored in the EU.
             {% endblocktranslate %}
           </p>
         </article>
@@ -341,8 +341,8 @@
           </h2>
           <p class="text-lg text-muted-foreground leading-relaxed m-0">
             {% blocktranslate trimmed %}
-              Your messages are processed in Germany, in ISO/IEC 27001 certified and BSI C5 attested Hetzner data
-              centers. No third-country transfers, no profiling, no data mining, no resale.
+              Your messages are stored in Germany, in ISO/IEC 27001 certified and BSI C5 attested Hetzner data centers.
+              We do not transfer stored message content to third countries. No profiling, no data mining, no resale.
             {% endblocktranslate %}
           </p>
           <ul class="flex flex-wrap justify-center gap-2 m-0 p-0 list-none lg:justify-start">
@@ -353,8 +353,8 @@
           </ul>
           <p class="text-sm text-muted-foreground m-0">
             {% blocktranslate trimmed %}
-              Message metadata is kept for 30 days, raw bodies are deleted after delivery. The code that processes your
-              email is public under the AGPL-3.0: audit it line by line.
+              Raw message bodies and attachments are deleted after 30 days. Message records stay for billing and
+              reporting. The code that processes your email is public under the AGPL-3.0: audit it line by line.
             {% endblocktranslate %}
           </p>
           <p class="m-0 text-muted-foreground">
@@ -427,7 +427,7 @@
             </li>
             <li class="flex items-center gap-2.5">
               {% tabler name="check" class="text-primary shrink-0" %}
-              {% translate "30-day message retention"|capfirst %}
+              {% translate "30-day message body retention"|capfirst %}
             </li>
             <li class="flex items-center gap-2.5">
               {% tabler name="check" class="text-primary shrink-0" %}
