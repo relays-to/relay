@@ -32,7 +32,7 @@ is the first product, and its differentiator is simplicity: relay handles the
 DNS and email plumbing, so sending and receiving work with near-zero
 configuration. AI-native access (MCP alongside SMTP, API, and Standard
 Webhooks) serves agents and applications alike. Hosted in the EU, GDPR
-compliant, with no third-country data transfer.
+compliant, with message content stored in the EU.
 
 ## Operating Context
 
@@ -46,8 +46,8 @@ Developer workflow, confirmed from product code and copy:
   Standard Webhooks (HMAC-SHA256-signed, `whsec_` secrets) or MCP.
 - Monitor DMARC aggregate (RUA) and forensic (RUF) reports, TLS-RPT, bounce
   rates, and sender reputation per domain.
-- Suppression list, message retention (30 days), unlimited domains and team
-  members.
+- Suppression list, raw message body and attachment retention (30 days),
+  unlimited domains and team members.
 
 ## Capabilities and Constraints
 

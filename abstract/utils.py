@@ -105,7 +105,7 @@ def md_2_html(
         extensions=extensions,
         extension_configs={
             "smarty": {"smart_angled_quotes": True},
-            "footnotes": {"BACKLINK_TEXT": ""},
+            "footnotes": {"BACKLINK_TEXT": "Back"},
         },
     )
 
