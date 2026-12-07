@@ -1,19 +1,21 @@
+# https://docs.github.com/en/copilot/reference/github-copilot-app-reference/repository-configuration
 scripts:
-  - name: Frontend watcher
+  - name: Watch assets
     command: |
       just install
       just watch-assets
-  - name: Dev server
+  - name: Run web server
     command: |
       just seed
       just serve
-  - name: Worker
+  - name: Run task worker
     command: just worker
-  - name: Cron
+  - name: Run scheduler
     command: just crontask
-  - name: Dump test data
+  - name: Dump fixtures
     command: just dump-fixtures
     disabled: true
+server_ready_pattern: '(?i)Listening at:\s+(https?://\S+)'
 auto_open_in_browser: true
 automation:
   auto_issue_session: true
