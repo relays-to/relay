@@ -16,6 +16,17 @@ from docs.content import DocsContent
 from know_how.content import KnowHowContent
 
 
+class SecurityTxtView(CacheControlMixin, generic.View):
+    """Serve the repository security policy at the well-known location."""
+
+    content_type = "text/plain; charset=utf-8"
+    cache_control = {"public": True, "max_age": dt.timedelta(minutes=5)}
+
+    def get(self, request, *args, **kwargs):
+        policy = (settings.BASE_DIR / "SECURITY.md").read_text(encoding="utf-8")
+        return HttpResponse(policy, content_type=self.content_type)
+
+
 class RobotsTxtView(CacheControlMixin, generic.TemplateView):
     """Serve the crawler exclusion file with a sitemap reference."""
 
