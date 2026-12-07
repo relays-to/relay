@@ -1,15 +1,15 @@
 ---
 name: Alternative to Amazon SES
-description: A fair 2025 comparison of relay and Amazon SES for email sending, receiving, and monitoring
+description: Amazon SES is cheap at high volume, but outbound only. relay adds inbound mail, monitoring, and managed DNS.
 author: Johannes Maron
-modified_at: 2026-11-03
+modified_at: 2026-12-07
 ---
 
 {% load abstract %}
 
 # Alternative to Amazon SES
 
-> Amazon SES is a solid choice for high-volume outbound email. relay adds inbound mail, reputation monitoring, and EU hosting in one service.
+> Amazon SES is the cheap way to send a lot of outbound email. relay adds inbound mail, reputation monitoring, and EU hosting in one service.
 
 <div class="not-prose my-6 rounded-lg border border-border bg-card p-4 text-sm">
   <p class="m-0 mb-2">
@@ -18,7 +18,7 @@ modified_at: 2026-11-03
   </p>
   <p class="m-0">
     {% tabler name="circle-check" class="text-primary align-middle" %}
-    <strong>Best for sending, receiving, and monitoring in one EU-hosted service:</strong> relay
+    <strong>Best for inbound mail, monitoring, and managed DNS:</strong> relay
   </p>
 </div>
 
@@ -41,45 +41,45 @@ modified_at: 2026-11-03
 
 ## What Amazon SES does well
 
-Amazon SES is reliable and cheap at scale. It fits teams that already run DNS on Route 53 and want one AWS account for everything. As of 2025, it stays one of the lowest-cost outbound relays for very high volume.
+SES is cheap at high volume, and it is reliable. Teams already running DNS on Route 53 get one AWS account for everything. At very high volume, few outbound relays cost less.
 
-The trade-off is scope. SES is outbound-only. You bring your own DNS, rotate DKIM keys by hand, and handle inbound mail and report analysis elsewhere.
+Scope is the catch. SES sends and does little else. You bring DNS, rotate DKIM by hand, and find somewhere else for inbound mail and report analysis.
 
 ## Where relay is different
 
-### All-in-one monitoring
+### Reports still need a parser
 
-SES sends aggregate and forensic DMARC reports to an address you choose. You parse them yourself. relay ingests DMARC and TLS-RPT reports, parses them, and shows reputation and failure trends in a dashboard.
+SES can send aggregate and forensic DMARC reports to an address you pick. Parsing them is your job. relay takes DMARC and TLS-RPT itself and turns them into reputation and failure trends on a dashboard.
 
-### Sending without DNS busywork
+### One delegation, then nothing
 
-With SES, you publish SPF, DKIM, and DMARC records yourself. relay automates this. You delegate NS and set one DMARC record. relay then serves MX, SPF, DKIM, Return-Path, PTR, and TLS-RPT for you. relay signs mail with DKIM keys in RSA-2048 and Ed25519, and it serves the MTA-STS policy over HTTPS. The built-in nameserver is the mechanism. You do not touch a DNS dashboard after the initial delegation.
+With SES you publish SPF, DKIM, and DMARC yourself. relay needs one NS delegation and one DMARC record. Its nameserver serves the rest: MX, SPF, DKIM, Return-Path, PTR, and TLS-RPT. Mail is signed with RSA-2048 and Ed25519, and MTA-STS comes over HTTPS. There is nothing to revisit afterward.
 
-### Incoming mail
+### SES cannot receive
 
-SES does not receive mail. For inbound, you need a separate service or AWS Lambda with S3. relay runs an MX server that receives incoming email. It dispatches each message to your webhooks with an HMAC-SHA256 signature, per the Standard Webhooks spec. You verify each delivery with the webhook's signing secret.
+SES does not receive mail at all. Inbound means another service, or Lambda plus S3. relay runs an MX server. Each message goes to your webhook with an HMAC-SHA256 signature, following the Standard Webhooks spec. You check it with the signing secret.
 
-### EU data sovereignty
+### US law follows the region
 
-SES is an AWS product. AWS is a US company, and US law applies to the data. AWS offers European regions, but the provider stays US. relay is hosted in the EU under the GDPR, with no US data path.
+AWS is American, so US law reaches the data even in a European region. relay is hosted in the EU under the GDPR and has no US data path.
 
-### Free test domain
+### Free sending before verification
 
-SES requires a verified domain before you send. relay gives you a free sender domain. You can test deliverability and integrations before you delegate a real domain.
+SES makes you verify a domain before the first send. relay gives you a free sender domain first. Deliverability and integrations can be tested before your real domain is touched.
 
 ## When Amazon SES makes sense
 
-- You already run DNS on Route 53 and want one AWS account.
-- You send very high volume and need the lowest per-message cost.
-- You have a team that manages DKIM rotation and DMARC parsing.
+- DNS already lives on Route 53.
+- The per-message price is the deciding number.
+- Your team already handles DKIM rotation and DMARC parsing.
 
 ## The bottom line
 
-Amazon SES is a strong outbound relay. relay is the better fit when you want inbound mail, reputation monitoring, and EU hosting in one service, without manual DNS work.
+SES is a good outbound relay and little more. relay covers inbound mail and reputation monitoring too, with DNS handled and hosting in the EU.
 
 ## Migrating from Amazon SES to relay
 
-1. Add a domain in relay. Delegate NS to the relay nameservers.
-2. Publish the DMARC record that relay gives you.
-3. Point your app at relay with a per-org credential.
-4. Set up webhooks for any inbound mail you handled with S3 or Lambda.
+1. Add the domain and delegate NS to relay's nameservers.
+2. Publish the DMARC record relay provides.
+3. Point the app at relay with a per-org credential.
+4. Add webhooks for inbound mail that used to go through S3 or Lambda.
