@@ -12,5 +12,15 @@
       {% csrf_token %}
       <button type="submit" class="btn" data-size="lg">{% translate "sign in with GitHub"|title %}</button>
     </form>
+    {% url 'legal:terms' as terms_url %}
+    {% url 'legal:privacy' as privacy_url %}
+    <p class="max-w-md text-sm text-muted-foreground m-0">
+      {% blocktranslate with terms_url=terms_url privacy_url=privacy_url trimmed %}
+        By signing in, you confirm that you act in the course of your business or profession, that your business is
+        established in Germany, and that you agree to our
+        <a href="{{ terms_url }}" class="underline underline-offset-4 hover:text-foreground">terms of service</a> and
+        <a href="{{ privacy_url }}" class="underline underline-offset-4 hover:text-foreground">privacy policy</a>.
+      {% endblocktranslate %}
+    </p>
   </div>
 {% endblock %}
