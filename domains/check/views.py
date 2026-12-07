@@ -112,11 +112,21 @@ class DomainCheckDetailView(
         return redirect("domain_check:detail", name=domain_check.name)
 
     def get_context_data(self, **kwargs):
+        if self.object.status == DomainCheck.Status.COMPLETE:
+            seo_title = _("%(domain)s email authentication: tier %(tier)s | relay") % {
+                "domain": self.object.name,
+                "tier": self.object.tier,
+            }
+        else:
+            seo_title = _("%(domain)s | Domain check | relay") % {
+                "domain": self.object.name
+            }
         return super().get_context_data(**kwargs) | {
             "refresh_secs": (
                 self.REFRESH_INTERVAL.total_seconds()
                 + secrets.randbelow(int(self.REFRESH_JITTER.total_seconds()) + 1)
             ),
+            "seo_title": seo_title,
         }
 
     @property
