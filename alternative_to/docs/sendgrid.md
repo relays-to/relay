@@ -1,15 +1,15 @@
 ---
 name: Alternative to SendGrid
-description: A fair 2025 comparison of relay and SendGrid (Twilio) for email sending, receiving, and monitoring
+description: SendGrid is strong on marketing and integrations. relay covers inbound mail, report parsing, and EU hosting.
 author: Johannes Maron
-modified_at: 2026-11-03
+modified_at: 2026-12-07
 ---
 
 {% load abstract %}
 
 # Alternative to SendGrid
 
-> SendGrid is one of the most popular email APIs, with strong marketing tools. relay focuses on sending, receiving, and reputation monitoring in one EU-hosted service.
+> SendGrid is a popular email API with a marketing suite attached. relay handles sending, receiving, and reputation monitoring from one EU-hosted service.
 
 <div class="not-prose my-6 rounded-lg border border-border bg-card p-4 text-sm">
   <p class="m-0 mb-2">
@@ -18,7 +18,7 @@ modified_at: 2026-11-03
   </p>
   <p class="m-0">
     {% tabler name="circle-check" class="text-primary align-middle" %}
-    <strong>Best for sending, receiving, and monitoring in one EU-hosted service:</strong> relay
+    <strong>Best for inbound mail, report parsing, and EU hosting:</strong> relay
   </p>
 </div>
 
@@ -41,45 +41,45 @@ modified_at: 2026-11-03
 
 ## What SendGrid does well
 
-SendGrid (owned by Twilio) covers marketing campaigns and transactional mail in one API. As of 2025, it has one of the largest ecosystems of integrations and SDKs. Its marketing template builder and contact tools are mature.
+Twilio owns SendGrid, and the product covers marketing campaigns and transactional mail through one API. The integration catalog and SDK list are among the largest in the market. Templates and contact tools have been around long enough to feel finished.
 
-The trade-off is the infrastructure side. DNS authentication is manual. Inbound mail is a paid add-on. DKIM key rotation is on you. Reputation analytics live in a separate deliverability product.
+Infrastructure is where you pay in work. DNS authentication is manual. Inbound mail costs extra. DKIM keys are yours to rotate. Reputation analytics sit in a separate deliverability product.
 
 ## Where relay is different
 
-### All-in-one monitoring
+### Monitoring without a second product
 
-The deliverability insights in SendGrid are limited. The DMARC analytics are in a separate product. relay ingests DMARC and TLS-RPT reports, parses them, and shows reputation and failure trends in one dashboard.
+SendGrid's own deliverability view is thin. DMARC analytics live in another product. relay takes DMARC and TLS-RPT reports directly and parses them. Reputation and failures end up on one dashboard.
 
-### Sending without DNS busywork
+### One visit to your DNS provider
 
-SendGrid asks you to add SPF, DKIM, and DMARC records to your DNS provider. You rotate DKIM keys yourself. relay automates this. You delegate NS and set one DMARC record. relay then serves MX, SPF, DKIM, Return-Path, PTR, and TLS-RPT for you. relay signs mail with DKIM keys in RSA-2048 and Ed25519, and it serves the MTA-STS policy over HTTPS. The built-in nameserver is the mechanism. You do not touch a DNS dashboard after the initial delegation.
+SendGrid gives you SPF, DKIM, and DMARC records for your DNS provider. DKIM rotation stays with you. relay flips that around. Delegate NS, set the one DMARC record, and its nameserver publishes MX, SPF, DKIM, Return-Path, PTR, and TLS-RPT. DKIM uses RSA-2048 and Ed25519, and MTA-STS is served over HTTPS. You visit the DNS dashboard once.
 
-### Incoming mail
+### Parsing inbound mail
 
-SendGrid Inbound Parse routes mail to a webhook URL you provide. DKIM and SPF for inbound are your responsibility. relay runs its own MX server with STARTTLS. It stores the raw body in S3 and delivers signed webhook events with HMAC-SHA256 signatures.
+Inbound Parse forwards mail to a URL you supply. Inbound DKIM and SPF are your problem. relay runs its own MX with STARTTLS, keeps the raw body in S3, and sends webhook events signed with HMAC-SHA256.
 
-### EU data sovereignty
+### Where the data sits
 
-SendGrid is a Twilio product. Twilio is a US company, and it hosts data primarily in the US. EU data residency is available only on higher tiers. relay is hosted in the EU under the GDPR, with no US data path.
+Twilio is American, and SendGrid data sits mostly in the US. EU residency exists, but only on the higher tiers. relay runs in the EU under the GDPR and keeps the US out of the data path.
 
-### Free test domain
+### Try before the migration
 
-relay includes a free sender domain for deliverability testing before you delegate a real domain. SendGrid requires a verified sender identity first.
+relay hands you a free sender domain, so deliverability tests can start before your real domain is delegated. SendGrid wants a verified sender first.
 
 ## When SendGrid makes sense
 
-- You need a full marketing-campaign builder with templates and contact lists.
-- You rely on the SendGrid ecosystem of integrations and SDKs.
-- You want one Twilio account for SMS and email.
+- Campaign templates and contact lists are part of the job.
+- An existing SendGrid integration or SDK is hard to replace.
+- One Twilio bill for SMS and email is convenient.
 
 ## The bottom line
 
-SendGrid is a strong all-round email API with deep marketing features. relay is the better fit when you want inbound mail, reputation monitoring, and EU hosting, without manual DNS work.
+SendGrid handles marketing and transactional mail. Inbound mail, reputation monitoring, and EU hosting are extra work or extra products. relay puts all three in one place and handles the DNS.
 
 ## Migrating from SendGrid to relay
 
-1. Add your domain in relay. Delegate NS to the relay nameservers.
-2. Set the DMARC record that relay gives you.
-3. Switch your app to relay with a per-org credential.
-4. Point inbound webhooks at relay instead of SendGrid Inbound Parse.
+1. Add the domain in relay and delegate NS to its nameservers.
+2. Publish the DMARC record relay provides.
+3. Move API calls to a per-org relay credential.
+4. Send inbound webhooks to relay in place of Inbound Parse.

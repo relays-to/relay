@@ -1,15 +1,15 @@
 ---
 name: Alternative to Brevo
-description: A fair 2025 comparison of relay and Brevo for email sending, receiving, and monitoring
+description: Brevo bundles marketing, SMS, and email. relay keeps the developer email parts and adds reputation monitoring.
 author: Johannes Maron
-modified_at: 2026-11-03
+modified_at: 2026-12-07
 ---
 
 {% load abstract %}
 
 # Alternative to Brevo
 
-> Brevo is a European all-in-one platform for marketing, SMS, and email. relay focuses on developer email: sending, receiving, and reputation monitoring in one EU-hosted service.
+> Brevo bundles marketing, SMS, and email in one platform. relay covers developer email: sending, receiving, and reputation monitoring, hosted in the EU.
 
 <div class="not-prose my-6 rounded-lg border border-border bg-card p-4 text-sm">
   <p class="m-0 mb-2">
@@ -41,45 +41,45 @@ modified_at: 2026-11-03
 
 ## What Brevo does well
 
-Brevo (formerly Sendinblue) is a French company with strong adoption in Germany and France. As of 2025, it bundles marketing automation, SMS, WhatsApp, and transactional email in one platform. Its campaign builder and contact segmentation are mature.
+Brevo, formerly Sendinblue, is French and widely used in Germany and France. Marketing automation, SMS, WhatsApp, and transactional email all live in one product. The campaign builder and contact segmentation have had years of work.
 
-The trade-off is the developer side. DNS authentication is paste-it-yourself. Inbound mail is limited. Brevo does not ingest DMARC or TLS-RPT reports.
+The developer side gets less attention. You paste DNS records in yourself. Inbound mail is limited. DMARC and TLS-RPT reports are not ingested.
 
 ## Where relay is different
 
-### All-in-one monitoring
+### Reports in one place
 
-Brevo does not ingest DMARC or TLS-RPT reports. relay parses RUA, RUF, and TLS-RPT reports and shows reputation and failure trends in a dashboard. You monitor abuse and deliverability without extra tooling.
+Brevo does not read DMARC or TLS-RPT reports. relay does. It parses RUA, RUF, and TLS-RPT and plots reputation and failure trends on a dashboard. Abuse and deliverability stay in one view.
 
-### Sending without DNS busywork
+### The nameserver does the work
 
-Brevo gives you SPF and DKIM records to add to your DNS provider. You rotate keys yourself. relay automates this. You delegate NS and set one DMARC record. relay then serves MX, SPF, DKIM, Return-Path, PTR, and TLS-RPT for you. relay signs mail with DKIM keys in RSA-2048 and Ed25519, and it serves the MTA-STS policy over HTTPS. The built-in nameserver is the mechanism. You do not touch a DNS dashboard after the initial delegation.
+Brevo hands you SPF and DKIM records and leaves the copying to you. Key rotation is yours too. With relay you delegate NS and set one DMARC record. Its nameserver then serves MX, SPF, DKIM, Return-Path, PTR, and TLS-RPT. Mail goes out signed with RSA-2048 and Ed25519 keys. The MTA-STS policy comes over HTTPS. After that first delegation, the DNS dashboard stays closed.
 
-### Incoming mail
+### Inbound mail
 
-The inbound handling in Brevo is minimal. It focuses on outbound. relay runs an MX server that receives incoming email with STARTTLS. It dispatches each message to your webhooks with an HMAC-SHA256 signature, per the Standard Webhooks spec. You verify each delivery with the webhook's signing secret.
+Brevo is built for outbound. Inbound support is thin. relay runs its own MX server with STARTTLS and sends each message to your webhook, signed with HMAC-SHA256 as the Standard Webhooks spec describes. Verify each delivery with the signing secret.
 
-### EU data sovereignty
+### Both services sit in the EU
 
-Brevo is a French company, EU-hosted and GDPR-aligned. Here, relay and Brevo are on equal footing. Both are EU-based. relay adds a Germany-hosted stack with local support and no US data path.
+Brevo is French, hosted in the EU, and GDPR-aligned. relay is hosted in Germany. On jurisdiction the two are level. relay adds local support and keeps US infrastructure out of the path.
 
-### Free test domain
+### Test sending first
 
-relay includes a free sender domain to test deliverability and integrations. Brevo requires a verified sender identity before you send.
+relay gives you a free sender domain, enough to test deliverability and wire up an integration. Brevo wants a verified sender before the first message.
 
 ## When Brevo makes sense
 
-- You need a marketing-campaign builder with automation flows.
-- You want SMS, WhatsApp, and email in one platform.
-- You prefer a EU-hosted marketing suite.
+- You need campaign automation, not an email API.
+- SMS and WhatsApp matter as much as email.
+- You want one EU vendor for the whole marketing stack.
 
 ## The bottom line
 
-Brevo is a strong all-in-one marketing platform. relay is the better fit for developer email when you want inbound mail, reputation monitoring, and automated DNS in one EU-hosted service.
+Brevo is a good marketing suite. If you need inbound mail, reputation monitoring, and DNS that runs itself, relay covers all three from the EU.
 
 ## Migrating from Brevo to relay
 
-1. Add your domain in relay. Delegate NS to the relay nameservers.
-2. Set the DMARC record that relay gives you.
-3. Move transactional SMTP or API calls to relay with a per-org credential.
-4. Set up relay webhooks for any inbound mail you need.
+1. Add the domain in relay and delegate NS to its nameservers.
+2. Publish the DMARC record relay gives you.
+3. Move transactional SMTP or API traffic to a per-org relay credential.
+4. Add relay webhooks for the inbound mail you need.

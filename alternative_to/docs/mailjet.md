@@ -1,20 +1,20 @@
 ---
 name: Alternative to Mailjet
-description: A fair 2025 comparison of relay and Mailjet (Sinch) for email sending, receiving, and monitoring
+description: Mailjet is a template-first email API. relay is DNS-first, with DMARC and TLS-RPT parsing built in.
 author: Johannes Maron
-modified_at: 2026-11-03
+modified_at: 2026-12-07
 ---
 
 {% load abstract %}
 
 # Alternative to Mailjet
 
-> Mailjet is a European email API with a visual template builder. relay focuses on developer email: sending, receiving, and reputation monitoring in one EU-hosted service.
+> Mailjet is a European email API with a visual template builder. relay covers sending, receiving, and reputation monitoring, all hosted in the EU.
 
 <div class="not-prose my-6 rounded-lg border border-border bg-card p-4 text-sm">
   <p class="m-0 mb-2">
     {% tabler name="circle-check" class="text-primary align-middle" %}
-    <strong>Best for a EU email API with a visual template builder:</strong> Mailjet
+    <strong>Best for an EU email API with a visual template builder:</strong> Mailjet
   </p>
   <p class="m-0">
     {% tabler name="circle-check" class="text-primary align-middle" %}
@@ -41,45 +41,45 @@ modified_at: 2026-11-03
 
 ## What Mailjet does well
 
-Mailjet (owned by Sinch, like Mailgun) is a Paris-based email service popular across Europe. As of 2025, it offers a templating API and marketing tools, with sub-account collaboration for teams.
+Mailjet belongs to Sinch, like Mailgun, and runs out of Paris. It is a common pick across Europe. The templating API and marketing tools are solid, and sub-accounts make agency work easier.
 
-The trade-off is the infrastructure side. DNS setup is paste-it-yourself. Inbound is limited to a webhook. Mailjet does not ingest DMARC or TLS-RPT reports.
+Infrastructure gets less attention. You paste DNS records in yourself. Inbound mail stops at a webhook. DMARC and TLS-RPT reports are not ingested.
 
 ## Where relay is different
 
-### All-in-one monitoring
+### DMARC and TLS-RPT, parsed
 
-Mailjet does not ingest DMARC or TLS-RPT reports. relay parses RUA, RUF, and TLS-RPT reports and shows reputation and failure trends in a dashboard. You monitor abuse and deliverability without extra tooling.
+Mailjet does not ingest DMARC or TLS-RPT. relay reads RUA, RUF, and TLS-RPT and charts reputation and failure trends. Abuse and deliverability share one dashboard, with no add-on.
 
-### Sending without DNS busywork
+### Keys the nameserver holds
 
-Mailjet gives you SPF and DKIM records to add to your DNS provider. You rotate keys yourself. relay automates this. You delegate NS and set one DMARC record. relay then serves MX, SPF, DKIM, Return-Path, PTR, and TLS-RPT for you. relay signs mail with DKIM keys in RSA-2048 and Ed25519, and it serves the MTA-STS policy over HTTPS. The built-in nameserver is the mechanism. You do not touch a DNS dashboard after the initial delegation.
+Mailjet gives you SPF and DKIM records for your own DNS, and key rotation stays with you. relay takes one NS delegation and one DMARC record. Its nameserver publishes MX, SPF, DKIM, Return-Path, PTR, and TLS-RPT, signs with RSA-2048 and Ed25519, and serves MTA-STS over HTTPS. The DNS dashboard becomes a one-time stop.
 
-### Incoming mail
+### Inbound parse to webhooks
 
-Mailjet inbound parse routes mail to a webhook you provide. DKIM and SPF for inbound are managed by Mailjet. relay runs an MX server that you control. It stores raw bodies in your S3 and dispatches Standard Webhooks with HMAC-SHA256 signatures. You verify each delivery with the webhook's signing secret.
+Mailjet inbound parse sends mail to your webhook, and Mailjet manages inbound DKIM and SPF. relay gives you the MX server. Raw bodies land in your own S3. Each delivery is a Standard Webhook signed with HMAC-SHA256, verified with the signing secret.
 
-### EU data sovereignty
+### Both sides are EU
 
-Mailjet is owned by Sinch, a Swedish (EU) company, and is EU-hosted. Here, relay and Mailjet are on equal footing. Both are EU-based and GDPR-aligned. relay adds a Germany-hosted stack with local support and no US data path.
+Sinch is Swedish and Mailjet is hosted in the EU, so jurisdiction is a tie. Both sit under the GDPR. relay adds a German stack, local support, and no US data path.
 
-### Free test domain
+### Free sender domain
 
-relay ships a free sender domain to test deliverability before you delegate a real domain. Mailjet requires a verified sender domain.
+relay starts you on a free sender domain, enough to test deliverability before the real domain is delegated. Mailjet needs a verified sender domain first.
 
 ## When Mailjet makes sense
 
-- You want a visual template builder for marketing campaigns.
-- You need a EU-hosted provider with sub-account collaboration.
-- You use the Sinch ecosystem for SMS and email.
+- The visual template builder is the reason you are there.
+- Agency sub-accounts matter.
+- Sinch already handles your SMS.
 
 ## The bottom line
 
-Mailjet is a solid European email API with marketing tools. relay is the better fit for developer email when you want inbound mail, reputation monitoring, and automated DNS in one EU-hosted service.
+Mailjet is a dependable European email API with marketing tools attached. relay brings inbound mail, reputation monitoring, and self-maintaining DNS, from the EU.
 
 ## Migrating from Mailjet to relay
 
-1. Add your domain in relay. Delegate NS to the relay nameservers.
-2. Set the DMARC record that relay gives you.
-3. Move your SMTP or API calls to relay with a per-org credential.
-4. Replace Mailjet inbound parse with relay webhook subscriptions.
+1. Add the domain and delegate NS to relay's nameservers.
+2. Publish the DMARC record relay provides.
+3. Point SMTP or API calls at relay with a per-org credential.
+4. Replace inbound parse with relay webhook subscriptions.

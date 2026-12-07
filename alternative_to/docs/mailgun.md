@@ -1,15 +1,15 @@
 ---
 name: Alternative to Mailgun
-description: A fair 2025 comparison of relay and Mailgun (Sinch) for email sending, receiving, and monitoring
+description: Mailgun handles inbound routes. relay automates the DNS and parses the reports for you.
 author: Johannes Maron
-modified_at: 2026-11-03
+modified_at: 2026-12-07
 ---
 
 {% load abstract %}
 
 # Alternative to Mailgun
 
-> Mailgun is a developer-friendly SMTP and API provider with inbound routes. relay adds reputation monitoring and EU hosting, and it automates the DNS setup.
+> Mailgun is an SMTP and API provider with inbound routes and a long developer following. relay goes after the same developers with automated DNS, report parsing, and hosting in Germany.
 
 <div class="not-prose my-6 rounded-lg border border-border bg-card p-4 text-sm">
   <p class="m-0 mb-2">
@@ -41,45 +41,45 @@ modified_at: 2026-11-03
 
 ## What Mailgun does well
 
-Mailgun (now part of Sinch) is popular with developers for its API and SMTP relay. As of 2025, it handles both outbound and inbound, and it offers an email validation API. Sinch is a Swedish company, so Mailgun is EU-owned and offers EU data residency.
+Sinch, a Swedish company, owns Mailgun. Developers like it for the API and SMTP relay. Both outbound and inbound are covered, and there is an email validation API on the side. EU ownership brings EU data residency.
 
-The trade-off is the manual side. DNS records are paste-it-yourself. DKIM key rotation is on you. DMARC analytics live in a separate deliverability product.
+The manual work is the catch. DNS records are copy and paste. DKIM rotation is yours. DMARC analytics require a separate deliverability product.
 
 ## Where relay is different
 
-### All-in-one monitoring
+### DMARC without the side product
 
-The DMARC analytics in Mailgun are a separate deliverability product. relay ingests DMARC and TLS-RPT reports as first-class data. It parses them and shows reputation and failure trends in your dashboard.
+DMARC analytics are a separate Mailgun product. In relay, DMARC and TLS-RPT are first-class data. It parses both and puts reputation and failures on the same dashboard.
 
-### Sending without DNS busywork
+### Records you never paste
 
-Mailgun generates SPF, DKIM, and tracking CNAME records for you to paste into your DNS provider. You rotate DKIM keys yourself. relay automates this. You delegate NS and set one DMARC record. relay then serves MX, SPF, DKIM, Return-Path, PTR, and TLS-RPT for you. relay signs mail with DKIM keys in RSA-2048 and Ed25519, and it serves the MTA-STS policy over HTTPS. The built-in nameserver is the mechanism. You do not touch a DNS dashboard after the initial delegation.
+Mailgun generates SPF, DKIM, and tracking CNAMEs for you to paste into your own DNS. Rotating DKIM keys is still your job. relay takes the NS delegation and one DMARC record. Its nameserver then publishes MX, SPF, DKIM, Return-Path, PTR, and TLS-RPT. Mail is signed with RSA-2048 and Ed25519, and MTA-STS is served over HTTPS. One visit to your DNS provider, then done.
 
-### Incoming mail
+### Routes and webhooks
 
-Mailgun Routes forward inbound mail to a URL or storage. DKIM and SPF for inbound are managed by Mailgun, not by you. relay runs an MX server that you control. It stores raw bodies in your own S3 and dispatches Standard Webhooks with HMAC-SHA256 signatures. You verify each delivery with the webhook's signing secret.
+Routes push inbound mail to a URL or into storage. Mailgun handles inbound DKIM and SPF for you. relay gives you an MX server under your control. Raw bodies go to your own S3. Deliveries arrive as Standard Webhooks signed with HMAC-SHA256, and the signing secret is all you need to verify them.
 
-### EU data sovereignty
+### EU hosting, compared
 
-Mailgun is owned by Sinch, a Swedish (EU) company, and offers EU data residency. Here, relay and Mailgun are on equal footing. Both are EU-based and GDPR-aligned. relay adds a Germany-hosted stack with local support and no US data path.
+Sinch is Swedish and Mailgun offers EU residency. Both are EU-based and GDPR-aligned. relay runs its stack in Germany, adds local support, and avoids a US data path.
 
-### Free test domain
+### Sandbox limits
 
-relay ships a free sender domain to test deliverability before you delegate a real domain. Mailgun requires a verified domain and offers a sandbox with restricted sending.
+relay starts you on a free sender domain, so you can test deliverability before a real domain is delegated. Mailgun offers a sandbox, but sending stays restricted until a domain is verified.
 
 ## When Mailgun makes sense
 
-- You need a high-volume SMTP relay with EU data residency.
-- You rely on the Mailgun email validation API.
-- You want one Sinch account for SMS and email.
+- You need a high-volume SMTP relay and EU residency.
+- The email validation API is already in your stack.
+- One Sinch account for SMS and email sounds simpler than two.
 
 ## The bottom line
 
-Mailgun is a capable developer email API with inbound routes. relay is the better fit when you want reputation monitoring, automated DNS, and Germany hosting in one service.
+Mailgun is a capable developer API, and its inbound routes work. relay bundles the reputation data, DNS automation, and German hosting.
 
 ## Migrating from Mailgun to relay
 
-1. Add your domain in relay. Delegate NS to the relay nameservers.
-2. Set the DMARC record that relay gives you.
-3. Move your SMTP or API calls to relay with a per-org credential.
-4. Replace Mailgun Routes with relay webhook subscriptions.
+1. Add the domain and delegate NS to relay's nameservers.
+2. Publish the DMARC record relay provides.
+3. Point SMTP or API calls at relay with a per-org credential.
+4. Swap Mailgun Routes for relay webhook subscriptions.

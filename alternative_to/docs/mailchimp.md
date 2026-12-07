@@ -1,15 +1,15 @@
 ---
 name: Alternative to Mailchimp
-description: A fair 2025 comparison of relay and Mailchimp (Intuit) for email sending, receiving, and monitoring
+description: Mailchimp is built for marketing campaigns. relay handles the transactional and inbound mail.
 author: Johannes Maron
-modified_at: 2026-11-03
+modified_at: 2026-12-07
 ---
 
 {% load abstract %}
 
 # Alternative to Mailchimp
 
-> Mailchimp is the best-known name in email marketing. relay is a developer email service for sending, receiving, and reputation monitoring, hosted in the EU.
+> Mailchimp is the name most people know in email marketing. relay is the developer alternative: send, receive, and monitor reputation, hosted in the EU.
 
 <div class="not-prose my-6 rounded-lg border border-border bg-card p-4 text-sm">
   <p class="m-0 mb-2">
@@ -18,7 +18,7 @@ modified_at: 2026-11-03
   </p>
   <p class="m-0">
     {% tabler name="circle-check" class="text-primary align-middle" %}
-    <strong>Best for sending, receiving, and monitoring in one EU-hosted service:</strong> relay
+    <strong>Best for transactional and inbound email in the EU:</strong> relay
   </p>
 </div>
 
@@ -41,45 +41,45 @@ modified_at: 2026-11-03
 
 ## What Mailchimp does well
 
-Mailchimp (owned by Intuit) is the most recognized name in email marketing. As of 2025, its drag-and-drop campaign builder, audience segmentation, and commerce integrations are among the best. For marketing teams, it is hard to beat.
+Intuit owns Mailchimp, and the brand is everywhere in email marketing. The drag-and-drop campaign builder, audience segmentation, and commerce hooks are the reason. Marketing teams rarely outgrow it.
 
-The trade-off is transactional and infrastructure email. Mailchimp handles outbound only, through Mandrill. It does not receive mail. It does not ingest DMARC or TLS-RPT reports. DNS authentication is manual.
+Transactional and infrastructure email is another story. Outbound runs through Mandrill. Mailchimp never receives mail. DMARC and TLS-RPT reports are not ingested. DNS authentication is manual.
 
 ## Where relay is different
 
-### All-in-one monitoring
+### One dashboard for reports
 
-Mailchimp does not ingest DMARC or TLS-RPT reports. relay parses RUA, RUF, and TLS-RPT reports and shows reputation and failure trends in a dashboard. You monitor abuse and deliverability without extra tooling.
+Mailchimp does not ingest DMARC or TLS-RPT reports. relay reads RUA, RUF, and TLS-RPT and puts reputation and failure trends on a dashboard. Abuse and deliverability stay in one view, with no add-on.
 
-### Sending without DNS busywork
+### Set the delegation, walk away
 
-Mailchimp and Mandrill give you SPF, DKIM, and DMARC records to add to your DNS provider. You rotate keys yourself. relay automates this. You delegate NS and set one DMARC record. relay then serves MX, SPF, DKIM, Return-Path, PTR, and TLS-RPT for you. relay signs mail with DKIM keys in RSA-2048 and Ed25519, and it serves the MTA-STS policy over HTTPS. The built-in nameserver is the mechanism. You do not touch a DNS dashboard after the initial delegation.
+Mailchimp and Mandrill hand over SPF, DKIM, and DMARC records and leave the rest to you, key rotation included. relay asks for one NS delegation and one DMARC record. Its nameserver serves MX, SPF, DKIM, Return-Path, PTR, and TLS-RPT, with RSA-2048 and Ed25519 signatures and an MTA-STS policy over HTTPS. After the initial setup, the DNS dashboard can stay shut.
 
-### Incoming mail
+### Inbound is elsewhere
 
-Mailchimp does not handle inbound mail at all. relay runs an MX server that receives incoming email with STARTTLS. It dispatches each message to your webhooks with an HMAC-SHA256 signature, per the Standard Webhooks spec. You verify each delivery with the webhook's signing secret.
+Inbound mail is not a Mailchimp feature. relay runs an MX server with STARTTLS and forwards each message to your webhooks, signed with HMAC-SHA256 as Standard Webhooks specifies. Verify with the signing secret.
 
-### EU data sovereignty
+### Where Mailchimp stores data
 
-Mailchimp is an Intuit product. Intuit is a US company, and it hosts data in the US. US law applies. relay is hosted in the EU under the GDPR, with no US data path.
+Intuit is American and keeps Mailchimp data in the US, under US law. relay is hosted in the EU under the GDPR and avoids the US data path entirely.
 
-### Free test domain
+### A sender domain at signup
 
-relay includes a free sender domain to test deliverability and integrations. Mailchimp requires a verified domain before you send.
+relay gives you a free sender domain for deliverability tests and integration work. Mailchimp needs a verified domain before the first send.
 
 ## When Mailchimp makes sense
 
-- You need a full marketing-campaign builder with audience segmentation.
-- You rely on the Mailchimp commerce and landing-page integrations.
-- You want marketing and transactional email (Mandrill) under one brand.
+- Audience segmentation and campaign templates are the main job.
+- The commerce or landing-page integrations already earn their keep.
+- Marketing and transactional mail under one brand is worth the trade-offs.
 
 ## The bottom line
 
-Mailchimp is a top marketing platform. relay is the better fit for developer email when you want inbound mail, reputation monitoring, and EU hosting, without manual DNS work.
+Mailchimp is a marketing platform first, and a good one. For transactional and inbound email, relay is the simpler tool, with DNS and reputation monitoring included and hosting in the EU.
 
 ## Migrating from Mailchimp to relay
 
-1. Add your domain in relay. Delegate NS to the relay nameservers.
-2. Set the DMARC record that relay gives you.
-3. Move transactional calls from Mandrill to relay with a per-org credential.
-4. Set up relay webhooks for any inbound mail you need.
+1. Add the domain and delegate NS to relay's nameservers.
+2. Publish the DMARC record relay provides.
+3. Move Mandrill transactional calls to a per-org relay credential.
+4. Add relay webhooks for inbound mail.
