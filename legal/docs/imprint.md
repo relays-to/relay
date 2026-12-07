@@ -1,10 +1,10 @@
 ---
-modified_at: 2026-09-17
+modified_at: 2026-12-07
 ---
 
 # Imprint
 
-Information according to § 5 DDG.
+Information according to § 5 of the German Digital Services Act (Digitale-Dienste-Gesetz, DDG).
 
 ## Service provider
 
@@ -12,11 +12,11 @@ Information according to § 5 DDG.
 
 Lennéstr. 19
 
-D-14469 Potsdam
+14469 Potsdam
 
 Germany
 
-VAT identification number according to § 27a UStG: DE284754038
+VAT identification number according to § 27a of the German Value Added Tax Act (Umsatzsteuergesetz, UStG): DE284754038
 
 ## Contact
 
@@ -26,10 +26,16 @@ VAT identification number according to § 27a UStG: DE284754038
 
 ## Responsible for content
 
-Johannes Maron, Lennéstr. 19, D-14469 Potsdam, Germany.
+Johannes Maron, Lennéstr. 19, 14469 Potsdam, Germany, is responsible for the content of this website according to § 18 para. 2 of the German Interstate Media Treaty (Medienstaatsvertrag, MStV).
 
-## Disclaimer
+## Consumer dispute resolution
 
-Liability for content. We created the content of this website with the greatest possible care. However, we cannot guarantee that the contents are accurate, complete, or timely.
+We are neither obliged nor willing to participate in dispute resolution proceedings before a consumer arbitration board (Verbraucherschlichtungsstelle) within the meaning of the German Consumer Dispute Resolution Act (Verbraucherstreitbeilegungsgesetz, VSBG).
 
-Liability for links. This website can contain links to external websites. We have no influence on the content of those websites, and we are not responsible for them.
+## Liability for content
+
+As a service provider, we are responsible for our own content on this website in accordance with § 7 para. 1 DDG and the general laws. According to Article 8 of Regulation (EU) 2022/2065 (Digital Services Act), we are not obliged to monitor transmitted or stored third-party information or to investigate circumstances that indicate illegal activity. Obligations to remove or block the use of information under general law remain unaffected. Liability for third-party content is only possible from the time we become aware of a specific infringement. If we become aware of such an infringement, we will remove the content immediately.
+
+## Liability for links
+
+Our website contains links to external websites. We have no influence on the content of those websites. Therefore, we cannot assume any liability for this third-party content. The respective provider or operator of the linked pages is always responsible for their content. If we become aware of legal violations, we will remove such links immediately.
