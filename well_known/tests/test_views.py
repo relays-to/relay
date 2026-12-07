@@ -48,62 +48,39 @@ class TestLlmsTxt:
         assert "DMARC" in body
         assert "Imprint" in body
 
-    def test_get__contains_article_links(self, client):
+    def test_get__links_to_list_pages(self, client):
         response = client.get(reverse("well_known:llms-txt"))
         body = response.content.decode()
-        assert "/know-how/dmarc/" in body
-        assert "/know-how/spf/" in body
+        assert reverse("docs:list") in body
+        assert reverse("know_how:list") in body
+        assert reverse("alternative_to:list") in body
 
-    def test_get__contains_legal_links(self, client):
+    def test_get__omits_article_pages(self, client):
         response = client.get(reverse("well_known:llms-txt"))
         body = response.content.decode()
-        assert "/legal/imprint/" in body
-        assert "/legal/terms/" in body
-        assert "/legal/privacy/" in body
+        assert reverse("docs:detail", args=["security"]) not in body
+        assert reverse("know_how:detail", args=["dmarc"]) not in body
+        assert reverse("alternative_to:detail", args=["ses"]) not in body
 
-    def test_get__contains_alternative_to_section(self, client):
+    def test_get__links_to_legal_pages(self, client):
         response = client.get(reverse("well_known:llms-txt"))
         body = response.content.decode()
-        assert "## Alternative to" in body
-        assert "/alternative-to/ses/" in body
-        assert "/alternative-to/sendgrid/" in body
+        assert reverse("legal:imprint") + "?md" in body
+        assert reverse("legal:terms") + "?md" in body
+        assert reverse("legal:privacy") + "?md" in body
 
-    def test_get__contains_docs_section(self, client):
+    def test_get__explains_markdown_access(self, client):
         response = client.get(reverse("well_known:llms-txt"))
         body = response.content.decode()
-        assert "## Docs" in body
-        assert "/docs/security/" in body
-        assert "/docs/deliverability/" in body
+        assert "`?md`" in body
+        assert "Accept: text/markdown" in body
 
-
-class TestLlmsFullTxt:
-    def test_get__returns_full_text(self, client):
-        response = client.get(reverse("well_known:llms-full-txt"))
-        assert response.status_code == 200
-        assert "text/plain" in response["Content-Type"]
+    def test_get__omits_mcp_scopes_and_endpoint(self, client, settings):
+        response = client.get(reverse("well_known:llms-txt"))
         body = response.content.decode()
-        assert "relay. Docs (full text)" in body
-        assert "DMARC" in body
-        assert "SPF" in body
-
-    def test_get__includes_article_content(self, client):
-        response = client.get(reverse("well_known:llms-full-txt"))
-        body = response.content.decode()
-        assert "TL;DR" in body
-        assert "RFC 7489" in body
-
-    def test_get__includes_docs_content(self, client):
-        response = client.get(reverse("well_known:llms-full-txt"))
-        body = response.content.decode()
-        assert "# Security" in body
-        assert "store-and-forward" in body
-        assert "/docs/security/" in body
-
-    def test_get__includes_comparison_content(self, client):
-        response = client.get(reverse("well_known:llms-full-txt"))
-        body = response.content.decode()
-        assert "Alternative to Amazon SES" in body
-        assert "/alternative-to/ses/" in body
+        assert reverse("well_known:mcp-discovery") in body
+        assert "scope" not in body.lower()
+        assert settings.MCP_RESOURCE_URL not in body
 
 
 @pytest.mark.django_db
