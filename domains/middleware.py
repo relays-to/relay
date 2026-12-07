@@ -6,7 +6,9 @@ from .views import MtaStsAuthorizeView, MtaStsPolicyView
 
 
 class MtaStsHostMiddleware:
-    """Serve the MTA-STS policy and approve on-demand TLS before Django validates ALLOWED_HOSTS."""
+    """Serve MTA-STS policy and robots.txt, and approve on-demand TLS before ALLOWED_HOSTS."""
+
+    ROBOTS_TXT = "User-agent: *\nDisallow: /\n"
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -29,6 +31,11 @@ class MtaStsHostMiddleware:
                         response.render()
                 except Http404:
                     response = HttpResponse(status=421)
+            case ("/robots.txt", True):
+                response = HttpResponse(
+                    self.ROBOTS_TXT,
+                    content_type="text/plain; charset=utf-8",
+                )
             case _:
                 response = self.get_response(request)
         return response
