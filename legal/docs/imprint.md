@@ -10,7 +10,6 @@ Information according to § 5 of the German Digital Services Act (<abbr title="D
 
 <address style="font-style: normal">
   <strong>Johannes Maron</strong><br>
-  Self-employed freelancer<br>
   Lennéstr. 19<br>
   14469 Potsdam<br>
   Germany
