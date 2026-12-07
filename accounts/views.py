@@ -101,6 +101,11 @@ class RequireAdminMixin:
 class LoginView(NoStoreCacheMixin, generic.TemplateView):
     template_name = "login.html"
 
+    def dispatch(self, request, *args, **kwargs):
+        response = super().dispatch(request, *args, **kwargs)
+        response["X-Robots-Tag"] = "noindex"
+        return response
+
     def get_context_data(self, **kwargs):
         return super().get_context_data(**kwargs) | {
             "page_title": _("login"),

@@ -281,6 +281,16 @@ class TestDomainCheckDetailView:
         title = response.content.decode().split("<title>", 1)[1].split("</title>", 1)[0]
         assert title == "example.com email authentication: tier S | relay"
 
+    def test_get__nofollows_the_login_only_monitor_link(self, client):
+        make_check()
+
+        response = client.get("/domain-check/example.com/")
+
+        assert re.search(
+            r'<a[^>]+href="/domain-check/example\.com/monitor"[^>]+rel="nofollow"',
+            response.content.decode(),
+        )
+
     def test_get__renders_a_markdown_hint(self, client):
         make_check(
             checks=[

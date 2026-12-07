@@ -12,6 +12,10 @@ class TestLoginView:
         response = client.get("/account/login")
         assert response.headers["Cache-Control"] == "no-store"
 
+    def test_get__noindex_header(self, client):
+        response = client.get("/account/login")
+        assert response.headers["X-Robots-Tag"] == "noindex"
+
     def test_get__page_title(self, client):
         response = client.get("/account/login")
         assert response.context["page_title"] == "login"
