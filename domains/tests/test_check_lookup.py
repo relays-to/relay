@@ -173,6 +173,22 @@ class TestAccessors:
 
         assert lookup.ptr("192.0.2.1") == ("mx.example.com",)
 
+    def test_ptr__queries_public_resolvers(self, settings, monkeypatch):
+        default = StubResolver()
+        public = StubResolver()
+
+        def resolver(*args, **kwargs):
+            return default if kwargs.get("configure", True) else public
+
+        monkeypatch.setattr(dns.resolver, "Resolver", resolver)
+        settings.DNS_PUBLIC_RESOLVERS = ["192.0.2.53"]
+        public.add("1.2.0.192.in-addr.arpa", "PTR", "mx.example.com.")
+
+        assert Lookup().ptr("192.0.2.1") == ("mx.example.com",)
+        assert public.nameservers == ["192.0.2.53"]
+        assert public.lookups == [("1.2.0.192.in-addr.arpa", "PTR")]
+        assert default.lookups == []
+
     def test_mx__returns_failed_for_a_failed_lookup(self, lookup, dns_resolver):
         dns_resolver.fail("example.com", "MX", dns.exception.DNSException())
 

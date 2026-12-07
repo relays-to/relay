@@ -25,6 +25,12 @@ class TestResolveHostname:
         assert resolve_hostname("not-an-ip") == ""
         assert dns_resolver.lookups == []
 
+    def test_resolve_hostname__queries_public_resolvers(self, settings, dns_resolver):
+        settings.DNS_PUBLIC_RESOLVERS = ["192.0.2.53"]
+        dns_resolver.add("8.8.8.8.in-addr.arpa", "PTR", "dns.google.")
+        assert resolve_hostname("8.8.8.8") == "dns.google"
+        assert dns_resolver.nameservers == ["192.0.2.53"]
+
 
 class TestIsRelayAddress:
     def test_is_relay_address__true_for_smtp_source_ip(self, settings):

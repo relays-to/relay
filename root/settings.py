@@ -401,6 +401,8 @@ DNS_MX_HOSTNAMES = env.list(
     default=[f"mx1.{PLATFORM_DOMAIN}", f"mx2.{PLATFORM_DOMAIN}"],
 )
 DNS_SMTP_IPS = env.list("DNS_SMTP_IPS", default=["127.0.0.1"])
+# Cluster DNS answers in-addr.arpa for its own addresses with in-cluster names.
+DNS_PUBLIC_RESOLVERS = env.list("DNS_PUBLIC_RESOLVERS", default=["1.1.1.1", "9.9.9.9"])
 # Egress pool for the worker's outgoing SMTP; empty sends from the primary IP.
 SMTP_SOURCE_IPS = env.list("SMTP_SOURCE_IPS", default=[])
 SMTP_PUBLIC_HOSTNAME = f"smtp.{PLATFORM_DOMAIN}"

@@ -16,8 +16,10 @@ def resolve_hostname(address: str) -> str:
     except ValueError:
         parsed = None
     if parsed is not None and parsed.is_global:
+        resolver = dns.resolver.Resolver(configure=False)
+        resolver.nameservers = settings.DNS_PUBLIC_RESOLVERS
         try:
-            answer = dns.resolver.resolve(parsed.reverse_pointer, "PTR", lifetime=2.0)
+            answer = resolver.resolve(parsed.reverse_pointer, "PTR", lifetime=2.0)
         except dns.resolver.NXDOMAIN, dns.resolver.NoAnswer:
             answer = None
         except dns.exception.Timeout, dns.resolver.NoNameservers:
