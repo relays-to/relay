@@ -50,6 +50,12 @@ urlpatterns = [
         ".well-known/",
         include(
             [
+                # https://datatracker.ietf.org/doc/html/rfc9116
+                path(
+                    "security.txt",
+                    views.SecurityTxtView.as_view(),
+                    name="security-txt",
+                ),
                 # allauth serves the same document as .well-known/openid-configuration.
                 # https://datatracker.ietf.org/doc/html/rfc8414
                 path(

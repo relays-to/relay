@@ -6,6 +6,20 @@ from django.urls import reverse
 from well_known import views
 
 
+class TestSecurityTxt:
+    def test_get__serves_the_security_policy(self, client):
+        response = client.get(reverse("well_known:security-txt"))
+        assert response.status_code == 200
+        assert "text/plain" in response["Content-Type"]
+        body = response.content.decode()
+        assert body.startswith("# Security Policy")
+        assert "support@relays.to" in body
+
+    def test_get__short_public_cache(self, client):
+        response = client.get(reverse("well_known:security-txt"))
+        assert response.headers["Cache-Control"] == "public, max-age=300"
+
+
 class TestRobotsTxt:
     def test_get__returns_robots_txt(self, client):
         response = client.get(reverse("well_known:robots-txt"))
