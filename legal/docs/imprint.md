@@ -4,33 +4,36 @@ modified_at: 2026-12-07
 
 # Imprint
 
-Information according to § 5 of the German Digital Services Act (Digitale-Dienste-Gesetz, DDG).
+Information according to § 5 of the German Digital Services Act (<abbr title="Digitale-Dienste-Gesetz">DDG</abbr>).
 
 ## Service provider
 
-**Johannes Maron**
+<address style="font-style: normal">
+  <strong>Johannes Maron</strong><br>
+  Self-employed freelancer<br>
+  Lennéstr. 19<br>
+  14469 Potsdam<br>
+  Germany
+</address>
 
-Lennéstr. 19
-
-14469 Potsdam
-
-Germany
-
-VAT identification number according to § 27a of the German Value Added Tax Act (Umsatzsteuergesetz, UStG): DE284754038
+VAT identification number according to § 27a of the German Value Added Tax Act (<abbr title="Umsatzsteuergesetz">UStG</abbr>): DE284754038
 
 ## Contact
 
-- Email: [postmaster@relays.to](mailto:postmaster@relays.to)
-- Signal: [signal.me](https://signal.me/#eu/Jjz57AkYRM1n1BRSH4jqMSIgSJS3Cy7kkINAXCbB2GX-EjfW_x9Iz4_bo4ivaxc5)
-- Mastodon: [@codingjoe@fosstodon.org](https://fosstodon.org/@codingjoe)
+<address style="font-style: normal">
+  Email: <a href="mailto:postmaster@relays.to">postmaster@relays.to</a><br>
+  Phone: <a href="tel:+4915114455910">+49 151 14455910</a><br>
+  Signal: <a href="https://signal.me/#eu/Jjz57AkYRM1n1BRSH4jqMSIgSJS3Cy7kkINAXCbB2GX-EjfW_x9Iz4_bo4ivaxc5">Signal</a><br>
+  Mastodon: <a href="https://fosstodon.org/@codingjoe">@codingjoe@fosstodon.org</a>
+</address>
 
 ## Responsible for content
 
-Johannes Maron, Lennéstr. 19, 14469 Potsdam, Germany, is responsible for the content of this website according to § 18 para. 2 of the German Interstate Media Treaty (Medienstaatsvertrag, MStV).
+Johannes Maron, Lennéstr. 19, 14469 Potsdam, Germany, is responsible for the content of this website according to § 18 para. 2 of the German Interstate Media Treaty (<abbr title="Medienstaatsvertrag">MStV</abbr>).
 
 ## Consumer dispute resolution
 
-We are neither obliged nor willing to participate in dispute resolution proceedings before a consumer arbitration board (Verbraucherschlichtungsstelle) within the meaning of the German Consumer Dispute Resolution Act (Verbraucherstreitbeilegungsgesetz, VSBG).
+We are neither obliged nor willing to participate in dispute resolution proceedings before a consumer arbitration board (Verbraucherschlichtungsstelle) within the meaning of the German Consumer Dispute Resolution Act (<abbr title="Verbraucherstreitbeilegungsgesetz">VSBG</abbr>).
 
 ## Liability for content
 
