@@ -3,23 +3,24 @@
 > B2B SaaS communication platform with a built-in authoritative nameserver.
 > Users set NS delegation and DMARC. The nameserver serves MX, SPF, DKIM, and Return-Path automatically.
 
+Article pages serve Markdown when you add `?md` to the URL or send `Accept: text/markdown`.
+
 ## Docs
 
-{% for article in docs_articles %}- [{{ article.title }}]({{ article.url }})
-{% endfor %}## Know how
+- [Documentation]({{ docs_url }}): Product documentation for sending, receiving, and managing domains.
 
-{% for article in articles %}- [{{ article.title }}]({{ article.url }})
-{% endfor %}
+## Know how
+
+- [Know how]({{ know_how_url }}): Background articles on email authentication and deliverability.
+
 ## Alternative to
 
-{% for comparison in comparisons %}- [{{ comparison.title }}]({{ comparison.url }})
-{% endfor %}
+- [Alternative to]({{ alternative_to_url }}): Comparisons with other email delivery services.
+
 ## Legal
 
-{% for page in legal_pages %}- [{{ page.title }}]({{ page.url }})
+{% for page in legal_pages %}- [{{ page.title }}]({{ page.url }}?md)
 {% endfor %}
 ## MCP
 
-- [MCP discovery document]({{ mcp.discovery_url }})
-- Endpoint: {{ mcp.endpoint }}
-- Scopes: {{ mcp.scopes|join:", " }}
+- [MCP discovery document]({{ mcp.discovery_url }}): Server and authentication metadata for the hosted MCP server.

@@ -3,17 +3,12 @@ import datetime as dt
 from django.conf import settings
 from django.contrib.sitemaps.views import index, sitemap
 from django.http import Http404, HttpResponse, JsonResponse
-from django.template import loader
 from django.urls import reverse
 from django.utils.crypto import constant_time_compare
 from django.views import generic
 
 from abstract.scopes import scopes
-from abstract.utils import strip_frontmatter
 from abstract.views import CacheControlMixin
-from alternative_to.content import AlternativeToContent
-from docs.content import DocsContent
-from know_how.content import KnowHowContent
 
 
 class RobotsTxtView(CacheControlMixin, generic.TemplateView):
@@ -39,103 +34,24 @@ class LlmsTxtView(CacheControlMixin, generic.TemplateView):
     cache_control = {"public": True, "max_age": dt.timedelta(minutes=5)}
 
     def get_context_data(self, **kwargs):
-        docs_articles = [
-            {
-                "title": metadata["name"],
-                "url": self.request.build_absolute_uri(
-                    reverse("docs:detail", args=[slug])
-                ),
-            }
-            for slug, metadata in DocsContent.get_articles()
-        ]
-        articles = [
-            {
-                "title": metadata["name"],
-                "url": self.request.build_absolute_uri(
-                    reverse("know_how:detail", args=[slug])
-                ),
-            }
-            for slug, metadata in KnowHowContent.get_articles()
-        ]
+        def absolute_url(name: str) -> str:
+            """Return the absolute URL for a named route."""
+            return self.request.build_absolute_uri(reverse(name))
+
         legal_pages = [
-            {"title": label, "url": self.request.build_absolute_uri(reverse(name))}
+            {"title": label, "url": absolute_url(name)}
             for name, label in [
                 ("legal:imprint", "Imprint"),
                 ("legal:terms", "Terms of Service"),
                 ("legal:privacy", "Privacy Policy"),
             ]
         ]
-        comparisons = [
-            {
-                "title": metadata["name"],
-                "url": self.request.build_absolute_uri(
-                    reverse("alternative_to:detail", args=[slug])
-                ),
-            }
-            for slug, metadata in AlternativeToContent.get_articles()
-        ]
         return super().get_context_data(**kwargs) | {
-            "docs_articles": docs_articles,
-            "articles": articles,
+            "docs_url": absolute_url("docs:list"),
+            "know_how_url": absolute_url("know_how:list"),
+            "alternative_to_url": absolute_url("alternative_to:list"),
             "legal_pages": legal_pages,
-            "comparisons": comparisons,
-            "mcp": {
-                "discovery_url": self.request.build_absolute_uri(
-                    reverse("well_known:mcp-discovery")
-                ),
-                "endpoint": settings.MCP_RESOURCE_URL,
-                "scopes": scopes.supported(),
-            },
-        }
-
-
-class LlmsFullTxtView(CacheControlMixin, generic.TemplateView):
-    """Serve the LLM discovery file with every article's full text."""
-
-    template_name = "well_known/llms-full.txt"
-    content_type = "text/plain; charset=utf-8"
-    cache_control = {"public": True, "max_age": dt.timedelta(minutes=5)}
-
-    def get_context_data(self, **kwargs):
-        docs_articles = [
-            {
-                "title": metadata["name"],
-                "url": self.request.build_absolute_uri(
-                    reverse("docs:detail", args=[slug])
-                ),
-                "content": strip_frontmatter(
-                    loader.get_template(f"{slug}.md").render(request=self.request)
-                ),
-            }
-            for slug, metadata in DocsContent.get_articles()
-        ]
-        articles = [
-            {
-                "title": metadata["name"],
-                "url": self.request.build_absolute_uri(
-                    reverse("know_how:detail", args=[slug])
-                ),
-                "content": strip_frontmatter(
-                    loader.get_template(f"{slug}.md").render(request=self.request)
-                ),
-            }
-            for slug, metadata in KnowHowContent.get_articles()
-        ]
-        return super().get_context_data(**kwargs) | {
-            "docs_articles": docs_articles,
-            "articles": articles,
-            "comparisons": [
-                {
-                    "title": metadata["name"],
-                    "url": self.request.build_absolute_uri(
-                        reverse("alternative_to:detail", args=[slug])
-                    ),
-                    "content": strip_frontmatter(
-                        loader.get_template(f"{slug}.md").render(request=self.request)
-                    ),
-                }
-                for slug, metadata in AlternativeToContent.get_articles()
-            ],
+            "mcp": {"discovery_url": absolute_url("well_known:mcp-discovery")},
         }
 
 
