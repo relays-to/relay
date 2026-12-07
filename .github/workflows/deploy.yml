@@ -37,7 +37,7 @@ jobs:
           curl -fsSL https://dotenvx.sh | sh
           dotenvx --version
           curl -fsSL https://sentry.io/get-cli/ | sh
-          sentry-cli --version
+          sentry --version
       - uses: astral-sh/setup-uv@v8.2.0
       - uses: actions/setup-node@v7
         with:
@@ -218,16 +218,16 @@ jobs:
 
           release="sha-${GITHUB_SHA}"
           dotenvx run --strict -f .env.production -- \
-              sentry-cli releases new "$release" ||
+              sentry release create "$release" ||
               echo "::notice::Sentry already tracks release $release"
           dotenvx run --strict -f .env.production -- \
-              sentry-cli releases set-commits "$release" --auto
+              sentry release set-commits "$release" --auto
           dotenvx run --strict -f .env.production -- \
-              sentry-cli sourcemaps upload --release "$release" \
-              --url-prefix "~/esm" staticfiles/esm ||
+              sentry sourcemap upload --release "$release" \
+              --url-prefix "~/esm" --no-wait staticfiles/esm ||
               echo "::notice::Sentry source map upload failed for release $release"
           dotenvx run --strict -f .env.production -- \
-              sentry-cli releases finalize "$release"
+              sentry release finalize "$release"
       - name: Roll back the release
         if: failure()
         run: |

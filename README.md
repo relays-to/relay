@@ -2,6 +2,8 @@
 
 # relay: Developer-First IT Infrastructure
 
+[![📦 Deploy Application](https://github.com/relays-to/relay/actions/workflows/deploy.yml/badge.svg)](https://github.com/relays-to/relay/actions/workflows/deploy.yml)
+
 A developer-first IT infrastructure provider. We build superior products and
 enable our clients to build AAA applications on top of them.
 
