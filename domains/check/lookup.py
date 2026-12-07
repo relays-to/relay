@@ -7,6 +7,7 @@ import dns.exception
 import dns.name
 import dns.rdatatype
 import dns.resolver
+from django.conf import settings
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -67,6 +68,9 @@ class Lookup:
         self._resolver = dns.resolver.Resolver()
         self._resolver.lifetime = self.DNS_TIMEOUT.total_seconds()
         self._resolver.cache = dns.resolver.Cache()
+        self._public_resolver = dns.resolver.Resolver(configure=False)
+        self._public_resolver.nameservers = settings.DNS_PUBLIC_RESOLVERS
+        self._public_resolver.lifetime = self.DNS_TIMEOUT.total_seconds()
 
     @staticmethod
     def render_record(record, record_type: dns.rdatatype.RdataType) -> str:
@@ -111,6 +115,7 @@ class Lookup:
         name: str,
         record_type: dns.rdatatype.RdataType,
         lifetime: dt.timedelta | None = None,
+        resolver: dns.resolver.Resolver | None = None,
     ) -> Answer:
         """Resolve one name and type, retrying transient resolver failures."""
         key = record_type, name.lower().rstrip(".")
@@ -118,7 +123,11 @@ class Lookup:
             return answer
         try:
             answers = self.resolve(
-                self._resolver, name, record_type, self.DNS_RETRIES, lifetime
+                resolver or self._resolver,
+                name,
+                record_type,
+                self.DNS_RETRIES,
+                lifetime,
             )
         except dns.resolver.NXDOMAIN, dns.resolver.NoAnswer:
             answer = Answer()
@@ -217,7 +226,9 @@ class Lookup:
 
     def ptr(self, address: str) -> tuple[str, ...] | None:
         answer = self.query(
-            ipaddress.ip_address(address).reverse_pointer, dns.rdatatype.PTR
+            ipaddress.ip_address(address).reverse_pointer,
+            dns.rdatatype.PTR,
+            resolver=self._public_resolver,
         )
         if answer.failed:
             return None
