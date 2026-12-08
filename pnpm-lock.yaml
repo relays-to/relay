@@ -167,7 +167,7 @@ importers:
   .:
     dependencies:
       '@sentry/browser':
-        specifier: ^11.17.0
+        specifier: '>=11.20.0'
         version: 11.20.0
       basecoat-css:
         specifier: '>=1.0.2'
@@ -195,46 +195,46 @@ importers:
         version: 1.6.5
     devDependencies:
       '@tabler/icons-sprite':
-        specifier: ^3.50.0
+        specifier: '>=3.53.0'
         version: 3.53.0
       '@tailwindcss/postcss':
-        specifier: ^4.3.3
+        specifier: '>=4.3.5'
         version: 4.3.5
       '@tailwindcss/typography':
-        specifier: ^0.5.20
+        specifier: '>=0.5.20'
         version: 0.5.20(tailwindcss@4.3.5)
       '@web/test-runner':
-        specifier: ^1.0.1
+        specifier: '>=1.0.1'
         version: 1.0.1(supports-color@7.2.0)
       '@web/test-runner-chrome':
-        specifier: ^1.0.2
+        specifier: '>=1.0.2'
         version: 1.0.2(supports-color@7.2.0)
       '@web/test-runner-core':
-        specifier: ^1.0.2
+        specifier: '>=1.0.3'
         version: 1.0.3(supports-color@7.2.0)
       '@web/test-runner-coverage-v8':
-        specifier: ^1.0.1
+        specifier: '>=1.0.1'
         version: 1.0.1(supports-color@7.2.0)
       cssnano:
-        specifier: ^9.9.0
+        specifier: '>=9.9.0'
         version: 9.9.0(postcss@8.5.34)
       esimport:
-        specifier: ^0.10.2
+        specifier: '>=0.10.2'
         version: 0.10.2
       postcss:
-        specifier: ^8.5.32
+        specifier: '>=8.5.34'
         version: 8.5.34
       postcss-cli:
-        specifier: ^11.0.1
+        specifier: '>=11.0.1'
         version: 11.0.1(jiti@2.7.0)(postcss@8.5.34)
       qunit:
-        specifier: ^3.0.0
+        specifier: '>=3.0.0'
         version: 3.0.0
       tailwindcss:
-        specifier: ^4.3.3
+        specifier: '>=4.3.5'
         version: 4.3.5
       wireit:
-        specifier: ^0.14.13
+        specifier: '>=0.14.13'
         version: 0.14.13
 
 packages:
@@ -2108,10 +2108,6 @@ packages:
   mimic-fn@2.1.0:
     resolution: {integrity: sha512-OqbOk5oEQeAZ8WXWydlu9HJjz9WVdEIvamMCcXmuqUYjTknH/sqsWvhQ3vgwKFRR1HpjvNBKQ37nbJgYzGqGcg==}
     engines: {node: '>=6'}
-
-  minimatch@10.2.6:
-    resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
-    engines: {node: 18 || 20 || >=22}
 
   minimatch@11.0.10:
     resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
@@ -4169,7 +4165,7 @@ snapshots:
       commander: 15.0.0
       esbuild: 0.28.2
       glob: 15.0.0
-      minimatch: 10.2.6
+      minimatch: 11.0.10
       serve-handler: 6.1.7
       unenv: 2.0.0-rc.24
 
@@ -4688,10 +4684,6 @@ snapshots:
       mime-db: 1.52.0
 
   mimic-fn@2.1.0: {}
-
-  minimatch@10.2.6:
-    dependencies:
-      brace-expansion: 5.0.12
 
   minimatch@11.0.10:
     dependencies:

@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "@sentry/browser": "^11.17.0",
+    "@sentry/browser": ">=11.20.0",
     "basecoat-css": ">=1.0.2",
     "echarts": ">=6.1.0",
     "lit": ">=3.3.3",
@@ -11,20 +11,20 @@
     "mousetrap": ">=1.6.5"
   },
   "devDependencies": {
-    "@tabler/icons-sprite": "^3.50.0",
-    "@tailwindcss/postcss": "^4.3.3",
-    "@tailwindcss/typography": "^0.5.20",
-    "@web/test-runner": "^1.0.1",
-    "@web/test-runner-chrome": "^1.0.2",
-    "@web/test-runner-core": "^1.0.2",
-    "@web/test-runner-coverage-v8": "^1.0.1",
-    "cssnano": "^9.9.0",
-    "esimport": "^0.10.2",
-    "postcss": "^8.5.32",
-    "postcss-cli": "^11.0.1",
-    "qunit": "^3.0.0",
-    "tailwindcss": "^4.3.3",
-    "wireit": "^0.14.13"
+    "@tabler/icons-sprite": ">=3.53.0",
+    "@tailwindcss/postcss": ">=4.3.5",
+    "@tailwindcss/typography": ">=0.5.20",
+    "@web/test-runner": ">=1.0.1",
+    "@web/test-runner-chrome": ">=1.0.2",
+    "@web/test-runner-core": ">=1.0.3",
+    "@web/test-runner-coverage-v8": ">=1.0.1",
+    "cssnano": ">=9.9.0",
+    "esimport": ">=0.10.2",
+    "postcss": ">=8.5.34",
+    "postcss-cli": ">=11.0.1",
+    "qunit": ">=3.0.0",
+    "tailwindcss": ">=4.3.5",
+    "wireit": ">=0.14.13"
   },
   "engines": {
     "node": ">=26"
