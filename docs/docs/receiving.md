@@ -164,12 +164,12 @@ is `null`. Use the **Test** button on an endpoint to send one.
 
 relay signs each delivery. The request carries these headers:
 
-| Header              | Value                                   |
-| ------------------- | --------------------------------------- |
-| `webhook-id`        | `msg_<uuid>`, unique for each delivery. |
-| `webhook-timestamp` | Unix seconds at signing time.           |
-| `webhook-signature` | `v1,<base64 HMAC-SHA256 signature>`.    |
-| `Content-Type`      | `application/json`.                     |
+| Header              | Value                                |
+| ------------------- | ------------------------------------ |
+| `webhook-id`        | `msg_<uuid>`, stable across retries. |
+| `webhook-timestamp` | Unix seconds at signing time.        |
+| `webhook-signature` | `v1,<base64 HMAC-SHA256 signature>`. |
+| `Content-Type`      | `application/json`.                  |
 
 The signed content is `{id}.{timestamp}.{body}`. The signature is an
 HMAC-SHA256 signature of that byte string with the endpoint signing secret.

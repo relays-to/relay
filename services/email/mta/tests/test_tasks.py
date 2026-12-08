@@ -3,6 +3,7 @@ import itertools
 import json
 import logging
 import time
+import uuid
 from email import message_from_bytes, policy
 from email.message import EmailMessage
 from types import SimpleNamespace
@@ -617,6 +618,10 @@ def make_webhook(org, address_pattern="*", is_active=True):
     )
 
 
+def make_delivery_context():
+    return SimpleNamespace(task_result=SimpleNamespace(id=str(uuid.uuid7())))
+
+
 def make_webhook_retry_context(attempt, message_id=None):
     kwargs = {"message_id": message_id} if message_id else {}
     return SimpleNamespace(attempt=attempt, task_result=SimpleNamespace(kwargs=kwargs))
@@ -713,7 +718,11 @@ class TestDeliverWebhook:
         webhook = make_webhook(org, is_active=False)
 
         with patch("services.email.mta.tasks.httpx.post") as mock_post:
-            deliver_webhook.func(message_id=str(message.pk), webhook_id=str(webhook.pk))
+            deliver_webhook.func(
+                make_delivery_context(),
+                message_id=str(message.pk),
+                webhook_id=str(webhook.pk),
+            )
 
         mock_post.assert_not_called()
         message.refresh_from_db()
@@ -725,7 +734,11 @@ class TestDeliverWebhook:
         response = Mock(is_success=True, status_code=200, text="ok")
 
         with patch("services.email.mta.tasks.httpx.post", return_value=response):
-            deliver_webhook.func(message_id=str(message.pk), webhook_id=str(webhook.pk))
+            deliver_webhook.func(
+                make_delivery_context(),
+                message_id=str(message.pk),
+                webhook_id=str(webhook.pk),
+            )
 
         delivery = WebhookDelivery.objects.get(message=message)
         assert delivery.status == WebhookDelivery.Status.SENT
@@ -741,7 +754,11 @@ class TestDeliverWebhook:
         response = Mock(is_success=False, status_code=410, text="gone")
 
         with patch("services.email.mta.tasks.httpx.post", return_value=response):
-            deliver_webhook.func(message_id=str(message.pk), webhook_id=str(webhook.pk))
+            deliver_webhook.func(
+                make_delivery_context(),
+                message_id=str(message.pk),
+                webhook_id=str(webhook.pk),
+            )
 
         delivery = WebhookDelivery.objects.get(message=message)
         assert delivery.status == WebhookDelivery.Status.FAILED
@@ -760,13 +777,39 @@ class TestDeliverWebhook:
             patch("services.email.mta.tasks.httpx.post", return_value=response),
             pytest.raises(WebhookDeliveryError),
         ):
-            deliver_webhook.func(message_id=str(message.pk), webhook_id=str(webhook.pk))
+            deliver_webhook.func(
+                make_delivery_context(),
+                message_id=str(message.pk),
+                webhook_id=str(webhook.pk),
+            )
 
         delivery = WebhookDelivery.objects.get(message=message)
         assert delivery.status == WebhookDelivery.Status.FAILED
         assert delivery.response_code == 500
         message.refresh_from_db()
         assert message.status == IncomingMessage.Status.RECEIVED
+
+    def test_retry_reuses_the_webhook_id(self, org):
+        message = make_incoming_message(org)
+        webhook = make_webhook(org)
+        context = make_delivery_context()
+        response = Mock(is_success=False, status_code=500, text="boom")
+
+        with patch(
+            "services.email.mta.tasks.httpx.post", return_value=response
+        ) as mock_post:
+            for _ in range(2):
+                with pytest.raises(WebhookDeliveryError):
+                    deliver_webhook.func(
+                        context,
+                        message_id=str(message.pk),
+                        webhook_id=str(webhook.pk),
+                    )
+
+        for call in mock_post.call_args_list:
+            assert (
+                call.kwargs["headers"]["webhook-id"] == f"msg_{context.task_result.id}"
+            )
 
 
 @pytest.mark.django_db(transaction=True)
@@ -779,7 +822,7 @@ class TestDeliverToWebhook:
             "services.email.mta.tasks.httpx.post",
             side_effect=httpx.ConnectError("connection refused"),
         ):
-            ok, status_code = deliver_to_webhook(message, webhook)
+            ok, status_code = deliver_to_webhook(message, webhook, msg_id="msg_test")
 
         assert ok is False
         assert status_code == 0
