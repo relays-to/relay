@@ -4,7 +4,6 @@ import json
 import logging
 import secrets
 import time
-import uuid
 
 import httpx
 from asgiref.sync import async_to_sync
@@ -79,8 +78,8 @@ def dispatch_webhook(message_id):
                 )
 
 
-@task(queue_name="ingress", retry=webhook_retry)
-def deliver_webhook(message_id, webhook_id):
+@task(queue_name="ingress", retry=webhook_retry, takes_context=True)
+def deliver_webhook(context, message_id, webhook_id):
     """Deliver to a single webhook and retry per the Standard Webhooks schedule."""
     message = IncomingMessage.objects.get(pk=message_id)
     webhook = Webhook.objects.get(pk=webhook_id)
@@ -88,7 +87,9 @@ def deliver_webhook(message_id, webhook_id):
         mark_failed_if_pending(message_id)
         return
 
-    ok, status_code = deliver_to_webhook(message, webhook)
+    ok, status_code = deliver_to_webhook(
+        message, webhook, msg_id=f"msg_{context.task_result.id}"
+    )
     match ok, status_code:
         case (True, _):
             Webhook.objects.filter(pk=webhook.pk).update(
@@ -146,8 +147,7 @@ class WebhookJSONEncoder(DjangoJSONEncoder):
         return super().default(obj)
 
 
-def deliver_to_webhook(message, webhook, is_test=False):
-    msg_id = f"msg_{uuid.uuid7()}"
+def deliver_to_webhook(message, webhook, is_test=False, *, msg_id):
     timestamp = int(time.time())
     payload = WebhookEvent.from_message(message, is_test=is_test)
     payload_bytes = json.dumps(payload, sort_keys=True, cls=WebhookJSONEncoder).encode()

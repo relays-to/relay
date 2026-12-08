@@ -1,4 +1,5 @@
 import json
+import uuid
 
 from django.contrib import messages
 from django.db import transaction
@@ -120,7 +121,12 @@ class WebhookDeleteView(OrganizationScopedView, NoStoreCacheMixin, generic.Delet
 class WebhookTestView(OrganizationScopedView, generic.View):
     def post(self, request, org_slug, pk, *args, **kwargs):
         webhook = get_object_or_404(Webhook, pk=pk, org=self.org)
-        ok, _status = deliver_to_webhook(message=None, webhook=webhook, is_test=True)
+        ok, _status = deliver_to_webhook(
+            message=None,
+            webhook=webhook,
+            is_test=True,
+            msg_id=f"msg_{uuid.uuid7()}",
+        )
         if ok:
             messages.success(request, _("Delivered test webhook."))
         else:
