@@ -30,7 +30,7 @@ Apply these rules to every template and shared browser module.
   - Items: `a.item` or `article.item` inside `div.item-group` for clickable
     list rows.
   - Brand: write `relay` in lowercase. Do not translate it or apply casing
-    filters.
+    filters. Never combine the wordmark with the logo icon.
 - Icons use Tabler. Sizes use the
   Tailwind scale (`3`=12px, `3.5`=14px, `4`=16px, `5`=20px, `6`=24px,
   `8`=32px). Use semantic color classes.
