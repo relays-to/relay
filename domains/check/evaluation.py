@@ -5,6 +5,7 @@ import datetime as dt
 import functools
 import hashlib
 import ipaddress
+import re
 import smtplib
 import socket
 import ssl
@@ -18,7 +19,8 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 import dns.rdatatype
 import httpx
 from cryptography import x509
-from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from cryptography.hazmat.primitives.asymmetric import ec, ed448, mldsa, rsa
+from cryptography.hazmat.primitives.asymmetric.types import PublicKeyTypes
 from django.conf import settings
 from django.core.cache import cache
 
@@ -730,16 +732,13 @@ class StreamedBody:
 
 
 class MtaStsCheck(Check):
-    """
-    Grade the record, policy, and every MX host's STARTTLS handshake.
-
-    A domain without a post-quantum key exchange on every MX host loses the top
-    tier.
-    """
+    """Grade the record, policy, and every MX host's STARTTLS handshake."""
 
     KEY = "mta_sts"
     LABEL = "MTA-STS"
     SLUG = "mta-sts"
+    MIN_RSA_KEY_SIZE = 3072
+    MIN_EC_KEY_SIZE = 384
     HINTS = {
         "MTA-STS record": "Publish a TXT record at _mta-sts.<domain> that starts with v=STSv1.",
         "Policy": "Serve the policy at https://mta-sts.<domain>/.well-known/mta-sts.txt.",
@@ -749,26 +748,32 @@ class MtaStsCheck(Check):
         "MX connection": "Make sure that the MX host accepts connections on port 25.",
         "SMTP greeting": "Make sure that the MX host answers with SMTP code 220.",
         "STARTTLS": "Enable STARTTLS on the MX host.",
-        "TLS certificate": "Use a certificate that is valid for the MX host name.",
-        "TLS version": "Enable TLS 1.2 or later on the MX host.",
-        "TLS handshake": (
-            "Enable TLS 1.2 or later on the MX host with a certificate valid "
-            "for its name."
+        "TLS": (
+            "Enable TLS 1.3 with a hybrid post-quantum ML-KEM group such as "
+            "X25519MLKEM768 on every MX host. "
+            "See the [CNSA 2.0 suite](https://www.nsa.gov/resources/cnsa-suite/)."
         ),
-        "Post-quantum key exchange": (
-            "Enable TLS 1.3 and a hybrid post-quantum ML-KEM group such as "
-            "X25519MLKEM768 on every MX host."
+        "Certificate": (
+            "Use a certificate chain that is valid for the MX host name and "
+            "uses ECDSA P-384, RSA 3072, or stronger keys. "
+            "See the [CNSA 2.0 suite](https://www.nsa.gov/resources/cnsa-suite/)."
         ),
     }
     LEGACY_LABELS = {
-        "certificate not valid": "TLS certificate",
-        "TLS handshake failed": "TLS handshake",
+        "certificate not valid": "Certificate",
         "connection failed": "MX connection",
         "timed out": "MX connection",
         "unreachable": "MX connection",
         "no global address": "MX address",
         "lookup failed": "MX address",
     }
+    TLS_LABELS = frozenset(
+        {
+            "TLS version",
+            "TLS handshake",
+            "Post-quantum key exchange",
+        }
+    )
     TLS_VERSION_ERRORS = (
         "NO_PROTOCOLS_AVAILABLE",
         "PROTOCOL_VERSION",
@@ -780,10 +785,8 @@ class MtaStsCheck(Check):
         "MX connection",
         "SMTP greeting",
         "STARTTLS",
-        "TLS certificate",
-        "TLS version",
-        "TLS handshake",
-        "Post-quantum key exchange",
+        "TLS",
+        "Certificate",
     )
     FETCH_TIMEOUT = dt.timedelta(seconds=30)
     PROBE_TIMEOUT = dt.timedelta(seconds=30)
@@ -796,19 +799,23 @@ class MtaStsCheck(Check):
 
     @classmethod
     def upgrade_subcheck(cls, subcheck: dict[str, typing.Any]) -> dict[str, typing.Any]:
-        """Map a stored STARTTLS finding to its current label and detail."""
-        if subcheck["label"] != "STARTTLS":
-            return subcheck
-        if subcheck.get("status") == "pass":
-            label = "TLS handshake"
-        elif subcheck.get("severity") == "weak":
-            label = "Post-quantum key exchange"
-            detail = subcheck.get("detail", "").replace(", no PQ key exchange", "")
-            return subcheck | {"label": label, "detail": detail}
+        """Map a stored TLS finding to the current TLS or Certificate label."""
+        label = subcheck["label"]
+        reason = subcheck.get("detail", "").rsplit(": ", 1)[-1]
+        if label == "TLS certificate":
+            target = "Certificate"
+        elif label in cls.TLS_LABELS:
+            target = "TLS"
+        elif label == "STARTTLS":
+            if subcheck.get("status") != "pass" and (
+                reason == "no STARTTLS" or reason.startswith("SMTP")
+            ):
+                return subcheck
+            target = cls.LEGACY_LABELS.get(reason, "TLS")
         else:
-            detail = subcheck.get("detail", "").rsplit(": ", 1)[-1]
-            label = cls.LEGACY_LABELS.get(detail, "STARTTLS")
-        return subcheck | {"label": label}
+            return subcheck
+        detail = subcheck.get("detail", "").removesuffix(", no PQ key exchange")
+        return subcheck | {"label": target, "detail": detail, "severity": "broken"}
 
     @classmethod
     def fetch_policy(cls, name: str, lookup: Lookup) -> dict | None:
@@ -1075,11 +1082,15 @@ class MtaStsCheck(Check):
         return {"mode": mode, "mx": tuple(patterns)}
 
     @staticmethod
-    def describe_certificate_key(session: ssl.SSLSocket) -> str:
-        """Name the algorithm and strength of the peer's credential."""
-        key = x509.load_der_x509_certificate(
-            session.getpeercert(binary_form=True)
-        ).public_key()
+    def certificate_chain(session: ssl.SSLSocket) -> tuple[x509.Certificate, ...]:
+        """Return the verified certificate chain the peer presented, leaf first."""
+        return tuple(
+            x509.load_der_x509_certificate(der) for der in session.get_verified_chain()
+        )
+
+    @staticmethod
+    def describe_public_key(key: PublicKeyTypes) -> str:
+        """Name the algorithm and strength of one certificate key."""
         match key:
             case rsa.RSAPublicKey():
                 return f"RSA {key.key_size}"
@@ -1089,29 +1100,113 @@ class MtaStsCheck(Check):
                 name = type(key).__name__.removesuffix("PublicKey")
                 return name.replace("MLDSA", "ML-DSA-")
 
-    @classmethod
-    def grade_session(cls, host: str, session: ssl.SSLSocket) -> SubCheck:
-        """
-        Score the negotiated TLS channel of an MX host.
+    @staticmethod
+    def escape_markdown(value: str) -> str:
+        """Neutralize Markdown syntax in remote certificate text."""
+        return re.sub(r"([\\`*_~\[\]])", r"\\\1", " ".join(value.split()))
 
-        The finding names the protocol version, the key exchange group, and the
-        certificate key.
-        """
+    @classmethod
+    def certificate_identity(cls, certificate: x509.Certificate) -> str:
+        """Return the certificate's organization and common name."""
+        identity = []
+        for oid, label in (
+            (x509.NameOID.ORGANIZATION_NAME, "O"),
+            (x509.NameOID.COMMON_NAME, "CN"),
+        ):
+            values = certificate.subject.get_attributes_for_oid(oid)
+            if values:
+                identity.append(f"{label}={cls.escape_markdown(values[0].value)}")
+        return ", ".join(identity) or "no organization or common name"
+
+    @staticmethod
+    def certificate_role(index: int, length: int) -> str:
+        """Return the chain role of a certificate at an index."""
+        if index == 0:
+            return "leaf"
+        if index == length - 1:
+            return "root"
+        return "intermediate"
+
+    @classmethod
+    def describe_certificate(cls, certificate: x509.Certificate) -> str:
+        """Name one certificate by key strength and common name."""
+        return (
+            f"{cls.describe_public_key(certificate.public_key())} "
+            f"({cls.certificate_identity(certificate)})"
+        )
+
+    @classmethod
+    def describe_certificates(cls, chain: tuple[x509.Certificate, ...]) -> str:
+        """Name each weak certificate by role, position, key, and common name."""
+        weak = [
+            (
+                cls.certificate_role(index, len(chain)),
+                f"({index + 1} of {len(chain)})",
+                cls.describe_certificate(certificate),
+            )
+            for index, certificate in enumerate(chain)
+            if not cls.is_secure_key(certificate.public_key())
+        ]
+        if not weak:
+            return cls.describe_certificate(chain[0]) if chain else "no certificate"
+        if len(weak) == 1:
+            role, position, description = weak[0]
+            return f"weak {role} certificate {position}: {description}"
+        return "weak certificates: " + ", ".join(
+            f"{role} {position}: {description}" for role, position, description in weak
+        )
+
+    @classmethod
+    def is_secure_key(cls, key: PublicKeyTypes) -> bool:
+        """Return whether a key meets the P-384 security baseline."""
+        match key:
+            case rsa.RSAPublicKey():
+                return key.key_size >= cls.MIN_RSA_KEY_SIZE
+            case ec.EllipticCurvePublicKey():
+                return key.key_size >= cls.MIN_EC_KEY_SIZE
+            case mldsa.MLDSA65PublicKey() | mldsa.MLDSA87PublicKey():
+                return True
+            case ed448.Ed448PublicKey():
+                return True
+            case _:
+                return False
+
+    @classmethod
+    def grade_session(cls, host: str, session: ssl.SSLSocket) -> list[SubCheck]:
+        """Score the TLS channel and certificate chain of an MX host."""
+        version = session.version() or ""
         group = session.group() or ""
-        post_quantum = "MLKEM" in group.upper() or "KYBER" in group.upper()
+        name = group.upper()
+        post_quantum = "MLKEM" in name or "KYBER" in name
+        hybrid = post_quantum and any(
+            marker in name for marker in ("X25519", "SECP", "P256", "P384")
+        )
         if not group:
             group_label = "no key exchange"
-        elif post_quantum:
+        elif hybrid:
             group_label = f"{group} (post-quantum)"
+        elif post_quantum:
+            group_label = f"{group} (not hybrid)"
         else:
             group_label = f"{group} (classical)"
-        detail = (
-            f"{host}: {session.version()}, {group_label}, "
-            f"{cls.describe_certificate_key(session)}"
+        if version != "TLSv1.3":
+            tls = SubCheck("TLS", "fail", f"{host}: {version or 'no version'}")
+        elif not hybrid:
+            tls = SubCheck("TLS", "fail", f"{host}: {group_label}")
+        else:
+            tls = SubCheck("TLS", "pass", f"{host}: {version}, {group_label}")
+        chain = cls.certificate_chain(session)
+        weak = tuple(
+            certificate
+            for certificate in chain
+            if not cls.is_secure_key(certificate.public_key())
         )
-        if post_quantum:
-            return SubCheck("TLS handshake", "pass", detail)
-        return SubCheck("Post-quantum key exchange", "fail", detail, severity="weak")
+        certificate = SubCheck(
+            "Certificate",
+            "fail" if not chain or weak else "pass",
+            f"{host}: {cls.describe_certificates(chain)}",
+        )
+        return [tls, certificate]
 
     @classmethod
     def is_version_error(cls, exc: ssl.SSLError) -> bool:
@@ -1130,13 +1225,13 @@ class MtaStsCheck(Check):
             case smtplib.SMTPResponseException(smtp_code=code):
                 label, detail = "STARTTLS", f"SMTP {code}"
             case ssl.SSLCertVerificationError():
-                label, detail = "TLS certificate", "certificate not valid"
+                label, detail = "Certificate", "certificate not valid"
             case ssl.SSLError() if expired.is_set():
-                label, detail = "TLS handshake", "timed out"
+                label, detail = "TLS", "timed out"
             case ssl.SSLError() if cls.is_version_error(exc):
-                label, detail = "TLS version", "no TLS 1.2 or later"
+                label, detail = "TLS", "no TLS 1.3"
             case ssl.SSLError():
-                label, detail = "TLS handshake", "TLS handshake failed"
+                label, detail = "TLS", "TLS handshake failed"
             case _ if expired.is_set():
                 label, detail = "MX connection", "timed out"
             case _:
@@ -1144,7 +1239,9 @@ class MtaStsCheck(Check):
         return SubCheck(label, "fail", f"{host}: {detail}")
 
     @classmethod
-    def probe_address(cls, host: str, address: str, deadline: float) -> SubCheck | None:
+    def probe_address(
+        cls, host: str, address: str, deadline: float
+    ) -> list[SubCheck] | None:
         """
         Test one candidate for STARTTLS within the deadline.
 
@@ -1174,10 +1271,10 @@ class MtaStsCheck(Check):
             watchdog.start()
             smtp._host = host
             if (code := smtp.getreply()[0]) != 220:
-                return SubCheck("SMTP greeting", "fail", f"{host}: SMTP {code}")
+                return [SubCheck("SMTP greeting", "fail", f"{host}: SMTP {code}")]
             smtp.starttls(context=ssl.create_default_context())
         except OSError as exc:
-            return cls.failure_subcheck(host, exc, expired)
+            return [cls.failure_subcheck(host, exc, expired)]
         else:
             return cls.grade_session(host, smtp.sock)
         finally:
@@ -1186,16 +1283,16 @@ class MtaStsCheck(Check):
             smtp.close()
 
     @classmethod
-    def probe_starttls(cls, host: str, lookup: Lookup) -> SubCheck:
+    def probe_starttls(cls, host: str, lookup: Lookup) -> list[SubCheck]:
         """Test an MX host for a TLS upgrade and cache the result per host."""
-        cache_key = f"domain_check:starttls:{host.lower().rstrip('.')}"
+        cache_key = f"domain_check:starttls:v5:{host.lower().rstrip('.')}"
         if (result := cache.get(cache_key)) is None:
             result = cls.probe_host(host, lookup)
             cache.set(cache_key, result, cls.PROBE_CACHE.total_seconds())
         return result
 
     @classmethod
-    def probe_host(cls, host: str, lookup: Lookup) -> SubCheck:
+    def probe_host(cls, host: str, lookup: Lookup) -> list[SubCheck]:
         """Score the TLS channel of the host's first reachable address."""
         addresses = tuple(filter(cls.is_global_address, lookup.addresses(host)))
         if not addresses:
@@ -1203,15 +1300,29 @@ class MtaStsCheck(Check):
                 lookup.query(host, record_type).failed
                 for record_type in (dns.rdatatype.A, dns.rdatatype.AAAA)
             ):
-                return SubCheck("MX address", "skip", f"{host}: lookup failed")
-            return SubCheck("MX address", "fail", f"{host}: no global address")
+                return [SubCheck("MX address", "skip", f"{host}: lookup failed")]
+            return [SubCheck("MX address", "fail", f"{host}: no global address")]
         deadline = time.monotonic() + cls.PROBE_TIMEOUT.total_seconds()
         for address in addresses:
             if deadline <= time.monotonic():
-                return SubCheck("MX connection", "fail", f"{host}: timed out")
+                return [SubCheck("MX connection", "fail", f"{host}: timed out")]
             if (result := cls.probe_address(host, address, deadline)) is not None:
                 return result
-        return SubCheck("MX connection", "fail", f"{host}: unreachable")
+        return [SubCheck("MX connection", "fail", f"{host}: unreachable")]
+
+    @classmethod
+    def join_details(cls, findings: Iterable[SubCheck]) -> str:
+        """Join host details, using Markdown bullets when several hosts fail."""
+        details = []
+        for finding in findings:
+            host, separator, detail = finding.detail.partition(": ")
+            if separator:
+                details.append(f"**{cls.escape_markdown(host)}**: {detail}")
+            else:
+                details.append(finding.detail)
+        if len(details) == 1:
+            return details[0]
+        return "\n".join(f"- {detail}" for detail in details)
 
     @classmethod
     def merge_subchecks(cls, findings: Iterable[SubCheck]) -> list[SubCheck]:
@@ -1225,19 +1336,7 @@ class MtaStsCheck(Check):
             group = groups[label]
             failures = [finding for finding in group if finding.status == "fail"]
             if failures:
-                severity = (
-                    "broken"
-                    if any(finding.severity != "weak" for finding in failures)
-                    else "weak"
-                )
-                merged.append(
-                    SubCheck(
-                        label,
-                        "fail",
-                        "; ".join(finding.detail for finding in failures),
-                        severity=severity,
-                    )
-                )
+                merged.append(SubCheck(label, "fail", cls.join_details(failures)))
                 continue
             status = (
                 "pass" if any(finding.status == "pass" for finding in group) else "skip"
@@ -1246,7 +1345,7 @@ class MtaStsCheck(Check):
                 SubCheck(
                     label,
                     status,
-                    "; ".join(finding.detail for finding in group),
+                    cls.join_details(group),
                 )
             )
         return merged
@@ -1256,7 +1355,8 @@ class MtaStsCheck(Check):
         """Collect one finding per TLS feature across every MX exchange."""
         probe = functools.partial(cls.probe_starttls, lookup=lookup)
         with concurrent.futures.ThreadPoolExecutor(MxCheck.MAX_MX_EXCHANGES) as pool:
-            findings = list(pool.map(probe, mx.exchanges[: MxCheck.MAX_MX_EXCHANGES]))
+            host_findings = pool.map(probe, mx.exchanges[: MxCheck.MAX_MX_EXCHANGES])
+            findings = [*group for group in host_findings]
         return cls.merge_subchecks(findings)
 
     @classmethod

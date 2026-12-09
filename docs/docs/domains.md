@@ -2,7 +2,7 @@
 name: Managed domains and DNS
 description: Use the managed sender domain, add your own domain, verify the DNS records, and monitor them
 author: Johannes Maron
-modified_at: 2026-12-07
+modified_at: 2026-12-09
 ---
 
 # Managed domains and DNS
@@ -168,22 +168,24 @@ Verification fails if a live MX record is not in the list. The policy id
 changes when you change the list. Senders then fetch the new policy.
 
 relay's domain check also tests the TLS handshake. It connects to port 25 on
-every MX host, up to five, and sends `STARTTLS`. The check reports one finding
-per TLS feature, and the detail lists every MX host that fails it. A host
-fails when it has no global address, refuses the connection or times out,
-greets without SMTP code 220, does not offer `STARTTLS`, presents a
-certificate that is not valid for the MX name, or negotiates a protocol below
-TLS 1.2. TLS 1.0 and TLS 1.1 are deprecated ([RFC 8996][rfc-8996]), and
-MTA-STS requires TLS 1.2 or later.
+every MX host, up to five, and sends `STARTTLS`. The check reports a `TLS`
+finding and a `Certificate` finding. Each detail lists every MX host that
+fails it. A host fails when it has no global address, refuses the connection
+or times out, greets without SMTP code 220, does not offer `STARTTLS`, or
+presents a certificate that is not valid for the MX name.
 
-The top tier needs a post-quantum key exchange on every MX host. A TLS 1.2
-handshake meets the floor but cannot be post-quantum, because the hybrid
-groups are defined for TLS 1.3. A host that negotiates a classical group such
-as `X25519` still completes the handshake, but the post-quantum key exchange
-check shows a warning and the domain loses half a tier. Only a hybrid group
-such as `X25519MLKEM768` keeps the top tier in reach. The detail line shows
-the TLS version, the key exchange group, and the certificate key type, for
-example `RSA 2048`, `ECDSA secp256r1`, `Ed25519`, or `ML-DSA-65`.
+A secure connection needs TLS 1.3, a hybrid post-quantum key exchange, and a
+certificate chain with P-384 or stronger keys on every MX host. The check
+looks at every certificate in the chain, from the leaf to the root. A P-256
+certificate, an RSA 2048 certificate, or a chain with one weak issuer fails
+the MTA-STS check. A TLS 1.2 connection also fails it. Each failure costs a
+full tier. Only a hybrid group such as `X25519MLKEM768` keeps the top tier in
+reach. A successful `TLS` finding shows the protocol and key exchange. A
+successful `Certificate` finding shows the leaf key and identity. A failed
+finding shows only the broken value. When a chain has weak keys, it lists each
+weak certificate as a bullet with the MX host in bold and its role, position,
+organization, and common name, for example
+`weak intermediate certificate (2 of 4): RSA 2048 (O=Example CA, CN=Example Intermediate)`.
 
 ## Security policy
 
@@ -222,26 +224,24 @@ domain. relay manages those names.
 
 ## Troubleshooting
 
-| Symptom                                             | Likely cause                                                         | Fix                                                                                              |
-| --------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| The delegation check fails                          | The NS records are missing or wrong.                                 | Publish the NS records from the domain page.                                                     |
-| The SPF check fails                                 | The root TXT record is missing or has a typo.                        | Publish the exact SPF value from the **Sending** tab.                                            |
-| A DKIM check fails                                  | The CNAME name or target is wrong.                                   | Copy the selector name and target from the page.                                                 |
-| The DMARC check fails                               | The TXT record is missing or has no relay reporting address.         | Publish the exact DMARC value from the **Reporting** tab.                                        |
-| The MTA-STS check fails                             | A CNAME is wrong, or a live MX record is not in the policy.          | Publish both CNAMEs. Then add the MX host to the policy.                                         |
-| The MX address check fails                          | The MX host has no global IPv4 or IPv6 address.                      | Publish a global IPv4 or IPv6 address for the MX host.                                           |
-| The MX connection check fails                       | The MX host refuses connections on port 25 or does not answer.       | Make sure that the MX host accepts connections on port 25.                                       |
-| The SMTP greeting check fails                       | The MX host does not answer with SMTP code 220.                      | Make sure that the MX host answers with SMTP code 220.                                           |
-| The STARTTLS check fails                            | The MX host does not accept the STARTTLS command.                    | Enable STARTTLS on the MX host.                                                                  |
-| The TLS certificate check fails                     | The certificate is expired, self-signed, or issued for another name. | Use a certificate that is valid for the MX host name.                                            |
-| The TLS version check fails                         | The MX host negotiates a protocol below TLS 1.2.                     | Enable TLS 1.2 or later on the MX host.                                                          |
-| The TLS handshake check fails                       | The MX host does not complete the TLS handshake.                     | Enable TLS 1.2 or later on the MX host with a valid certificate.                                 |
-| The post-quantum key exchange check shows a warning | The MX host negotiates a classical key exchange.                     | Enable TLS 1.3 and a hybrid post-quantum ML-KEM group such as `X25519MLKEM768` on every MX host. |
-| The TLS-RPT check fails                             | The `_smtp._tls` CNAME is missing or wrong.                          | Publish the CNAME from the **Reporting** tab.                                                    |
-| The security policy check fails                     | A host does not serve a valid security policy.                       | Publish a security policy with Contact and a future Expires field on each host.                  |
-| A check stays pending after you publish a record    | DNS caching.                                                         | Wait for the TTL of your zone. Then verify again.                                                |
-| The monitor email does not arrive                   | The **Domain monitoring** notification is off.                       | Turn on **Domain monitoring** in **Notifications**.                                              |
-| The monitor email never arrives                     | Your account has no email address.                                   | Contact support to add an address.                                                               |
+| Symptom                                          | Likely cause                                                   | Fix                                                                                  |
+| ------------------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| The delegation check fails                       | The NS records are missing or wrong.                           | Publish the NS records from the domain page.                                         |
+| The SPF check fails                              | The root TXT record is missing or has a typo.                  | Publish the exact SPF value from the **Sending** tab.                                |
+| A DKIM check fails                               | The CNAME name or target is wrong.                             | Copy the selector name and target from the page.                                     |
+| The DMARC check fails                            | The TXT record is missing or has no relay reporting address.   | Publish the exact DMARC value from the **Reporting** tab.                            |
+| The MTA-STS check fails                          | A CNAME is wrong, or a live MX record is not in the policy.    | Publish both CNAMEs. Then add the MX host to the policy.                             |
+| The MX address check fails                       | The MX host has no global IPv4 or IPv6 address.                | Publish a global IPv4 or IPv6 address for the MX host.                               |
+| The MX connection check fails                    | The MX host refuses connections on port 25 or does not answer. | Make sure that the MX host accepts connections on port 25.                           |
+| The SMTP greeting check fails                    | The MX host does not answer with SMTP code 220.                | Make sure that the MX host answers with SMTP code 220.                               |
+| The STARTTLS check fails                         | The MX host does not accept the STARTTLS command.              | Enable STARTTLS on the MX host.                                                      |
+| The TLS check fails                              | The MX host lacks TLS 1.3 or a hybrid post-quantum group.      | Enable TLS 1.3 with a hybrid ML-KEM group such as `X25519MLKEM768` on every MX host. |
+| The Certificate check fails                      | The certificate is invalid or a key in the chain is weak.      | Use a certificate chain with ECDSA P-384, RSA 3072, or stronger keys.                |
+| The TLS-RPT check fails                          | The `_smtp._tls` CNAME is missing or wrong.                    | Publish the CNAME from the **Reporting** tab.                                        |
+| The security policy check fails                  | A host does not serve a valid security policy.                 | Publish a security policy with Contact and a future Expires field on each host.      |
+| A check stays pending after you publish a record | DNS caching.                                                   | Wait for the TTL of your zone. Then verify again.                                    |
+| The monitor email does not arrive                | The **Domain monitoring** notification is off.                 | Turn on **Domain monitoring** in **Notifications**.                                  |
+| The monitor email never arrives                  | Your account has no email address.                             | Contact support to add an address.                                                   |
 
 ## Related pages
 
@@ -252,5 +252,4 @@ domain. relay manages those names.
 - <a href="{% url 'docs:detail' slug='security' %}">Security</a>. TLS and
   domain ownership.
 
-[rfc-8996]: https://www.rfc-editor.org/info/rfc8996/
 [rfc-9116]: https://datatracker.ietf.org/doc/html/rfc9116

@@ -296,7 +296,7 @@
         {% endif %}
         <div class="monitor-change-name">{{ change.subcheck_label }}</div>
         {% if change.current_status == "fail" and change.detail %}
-          <div class="monitor-change-detail">{{ change.detail }}</div>
+          <div class="monitor-change-detail">{{ change.detail|markdown }}</div>
         {% endif %}
         {% if change.current_status == "fail" and change.hint %}
           <div class="monitor-change-hint">
