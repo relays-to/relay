@@ -4,6 +4,7 @@ from email.utils import parseaddr
 
 import pytest
 from django.apps import apps
+from django.conf import settings
 from django.core.mail.backends import locmem
 from django.utils import timezone
 
@@ -224,10 +225,13 @@ class TestScheduleOnboardingEmails:
         tasks.schedule_onboarding_emails.func(org_pk=org.pk)
 
         assert len(mailoutbox) == len(SEND_OFFSETS)
-        assert mailoutbox[0].subject.startswith("You send 1,000")
+        assert mailoutbox[0].from_email == (
+            f"relay <noreply+{org.slug}@{settings.PLATFORM_DOMAIN}>"
+        )
+        assert mailoutbox[0].subject.startswith("[test-org] You send 1,000")
         assert (
             mailoutbox[-1].subject
-            == EMAIL_BY_STAGE[OnboardingStage.LAST_REMINDER].subject
+            == f"[{org.slug}] {EMAIL_BY_STAGE[OnboardingStage.LAST_REMINDER].subject}"
         )
 
     def test_schedule_onboarding_emails__drops_a_missing_organization(

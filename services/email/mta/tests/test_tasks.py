@@ -271,7 +271,9 @@ class TestForwardPostmasterMessage:
 
         forward_postmaster_message.func(message_pk=str(message.pk))
 
-        assert forwarded_copy(message)["Subject"] == f"Fwd: {message.subject}"
+        assert (
+            forwarded_copy(message)["Subject"] == f"[{org.slug}] Fwd: {message.subject}"
+        )
 
     def test_forward_postmaster_message__body_names_recipient(self, org):
         message = make_postmaster_message(org)
@@ -409,7 +411,7 @@ class TestPostmasterForwardEmail:
     def test_render_preview__uses_sample_values_without_message(self, base_url):
         email = PostmasterForwardEmail.render_preview()
 
-        assert email.subject == "Fwd: Delivery delayed"
+        assert email.subject == "[acme] Fwd: Delivery delayed"
         assert f'<html lang="{settings.LANGUAGE_CODE}">' in email.html
         assert ">sender@example.org<" in email.html
         assert ">Delivery delayed<" in email.html
@@ -422,7 +424,7 @@ class TestPostmasterForwardEmail:
 
         email = PostmasterForwardEmail.render_preview(message=message)
 
-        assert email.subject == "Fwd: Alert"
+        assert email.subject == f"[{org.slug}] Fwd: Alert"
         assert ">author@example.org<" in email.html
         assert "Delivery delayed" not in email.html
 

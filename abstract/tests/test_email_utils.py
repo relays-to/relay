@@ -9,7 +9,12 @@ from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
-from abstract.email_utils import ReportAttachment, decode_payload, extract_part_text
+from abstract.email_utils import (
+    ReportAttachment,
+    decode_payload,
+    extract_part_text,
+    format_organization_sender,
+)
 
 
 def make_email_with_attachment(filename, data, content_type="application/gzip"):
@@ -195,3 +200,15 @@ class TestDecodePayload:
     def test_decode_payload__unknown_charset_falls_back_to_utf8(self):
         """The sender picks the charset label, so it can name one Python lacks."""
         assert decode_payload("héllo".encode(), "x-bogus") == "héllo"
+
+
+class TestFormatOrganizationSender:
+    def test_format_organization_sender__adds_a_plus_address(self, settings):
+        settings.DEFAULT_FROM_EMAIL = "relay <noreply@relays.to>"
+
+        assert format_organization_sender("acme") == "relay <noreply+acme@relays.to>"
+
+    def test_format_organization_sender__keeps_a_missing_display_name(self, settings):
+        settings.DEFAULT_FROM_EMAIL = "noreply@relays.to"
+
+        assert format_organization_sender("acme") == "noreply+acme@relays.to"

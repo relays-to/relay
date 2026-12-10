@@ -10,7 +10,10 @@ from compression import zstd
 from email import message_from_bytes
 from email.errors import HeaderParseError
 from email.header import Header, decode_header
+from email.utils import formataddr, parseaddr
 from pathlib import PurePath
+
+from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +28,13 @@ class SkippedPartError(ValueError):
 
 class ReportAttachmentError(ValueError):
     """The report attachment cannot produce a payload."""
+
+
+def format_organization_sender(organization: str) -> str:
+    """Add the organization to the plus-address of the platform sender."""
+    name, address = parseaddr(settings.DEFAULT_FROM_EMAIL)
+    local_part, _, domain = address.partition("@")
+    return formataddr((name, f"{local_part}+{organization}@{domain}"))
 
 
 def decode_header_value(value: str | Header) -> str:
