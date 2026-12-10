@@ -1821,8 +1821,9 @@ class BlocklistsCheck(Check):
         if domain_listed:
             detail = f"Listed on {', '.join(domain_listed)}"
             details.append(f"Domain {detail.lower()}")
-            subchecks.append(
-                SubCheck("Domain blocklists", "fail", detail, severity="blocking")
+            subchecks.extend(
+                SubCheck("Domain blocklists", "fail", f"Listed on {entry}")
+                for entry in domain_listed
             )
         elif len(domain_problems) == len(cls.DOMAIN_PROVIDERS):
             details.append("Domain blocklist lookup unavailable")
@@ -1848,8 +1849,11 @@ class BlocklistsCheck(Check):
         if address_listed:
             detail = f"Listed on {', '.join(address_listed)}"
             details.append(f"SPF address {detail.lower()}")
-            subchecks.append(
-                SubCheck("SPF address blocklists", "fail", detail, severity="blocking")
+            # A sampled network range answers one query, so each entry counts
+            # once per list.
+            subchecks.extend(
+                SubCheck("SPF address blocklists", "fail", f"Listed on {entry}")
+                for entry in dict.fromkeys(address_listed)
             )
         elif not addresses:
             details.append("SPF address not checked")

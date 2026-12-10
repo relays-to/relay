@@ -38,6 +38,7 @@ from domains.check.evaluation import (
     TlsRptCheck,
 )
 from domains.check.lookup import Lookup, MxLookup, MxRecord
+from domains.models import DomainCheck
 
 CONNECTION_REFUSED = "connection refused"
 INVALID_URL = "bad url"
@@ -2754,7 +2755,6 @@ class TestBlocklistsRun:
             "Domain blocklists",
             "fail",
             "Listed on Spamhaus DBL (127.0.0.2)",
-            severity="blocking",
         )
         assert result.subchecks[1].status == "pass"
         assert "Domain listed on spamhaus dbl (127.0.0.2)" in result.detail
@@ -2806,9 +2806,26 @@ class TestBlocklistsRun:
             "SPF address blocklists",
             "fail",
             "Listed on Spamhaus ZEN (8.8.8.8)",
-            severity="blocking",
         )
         assert "SPF address listed on spamhaus zen (8.8.8.8)" in result.detail
+
+    def test_run__charges_two_points_per_listing(self, lookup, dns_resolver):
+        dns_resolver.add("example.com", "TXT", '"v=spf1 ip4:8.8.8.8 ip4:8.8.4.4 -all"')
+        dns_resolver.add("example.com.dbl.spamhaus.org", "A", "127.0.0.2")
+        dns_resolver.add("8.8.8.8.zen.spamhaus.org", "A", "127.0.0.2")
+        dns_resolver.add("4.4.8.8.zen.spamhaus.org", "A", "127.0.0.2")
+
+        result = BlocklistsCheck.run("example.com", lookup)
+
+        assert DomainCheck.penalty_for([DomainCheck.serialize_result(result)]) == 6
+
+    def test_run__counts_a_range_once_per_list(self, lookup, dns_resolver):
+        dns_resolver.add("example.com", "TXT", '"v=spf1 ip4:8.8.8.0/24 -all"')
+        dns_resolver.add("1.8.8.8.zen.spamhaus.org", "A", "127.0.0.2")
+
+        result = BlocklistsCheck.run("example.com", lookup)
+
+        assert DomainCheck.penalty_for([DomainCheck.serialize_result(result)]) == 2
 
     def test_run__skips_without_an_spf_address(self, lookup, dns_resolver):
         dns_resolver.add("example.com", "TXT", '"v=spf1 -all"')

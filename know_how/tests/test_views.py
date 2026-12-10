@@ -55,6 +55,11 @@ class TestKnowHowDetailView:
         assert "markdown_template" in response.context
         assert response.context["markdown_template"] == "dmarc.md"
 
+    def test_get__renders_blocklists_article(self, client):
+        response = client.get(reverse("know_how:detail", args=["blocklists"]))
+        assert response.status_code == 200
+        assert "Each listing costs a full tier." in response.content.decode()
+
     def test_get__not_found(self, client):
         response = client.get(reverse("know_how:detail", args=["nonexistent"]))
         assert response.status_code == 404
