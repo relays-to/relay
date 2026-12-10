@@ -2,7 +2,7 @@
 name: Blocklists
 description: DNS lists that mark domains and IP addresses as spam sources
 author: Johannes Maron
-modified_at: 2026-11-26
+modified_at: 2026-12-10
 ---
 
 # Blocklists
@@ -69,6 +69,8 @@ The **Blocklists** check has two parts:
 | SPF address blocklists | Spamhaus ZEN, SpamCop | The addresses in the SPF record |
 
 The check reads the addresses from the SPF record. For a network range, it sends one query for an address in the range. If the domain has no SPF record, the check skips the address part.
+
+Each listing costs a full tier. A network range counts once per list.
 
 If every list fails to answer, the check shows that part as not checked.
 
