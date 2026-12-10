@@ -60,6 +60,9 @@ commit. Run `uvx prek run --all-files` to check the whole tree.
 `just production access` installs your cluster-access kubeconfig as
 `~/.kube/relay.yaml`. `just production dozzle` opens the production log
 dashboard, and `just production threadmill` opens the task inspector.
+`just production postgres` opens a psql shell. `just production redis` and
+`just production redis-tasks` open a redis-cli shell. They use the local
+clients against the public TLS endpoints behind Caddy.
 
 ## Managed Sender Domain
 
