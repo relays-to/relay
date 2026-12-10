@@ -1801,9 +1801,15 @@ class TestMtaStsProbeStartTls:
             name="Example Intermediate CA",
             organization="Example Org",
         )
+        root = certificate(
+            ec.generate_private_key(ec.SECP384R1()),
+            hashes.SHA384(),
+            name="Example Root CA",
+        )
         smtp_server(
             session=StubTlsSession(
-                group="X25519MLKEM768", chain=[p384_certificate, intermediate]
+                group="X25519MLKEM768",
+                chain=[p384_certificate, intermediate, root],
             )
         )
 
@@ -1816,7 +1822,7 @@ class TestMtaStsProbeStartTls:
             SubCheck(
                 "Certificate",
                 "fail",
-                f"{self.HOST}: weak intermediate certificate (2 of 2): "
+                f"{self.HOST}: weak intermediate certificate (2 of 3): "
                 "ECDSA secp256r1 (O=Example Org, CN=Example Intermediate CA)",
                 severity="broken",
             ),
