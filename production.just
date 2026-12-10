@@ -16,6 +16,18 @@ dozzle:
 threadmill:
     TASK_REDIS_URL="rediss://:$(dotenvx get REDIS_PASSWORD -f .env.production)@redis-tasks.$(dotenvx get HOSTNAME -f .env.production):443" uv run --group=dev python manage.py threadmill inspector
 
+# Open a psql shell on the production database.
+postgres:
+    psql "postgresql://postgres:$(dotenvx get POSTGRES_PASSWORD -f .env.production)@pg.$(dotenvx get HOSTNAME -f .env.production):443/postgres?sslmode=require"
+
+# Open a redis-cli shell on the production Redis server.
+redis:
+    REDISCLI_AUTH="$(dotenvx get REDIS_PASSWORD -f .env.production)" redis-cli -h "redis.$(dotenvx get HOSTNAME -f .env.production)" -p 443 --tls
+
+# Open a redis-cli shell on the production task Redis server.
+redis-tasks:
+    REDISCLI_AUTH="$(dotenvx get REDIS_PASSWORD -f .env.production)" redis-cli -h "redis-tasks.$(dotenvx get HOSTNAME -f .env.production)" -p 443 --tls
+
 # Install the newest cluster-access kubeconfig as ~/.kube/relay.yaml.
 access:
     #!/usr/bin/env bash
