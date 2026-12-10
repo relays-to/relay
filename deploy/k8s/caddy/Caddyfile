@@ -1,6 +1,10 @@
 {
 	admin off
 
+	# Let's Encrypt recommends 384-bit ECDSA end-entity keys.
+	# https://letsencrypt.org/2026/12/03/crypto-algorithms
+	key_type p384
+
 	log {
 		output stdout
 		format json

@@ -28,6 +28,22 @@ redis:
 redis-tasks:
     REDISCLI_AUTH="$(dotenvx get REDIS_PASSWORD -f .env.production)" redis-cli -h "redis-tasks.$(dotenvx get HOSTNAME -f .env.production)" -p 443 --tls
 
+# Reissue every Caddy certificate with the configured key type.
+[confirm("Delete every stored Caddy certificate and reissue it?")]
+reissue-certificates:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export KUBECONFIG="${KUBECONFIG:-$HOME/.kube/relay.yaml}"
+    # Caddy serves loaded certificates from memory. Deleting the stored
+    # files takes effect only after a restart.
+    kubectl exec deployment/caddy -- rm -rf /data/caddy/certificates
+    kubectl rollout restart deployment/caddy
+    kubectl rollout status deployment/caddy --timeout=5m
+    # The mail servers load their certificates once at startup.
+    kubectl rollout restart deployment/msa deployment/mta
+    kubectl rollout status deployment/msa --timeout=5m
+    kubectl rollout status deployment/mta --timeout=5m
+
 # Install the newest cluster-access kubeconfig as ~/.kube/relay.yaml.
 access:
     #!/usr/bin/env bash
