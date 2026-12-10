@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import pytest
 from crontask import scheduler
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.mail.backends import locmem
 from django.utils import timezone
@@ -327,8 +328,11 @@ class TestSendOrgWeeklyDigest:
             "alice@example.com",
             "bob@example.com",
         ]
+        assert mailoutbox[0].from_email == (
+            f"relay <noreply+{org.slug}@{settings.PLATFORM_DOMAIN}>"
+        )
         assert {message.subject for message in mailoutbox} == {
-            "test-org sent one message out the door"
+            "[test-org] Sent one message out the door"
         }
 
     def test_send_org_weekly_digest__drops_a_suspended_organization(
@@ -388,6 +392,6 @@ class TestSendWeeklyDigests:
         send_weekly_digests.func()
 
         assert sorted(message.subject for message in mailoutbox) == [
-            "other-org sent 0 messages out the door",
-            "test-org sent 0 messages out the door",
+            "[other-org] Sent 0 messages out the door",
+            "[test-org] Sent 0 messages out the door",
         ]

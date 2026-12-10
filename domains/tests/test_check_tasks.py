@@ -4,6 +4,7 @@ import logging
 from types import SimpleNamespace
 
 import pytest
+from django.conf import settings
 from django.utils import timezone
 
 from accounts.models import Membership
@@ -372,6 +373,9 @@ class TestSendDomainCheckChanges:
         )
 
         assert [message.to[0] for message in mailoutbox] == ["alice@example.com"]
+        assert mailoutbox[0].from_email == (
+            f"relay <noreply+{org.slug}@{settings.PLATFORM_DOMAIN}>"
+        )
         assert "Strict all needs attention" in mailoutbox[0].subject
 
     def test_send_domain_check_changes__skips_a_suspended_org(

@@ -10,6 +10,7 @@ from django.utils.translation import gettext_lazy as _
 from django_letter import TemplateEmail
 from django_letter.notifications import Notification
 
+from abstract.email_utils import format_platform_sender
 from accounts.models import Organization
 
 from .onboarding import OnboardingStage, OnboardingStep
@@ -38,6 +39,7 @@ class OnboardingEmail(TemplateEmail):
     ):
         self.org = org
         self.state = state
+        kwargs.setdefault("from_email", format_platform_sender(org.slug))
         super().__init__(**kwargs)
 
     @classmethod
@@ -78,6 +80,10 @@ class OnboardingEmail(TemplateEmail):
         return super().render_preview(
             request, context=context, language=language, **kwargs
         )
+
+    def get_subject(self, **context) -> str:
+        """Lead the subject with the organization."""
+        return f"[{self.org.slug}] {super().get_subject(**context)}"
 
     def get_context_data(self) -> dict[str, typing.Any]:
         return super().get_context_data() | {

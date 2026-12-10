@@ -5,6 +5,8 @@ from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 from django_letter import TemplateEmail
 
+from abstract.email_utils import format_platform_sender
+
 from .digest import sample_org_digest, weekly_digest_notification
 from .evaluation import ReputationSummary
 
@@ -14,11 +16,12 @@ class WeeklyDigestEmail(TemplateEmail):
     """Report one organization's email volume and its sender reputation."""
 
     template_name = "emails/weekly_digest.html"
-    subject = _("%(organization)s sent %(sent)s messages out the door")
-    subject_one = _("%(organization)s sent one message out the door")
+    subject = _("Sent %(sent)s messages out the door")
+    subject_one = _("Sent one message out the door")
 
     def __init__(self, *, digest: dict[str, typing.Any], **kwargs):
         self.digest = digest
+        kwargs.setdefault("from_email", format_platform_sender(digest["organization"]))
         super().__init__(**kwargs)
 
     @classmethod
@@ -63,12 +66,13 @@ class WeeklyDigestEmail(TemplateEmail):
         return headline % {"organization": organization}
 
     def get_subject(self, **context) -> str:
-        """Pick the subject that fits the count, then fill its placeholders."""
+        """Pick the subject that fits the count, then lead it with the organization."""
         match context["stats"]["total_sent"]:
             case 1:
-                return self.subject_one % context
+                subject = self.subject_one % context
             case _:
-                return super().get_subject(**context)
+                subject = super().get_subject(**context)
+        return f"[{context['organization']}] {subject}"
 
     def get_preheader(self, **context) -> str:
         return context["verdict"]

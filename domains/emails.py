@@ -5,6 +5,7 @@ from django.utils.translation import gettext_lazy as _
 from django_letter import TemplateEmail
 from django_letter.notifications import Notification
 
+from abstract.email_utils import format_platform_sender
 from accounts.models import Organization
 
 from .models import Domain, DomainCheck
@@ -36,6 +37,7 @@ class DomainMonitorEmail(TemplateEmail):
         self.domain = domain
         self.domain_check = domain_check
         self.changes = changes
+        kwargs.setdefault("from_email", format_platform_sender(domain.org.slug))
         super().__init__(**kwargs)
 
     @classmethod

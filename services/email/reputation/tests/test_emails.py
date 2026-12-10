@@ -104,7 +104,7 @@ class TestWeeklyDigestEmail:
     def test_get_subject__names_the_organization_and_the_count(self, email):
         assert (
             email.get_subject(**email.get_context_data())
-            == "acme sent 12,480 messages out the door"
+            == "[acme] Sent 12,480 messages out the door"
         )
 
     def test_get_subject__leaves_a_single_message_in_the_singular(self):
@@ -114,7 +114,7 @@ class TestWeeklyDigestEmail:
 
         assert (
             email.get_subject(**email.get_context_data())
-            == "acme sent one message out the door"
+            == "[acme] Sent one message out the door"
         )
 
     def test_get_context_data__adds_the_headline_and_the_count(self, email):
@@ -128,7 +128,7 @@ class TestWeeklyDigestEmail:
     def test_render__carries_the_numbers_and_the_copy(self):
         email = render(make_digest(make_stats(total_sent=12480, soft_bounces=17)))
 
-        assert email.subject == "acme sent 12,480 messages out the door"
+        assert email.subject == "[acme] Sent 12,480 messages out the door"
         assert "A clean week at acme." in email.html
         assert "Not one hard bounce." in email.html
         assert "12,480" in email.html

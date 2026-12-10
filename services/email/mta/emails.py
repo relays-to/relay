@@ -53,6 +53,10 @@ class PostmasterForwardEmail(TemplateEmail):
             request, context=context, language=language, **kwargs
         )
 
+    def get_subject(self, **context) -> str:
+        """Lead the subject with the organization that received the message."""
+        return f"[{self.incoming_message.org.slug}] {super().get_subject(**context)}"
+
     def get_context_data(self) -> dict[str, typing.Any]:
         return super().get_context_data() | {
             "original_subject": self.incoming_message.subject,
