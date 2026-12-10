@@ -30,11 +30,11 @@ class ReportAttachmentError(ValueError):
     """The report attachment cannot produce a payload."""
 
 
-def format_organization_sender(organization: str) -> str:
-    """Add the organization to the plus-address of the platform sender."""
+def format_platform_sender(organization_slug: str) -> str:
+    """Add the organization slug to the plus-address of the platform sender."""
     name, address = parseaddr(settings.DEFAULT_FROM_EMAIL)
     local_part, _, domain = address.partition("@")
-    return formataddr((name, f"{local_part}+{organization}@{domain}"))
+    return formataddr((name, f"{local_part}+{organization_slug}@{domain}"))
 
 
 def decode_header_value(value: str | Header) -> str:

@@ -13,7 +13,7 @@ from abstract.email_utils import (
     ReportAttachment,
     decode_payload,
     extract_part_text,
-    format_organization_sender,
+    format_platform_sender,
 )
 
 
@@ -202,13 +202,13 @@ class TestDecodePayload:
         assert decode_payload("héllo".encode(), "x-bogus") == "héllo"
 
 
-class TestFormatOrganizationSender:
-    def test_format_organization_sender__adds_a_plus_address(self, settings):
+class TestFormatPlatformSender:
+    def test_format_platform_sender__adds_a_plus_address(self, settings):
         settings.DEFAULT_FROM_EMAIL = "relay <noreply@relays.to>"
 
-        assert format_organization_sender("acme") == "relay <noreply+acme@relays.to>"
+        assert format_platform_sender("acme") == "relay <noreply+acme@relays.to>"
 
-    def test_format_organization_sender__keeps_a_missing_display_name(self, settings):
+    def test_format_platform_sender__without_a_display_name(self, settings):
         settings.DEFAULT_FROM_EMAIL = "noreply@relays.to"
 
-        assert format_organization_sender("acme") == "noreply+acme@relays.to"
+        assert format_platform_sender("acme") == "noreply+acme@relays.to"
