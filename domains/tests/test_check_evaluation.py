@@ -105,10 +105,13 @@ class StubSocket:
 class StubTlsSession:
     """Stand in for the TLS session smtplib returns after the STARTTLS upgrade."""
 
-    def __init__(self, *, version="TLSv1.3", group="x25519", certificate=None):
+    def __init__(
+        self, *, version="TLSv1.3", group="x25519", certificate=None, chain=None
+    ):
         self._version = version
         self._group = group
         self._certificate = certificate
+        self._chain = chain
 
     def version(self):
         return self._version
@@ -118,6 +121,11 @@ class StubTlsSession:
 
     def getpeercert(self, binary_form=False):
         return self._certificate
+
+    def get_verified_chain(self):
+        if self._chain is not None:
+            return list(self._chain)
+        return [self._certificate] if self._certificate else []
 
 
 class StubSmtpServer:
@@ -151,14 +159,19 @@ class StubSmtpServer:
         self.closed = True
 
 
-def certificate(key, algorithm):
+def certificate(key, algorithm, name="mx.example.com", organization=None):
     """Return a self-signed certificate for the key, encoded as DER."""
-    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "mx.example.com")])
+    attributes = [x509.NameAttribute(x509.NameOID.COMMON_NAME, name)]
+    if organization:
+        attributes.insert(
+            0, x509.NameAttribute(x509.NameOID.ORGANIZATION_NAME, organization)
+        )
+    subject = x509.Name(attributes)
     now = dt.datetime.now(dt.UTC)
     return (
         x509.CertificateBuilder()
-        .subject_name(name)
-        .issuer_name(name)
+        .subject_name(subject)
+        .issuer_name(subject)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
         .not_valid_before(now - dt.timedelta(minutes=1))
@@ -174,6 +187,12 @@ def rsa_certificate():
         rsa.generate_private_key(public_exponent=65537, key_size=2048),
         hashes.SHA256(),
     )
+
+
+@pytest.fixture(scope="module")
+def p384_certificate():
+    """Return an ECDSA P-384 certificate the probe grades as secure."""
+    return certificate(ec.generate_private_key(ec.SECP384R1()), hashes.SHA384())
 
 
 @pytest.fixture
@@ -244,12 +263,18 @@ class TestCheck:
     def test_hint__returns_an_empty_string_for_an_unknown_label(self):
         assert MxCheck.hint("Unknown") == ""
 
-    def test_hint__returns_a_specific_post_quantum_fix(self):
-        hint = MtaStsCheck.hint("Post-quantum key exchange")
+    def test_hint__returns_a_specific_tls_fix(self):
+        hint = MtaStsCheck.hint("TLS")
 
         assert "post-quantum" in hint
         assert "X25519MLKEM768" in hint
         assert "STARTTLS" not in hint
+        assert "nsa.gov/resources/cnsa-suite" in hint
+
+    def test_hint__keeps_the_advisory_out_of_unrelated_fixes(self):
+        hint = MtaStsCheck.hint("MX connection")
+
+        assert "cnsa-suite" not in hint
 
     def test_hint__renders_the_security_policy_fix(self):
         rendered = markdown(SecurityPolicyCheck.hint("Domain"))
@@ -890,6 +915,23 @@ class TestDmarcCheck:
         )
         assert result.subchecks[4].label == "DMARC TTL"
 
+    def test_run__escapes_markdown_in_the_rua(self, lookup, dns_resolver):
+        dns_resolver.add(
+            "_dmarc.example.com",
+            "TXT",
+            '"v=DMARC1; p=reject; rua=mailto:dmarc@example.com '
+            '[click](https://evil.example)"',
+        )
+
+        result = DmarcCheck.run("example.com", lookup)
+
+        assert result.subchecks[2] == SubCheck(
+            "Aggregate reports",
+            "pass",
+            "mailto:dmarc@example.com \\[click\\](https://evil.example)",
+            severity="weak",
+        )
+
     @pytest.mark.parametrize("policy", ["none", "quarantine"])
     def test_run__fails_a_loose_policy(self, lookup, dns_resolver, policy):
         dns_resolver.add("_dmarc.example.com", "TXT", f'"v=DMARC1; p={policy}"')
@@ -1384,18 +1426,40 @@ class TestMtaStsFetchPolicy:
         assert MtaStsCheck.fetch_policy("example.com", lookup) is None
 
 
-class TestMtaStsDescribeCertificateKey:
-    def test_describe_certificate_key__names_an_rsa_key(self):
+class TestMtaStsDescribeCertificate:
+    def test_describe_certificate__names_an_rsa_key(self):
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         session = StubTlsSession(certificate=certificate(key, hashes.SHA256()))
 
-        assert MtaStsCheck.describe_certificate_key(session) == "RSA 2048"
+        assert (
+            MtaStsCheck.describe_certificate(MtaStsCheck.certificate_chain(session)[0])
+            == "RSA 2048 (CN=mx.example.com)"
+        )
 
-    def test_describe_certificate_key__names_an_ecdsa_key(self):
+    def test_describe_certificate__names_an_ecdsa_key(self):
         key = ec.generate_private_key(ec.SECP256R1())
         session = StubTlsSession(certificate=certificate(key, hashes.SHA256()))
 
-        assert MtaStsCheck.describe_certificate_key(session) == "ECDSA secp256r1"
+        assert (
+            MtaStsCheck.describe_certificate(MtaStsCheck.certificate_chain(session)[0])
+            == "ECDSA secp256r1 (CN=mx.example.com)"
+        )
+
+    def test_describe_certificate__names_the_organization_and_common_name(self):
+        key = ec.generate_private_key(ec.SECP384R1())
+        session = StubTlsSession(
+            certificate=certificate(
+                key,
+                hashes.SHA384(),
+                name="Example Intermediate CA",
+                organization="Example Org",
+            )
+        )
+
+        assert (
+            MtaStsCheck.describe_certificate(MtaStsCheck.certificate_chain(session)[0])
+            == "ECDSA secp384r1 (O=Example Org, CN=Example Intermediate CA)"
+        )
 
     @pytest.mark.parametrize(
         ("key", "label"),
@@ -1405,16 +1469,34 @@ class TestMtaStsDescribeCertificateKey:
             pytest.param(mldsa.MLDSA87PrivateKey.generate(), "ML-DSA-87", id="mldsa87"),
         ],
     )
-    def test_describe_certificate_key__names_a_ml_dsa_key(self, key, label):
+    def test_describe_certificate__names_a_ml_dsa_key(self, key, label):
         session = StubTlsSession(certificate=certificate(key, None))
 
-        assert MtaStsCheck.describe_certificate_key(session) == label
+        assert (
+            MtaStsCheck.describe_certificate(MtaStsCheck.certificate_chain(session)[0])
+            == f"{label} (CN=mx.example.com)"
+        )
 
-    def test_describe_certificate_key__falls_back_to_the_key_class(self):
+    def test_describe_certificate__falls_back_to_the_key_class(self):
         key = ed25519.Ed25519PrivateKey.generate()
         session = StubTlsSession(certificate=certificate(key, None))
 
-        assert MtaStsCheck.describe_certificate_key(session) == "Ed25519"
+        assert (
+            MtaStsCheck.describe_certificate(MtaStsCheck.certificate_chain(session)[0])
+            == "Ed25519 (CN=mx.example.com)"
+        )
+
+    @pytest.mark.parametrize(
+        ("index", "length", "role"),
+        [
+            pytest.param(0, 4, "leaf", id="leaf"),
+            pytest.param(1, 4, "intermediate", id="intermediate"),
+            pytest.param(2, 4, "intermediate", id="last-intermediate"),
+            pytest.param(3, 4, "root", id="root"),
+        ],
+    )
+    def test_certificate_role__names_the_chain_position(self, index, length, role):
+        assert MtaStsCheck.certificate_role(index, length) == role
 
 
 class TestMtaStsProbeStartTls:
@@ -1424,16 +1506,16 @@ class TestMtaStsProbeStartTls:
         dns_resolver.fail(self.HOST, "A", dns.exception.DNSException())
         dns_resolver.fail(self.HOST, "AAAA", dns.exception.DNSException())
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "MX address", "skip", f"{self.HOST}: lookup failed"
-        )
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck("MX address", "skip", f"{self.HOST}: lookup failed")
+        ]
 
     def test_probe_starttls__fails_without_a_global_address(self, lookup, dns_resolver):
         dns_resolver.add(self.HOST, "A", "192.0.2.1")
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "MX address", "fail", f"{self.HOST}: no global address"
-        )
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck("MX address", "fail", f"{self.HOST}: no global address")
+        ]
 
     def test_probe_starttls__times_out_before_connecting(
         self, lookup, dns_resolver, monkeypatch
@@ -1441,9 +1523,9 @@ class TestMtaStsProbeStartTls:
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         monkeypatch.setattr(MtaStsCheck, "PROBE_TIMEOUT", dt.timedelta(0))
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "MX connection", "fail", f"{self.HOST}: timed out"
-        )
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck("MX connection", "fail", f"{self.HOST}: timed out")
+        ]
 
     def test_probe_starttls__fails_an_unreachable_address(
         self, lookup, dns_resolver, smtp_server
@@ -1451,34 +1533,36 @@ class TestMtaStsProbeStartTls:
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         smtp_server(connect_errors=[ConnectionRefusedError()])
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "MX connection", "fail", f"{self.HOST}: unreachable"
-        )
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck("MX connection", "fail", f"{self.HOST}: unreachable")
+        ]
 
     def test_probe_starttls__tries_the_next_address(
-        self, lookup, dns_resolver, smtp_server, rsa_certificate
+        self, lookup, dns_resolver, smtp_server, p384_certificate
     ):
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         dns_resolver.add(self.HOST, "AAAA", "2001:4860:4860::8888")
         server = smtp_server(
             connect_errors=[ConnectionRefusedError()],
-            session=StubTlsSession(group="X25519MLKEM768", certificate=rsa_certificate),
+            session=StubTlsSession(
+                group="X25519MLKEM768", certificate=p384_certificate
+            ),
         )
 
         result = MtaStsCheck.probe_starttls(self.HOST, lookup)
 
-        assert result.status == "pass"
+        assert [finding.status for finding in result] == ["pass", "pass"]
         assert [address for address, _ in server.connects] == [
             ("8.8.8.8", smtplib.SMTP_PORT),
             ("2001:4860:4860::8888", smtplib.SMTP_PORT),
         ]
 
     def test_probe_starttls__reuses_the_result_for_a_host(
-        self, lookup, dns_resolver, smtp_server, rsa_certificate
+        self, lookup, dns_resolver, smtp_server, p384_certificate
     ):
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         server = smtp_server(
-            session=StubTlsSession(group="X25519MLKEM768", certificate=rsa_certificate)
+            session=StubTlsSession(group="X25519MLKEM768", certificate=p384_certificate)
         )
 
         first = MtaStsCheck.probe_starttls(self.HOST, lookup)
@@ -1493,9 +1577,9 @@ class TestMtaStsProbeStartTls:
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         server = smtp_server(greeting=554)
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "SMTP greeting", "fail", f"{self.HOST}: SMTP 554"
-        )
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck("SMTP greeting", "fail", f"{self.HOST}: SMTP 554")
+        ]
         assert server.closed
 
     def test_probe_starttls__fails_without_starttls(
@@ -1504,9 +1588,9 @@ class TestMtaStsProbeStartTls:
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         smtp_server(error=smtplib.SMTPNotSupportedError())
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "STARTTLS", "fail", f"{self.HOST}: no STARTTLS"
-        )
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck("STARTTLS", "fail", f"{self.HOST}: no STARTTLS")
+        ]
 
     def test_probe_starttls__fails_an_untrusted_certificate(
         self, lookup, dns_resolver, smtp_server
@@ -1514,9 +1598,9 @@ class TestMtaStsProbeStartTls:
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         smtp_server(error=ssl.SSLCertVerificationError())
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "TLS certificate", "fail", f"{self.HOST}: certificate not valid"
-        )
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck("Certificate", "fail", f"{self.HOST}: certificate not valid")
+        ]
 
     def test_probe_starttls__fails_a_tls_handshake(
         self, lookup, dns_resolver, smtp_server
@@ -1524,9 +1608,9 @@ class TestMtaStsProbeStartTls:
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         smtp_server(error=ssl.SSLError())
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "TLS handshake", "fail", f"{self.HOST}: TLS handshake failed"
-        )
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck("TLS", "fail", f"{self.HOST}: TLS handshake failed")
+        ]
 
     def test_probe_starttls__names_a_tls_version_error(
         self, lookup, dns_resolver, smtp_server
@@ -1539,9 +1623,9 @@ class TestMtaStsProbeStartTls:
             )
         )
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "TLS version", "fail", f"{self.HOST}: no TLS 1.2 or later"
-        )
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck("TLS", "fail", f"{self.HOST}: no TLS 1.3")
+        ]
 
     def test_probe_starttls__reports_a_refused_starttls(
         self, lookup, dns_resolver, smtp_server
@@ -1549,9 +1633,9 @@ class TestMtaStsProbeStartTls:
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         smtp_server(error=smtplib.SMTPResponseException(454, b"TLS not available"))
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "STARTTLS", "fail", f"{self.HOST}: SMTP 454"
-        )
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck("STARTTLS", "fail", f"{self.HOST}: SMTP 454")
+        ]
 
     def test_probe_starttls__fails_a_dropped_connection(
         self, lookup, dns_resolver, smtp_server
@@ -1559,9 +1643,9 @@ class TestMtaStsProbeStartTls:
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         smtp_server(error=smtplib.SMTPServerDisconnected())
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "MX connection", "fail", f"{self.HOST}: connection failed"
-        )
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck("MX connection", "fail", f"{self.HOST}: connection failed")
+        ]
 
     def test_probe_starttls__times_out_a_stalled_handshake(
         self, lookup, dns_resolver, smtp_server, expired_watchdog
@@ -1569,9 +1653,9 @@ class TestMtaStsProbeStartTls:
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         server = smtp_server(error=ssl.SSLError())
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "TLS handshake", "fail", f"{self.HOST}: timed out"
-        )
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck("TLS", "fail", f"{self.HOST}: timed out")
+        ]
         assert server.sock.duplicates[0].shutdowns == [socket.SHUT_RDWR]
 
     def test_probe_starttls__times_out_a_stalled_connection(
@@ -1580,70 +1664,239 @@ class TestMtaStsProbeStartTls:
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         smtp_server(error=TimeoutError())
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "MX connection", "fail", f"{self.HOST}: timed out"
-        )
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck("MX connection", "fail", f"{self.HOST}: timed out")
+        ]
 
     def test_probe_starttls__passes_a_post_quantum_session(
-        self, lookup, dns_resolver, smtp_server, rsa_certificate
+        self, lookup, dns_resolver, smtp_server, p384_certificate
     ):
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         server = smtp_server(
-            session=StubTlsSession(group="X25519MLKEM768", certificate=rsa_certificate)
+            session=StubTlsSession(group="X25519MLKEM768", certificate=p384_certificate)
         )
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "TLS handshake",
-            "pass",
-            f"{self.HOST}: TLSv1.3, X25519MLKEM768 (post-quantum), RSA 2048",
-        )
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck(
+                "TLS",
+                "pass",
+                f"{self.HOST}: TLSv1.3, X25519MLKEM768 (post-quantum)",
+            ),
+            SubCheck(
+                "Certificate",
+                "pass",
+                f"{self.HOST}: ECDSA secp384r1 (CN=mx.example.com)",
+            ),
+        ]
         assert server._host == self.HOST
 
     def test_probe_starttls__passes_a_kyber_session(
-        self, lookup, dns_resolver, smtp_server, rsa_certificate
+        self, lookup, dns_resolver, smtp_server, p384_certificate
     ):
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         smtp_server(
             session=StubTlsSession(
-                group="X25519KYBER768DRAFT00", certificate=rsa_certificate
+                group="X25519KYBER768DRAFT00", certificate=p384_certificate
             )
         )
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "TLS handshake",
-            "pass",
-            f"{self.HOST}: TLSv1.3, X25519KYBER768DRAFT00 (post-quantum), RSA 2048",
-        )
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck(
+                "TLS",
+                "pass",
+                f"{self.HOST}: TLSv1.3, X25519KYBER768DRAFT00 (post-quantum)",
+            ),
+            SubCheck(
+                "Certificate",
+                "pass",
+                f"{self.HOST}: ECDSA secp384r1 (CN=mx.example.com)",
+            ),
+        ]
 
-    def test_probe_starttls__weakens_a_classic_session(
-        self, lookup, dns_resolver, smtp_server, rsa_certificate
+    def test_probe_starttls__fails_tls_1_2(
+        self, lookup, dns_resolver, smtp_server, p384_certificate
     ):
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         smtp_server(
             session=StubTlsSession(
-                version="TLSv1.2", group="prime256v1", certificate=rsa_certificate
+                version="TLSv1.2", group="prime256v1", certificate=p384_certificate
             )
         )
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "Post-quantum key exchange",
-            "fail",
-            f"{self.HOST}: TLSv1.2, prime256v1 (classical), RSA 2048",
-            severity="weak",
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck("TLS", "fail", f"{self.HOST}: TLSv1.2", severity="broken"),
+            SubCheck(
+                "Certificate",
+                "pass",
+                f"{self.HOST}: ECDSA secp384r1 (CN=mx.example.com)",
+            ),
+        ]
+
+    def test_probe_starttls__fails_a_prime256v1_certificate(
+        self, lookup, dns_resolver, smtp_server
+    ):
+        dns_resolver.add(self.HOST, "A", "8.8.8.8")
+        p256_certificate = certificate(
+            ec.generate_private_key(ec.SECP256R1()), hashes.SHA256()
         )
+        smtp_server(
+            session=StubTlsSession(group="X25519MLKEM768", certificate=p256_certificate)
+        )
+
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck(
+                "TLS",
+                "pass",
+                f"{self.HOST}: TLSv1.3, X25519MLKEM768 (post-quantum)",
+            ),
+            SubCheck(
+                "Certificate",
+                "fail",
+                f"{self.HOST}: weak leaf certificate (1 of 1): "
+                "ECDSA secp256r1 (CN=mx.example.com)",
+                severity="broken",
+            ),
+        ]
+
+    def test_probe_starttls__fails_an_rsa_2048_certificate(
+        self, lookup, dns_resolver, smtp_server, rsa_certificate
+    ):
+        dns_resolver.add(self.HOST, "A", "8.8.8.8")
+        smtp_server(
+            session=StubTlsSession(group="X25519MLKEM768", certificate=rsa_certificate)
+        )
+
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck(
+                "TLS",
+                "pass",
+                f"{self.HOST}: TLSv1.3, X25519MLKEM768 (post-quantum)",
+            ),
+            SubCheck(
+                "Certificate",
+                "fail",
+                f"{self.HOST}: weak leaf certificate (1 of 1): "
+                "RSA 2048 (CN=mx.example.com)",
+                severity="broken",
+            ),
+        ]
+
+    def test_probe_starttls__passes_an_rsa_3072_certificate(
+        self, lookup, dns_resolver, smtp_server
+    ):
+        dns_resolver.add(self.HOST, "A", "8.8.8.8")
+        rsa3072_certificate = certificate(
+            rsa.generate_private_key(public_exponent=65537, key_size=3072),
+            hashes.SHA256(),
+        )
+        smtp_server(
+            session=StubTlsSession(
+                group="X25519MLKEM768", certificate=rsa3072_certificate
+            )
+        )
+
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck(
+                "TLS",
+                "pass",
+                f"{self.HOST}: TLSv1.3, X25519MLKEM768 (post-quantum)",
+            ),
+            SubCheck(
+                "Certificate",
+                "pass",
+                f"{self.HOST}: RSA 3072 (CN=mx.example.com)",
+            ),
+        ]
+
+    def test_probe_starttls__fails_an_insecure_intermediate(
+        self, lookup, dns_resolver, smtp_server, p384_certificate
+    ):
+        dns_resolver.add(self.HOST, "A", "8.8.8.8")
+        intermediate = certificate(
+            ec.generate_private_key(ec.SECP256R1()),
+            hashes.SHA256(),
+            name="Example Intermediate CA",
+            organization="Example Org",
+        )
+        root = certificate(
+            ec.generate_private_key(ec.SECP384R1()),
+            hashes.SHA384(),
+            name="Example Root CA",
+        )
+        smtp_server(
+            session=StubTlsSession(
+                group="X25519MLKEM768",
+                chain=[p384_certificate, intermediate, root],
+            )
+        )
+
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck(
+                "TLS",
+                "pass",
+                f"{self.HOST}: TLSv1.3, X25519MLKEM768 (post-quantum)",
+            ),
+            SubCheck(
+                "Certificate",
+                "fail",
+                f"{self.HOST}: weak intermediate certificate (2 of 3): "
+                "ECDSA secp256r1 (O=Example Org, CN=Example Intermediate CA)",
+                severity="broken",
+            ),
+        ]
+
+    def test_probe_starttls__fails_a_classical_group(
+        self, lookup, dns_resolver, smtp_server, p384_certificate
+    ):
+        dns_resolver.add(self.HOST, "A", "8.8.8.8")
+        smtp_server(
+            session=StubTlsSession(group="X25519", certificate=p384_certificate)
+        )
+
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck(
+                "TLS", "fail", f"{self.HOST}: X25519 (classical)", severity="broken"
+            ),
+            SubCheck(
+                "Certificate",
+                "pass",
+                f"{self.HOST}: ECDSA secp384r1 (CN=mx.example.com)",
+            ),
+        ]
 
     def test_probe_starttls__labels_a_missing_group(
-        self, lookup, dns_resolver, smtp_server, rsa_certificate
+        self, lookup, dns_resolver, smtp_server, p384_certificate
     ):
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
-        smtp_server(session=StubTlsSession(group=None, certificate=rsa_certificate))
+        smtp_server(session=StubTlsSession(group=None, certificate=p384_certificate))
 
-        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == SubCheck(
-            "Post-quantum key exchange",
-            "fail",
-            f"{self.HOST}: TLSv1.3, no key exchange, RSA 2048",
-            severity="weak",
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck("TLS", "fail", f"{self.HOST}: no key exchange", severity="broken"),
+            SubCheck(
+                "Certificate",
+                "pass",
+                f"{self.HOST}: ECDSA secp384r1 (CN=mx.example.com)",
+            ),
+        ]
+
+    def test_probe_starttls__fails_a_non_hybrid_pqc_group(
+        self, lookup, dns_resolver, smtp_server, p384_certificate
+    ):
+        dns_resolver.add(self.HOST, "A", "8.8.8.8")
+        smtp_server(
+            session=StubTlsSession(group="MLKEM768", certificate=p384_certificate)
         )
+
+        assert MtaStsCheck.probe_starttls(self.HOST, lookup) == [
+            SubCheck(
+                "TLS", "fail", f"{self.HOST}: MLKEM768 (not hybrid)", severity="broken"
+            ),
+            SubCheck(
+                "Certificate",
+                "pass",
+                f"{self.HOST}: ECDSA secp384r1 (CN=mx.example.com)",
+            ),
+        ]
 
 
 class TestMtaStsProbeSubchecks:
@@ -1664,8 +1917,8 @@ class TestMtaStsProbeSubchecks:
             SubCheck(
                 "MX address",
                 "fail",
-                "; ".join(
-                    f"mx{preference}.example.com: no global address"
+                "\n".join(
+                    f"- **mx{preference}.example.com**: no global address"
                     for preference in range(1, 6)
                 ),
             )
@@ -1676,38 +1929,38 @@ class TestMtaStsMergeSubchecks:
     def test_merge_subchecks__fails_a_feature_once(self):
         findings = [
             SubCheck(
-                "Post-quantum key exchange",
+                "TLS",
                 "fail",
                 "mx1.example.com: x25519",
-                severity="weak",
+                severity="broken",
             ),
             SubCheck(
-                "Post-quantum key exchange",
+                "TLS",
                 "fail",
                 "mx2.example.com: x25519",
-                severity="weak",
+                severity="broken",
             ),
         ]
 
         assert MtaStsCheck.merge_subchecks(findings) == [
             SubCheck(
-                "Post-quantum key exchange",
+                "TLS",
                 "fail",
-                "mx1.example.com: x25519; mx2.example.com: x25519",
-                severity="weak",
+                "- **mx1.example.com**: x25519\n- **mx2.example.com**: x25519",
+                severity="broken",
             )
         ]
 
     def test_merge_subchecks__lists_only_the_failing_hosts(self):
         findings = [
             SubCheck(
-                "Post-quantum key exchange",
+                "TLS",
                 "fail",
                 "mx1.example.com: x25519",
-                severity="weak",
+                severity="broken",
             ),
             SubCheck(
-                "Post-quantum key exchange",
+                "TLS",
                 "pass",
                 "mx2.example.com: X25519MLKEM768",
             ),
@@ -1715,46 +1968,41 @@ class TestMtaStsMergeSubchecks:
 
         assert MtaStsCheck.merge_subchecks(findings) == [
             SubCheck(
-                "Post-quantum key exchange",
+                "TLS",
                 "fail",
-                "mx1.example.com: x25519",
-                severity="weak",
+                "**mx1.example.com**: x25519",
+                severity="broken",
             )
         ]
 
     def test_merge_subchecks__keeps_distinct_features(self):
         findings = [
+            SubCheck("TLS", "fail", "mx1.example.com: x25519"),
             SubCheck(
-                "TLS certificate",
+                "Certificate",
                 "fail",
-                "mx1.example.com: certificate not valid",
-            ),
-            SubCheck(
-                "Post-quantum key exchange",
-                "fail",
-                "mx2.example.com: x25519",
-                severity="weak",
+                "mx2.example.com: certificate not valid",
             ),
         ]
 
         merged = MtaStsCheck.merge_subchecks(findings)
 
         assert [finding.label for finding in merged] == [
-            "TLS certificate",
-            "Post-quantum key exchange",
+            "TLS",
+            "Certificate",
         ]
 
     def test_merge_subchecks__keeps_one_passing_feature(self):
         findings = [
-            SubCheck("TLS handshake", "pass", "mx1.example.com: TLSv1.3"),
-            SubCheck("TLS handshake", "pass", "mx2.example.com: TLSv1.3"),
+            SubCheck("TLS", "pass", "mx1.example.com: TLSv1.3"),
+            SubCheck("TLS", "pass", "mx2.example.com: TLSv1.3"),
         ]
 
         assert MtaStsCheck.merge_subchecks(findings) == [
             SubCheck(
-                "TLS handshake",
+                "TLS",
                 "pass",
-                "mx1.example.com: TLSv1.3; mx2.example.com: TLSv1.3",
+                "- **mx1.example.com**: TLSv1.3\n- **mx2.example.com**: TLSv1.3",
             )
         ]
 
@@ -1768,22 +2016,25 @@ class TestMtaStsMergeSubchecks:
             SubCheck(
                 "MX address",
                 "skip",
-                "mx1.example.com: lookup failed; mx2.example.com: lookup failed",
+                "- **mx1.example.com**: lookup failed\n- **mx2.example.com**: lookup failed",
             )
         ]
 
 
 class TestMtaStsUpgradeSubcheck:
-    def test_upgrade_subcheck__keeps_a_current_finding(self):
+    def test_upgrade_subcheck__maps_a_legacy_tls_label(self):
         subcheck = {
             "label": "TLS certificate",
             "status": "fail",
             "detail": "mx.example.com: certificate not valid",
         }
 
-        assert MtaStsCheck.upgrade_subcheck(subcheck) == subcheck
+        assert MtaStsCheck.upgrade_subcheck(subcheck) == subcheck | {
+            "label": "Certificate",
+            "severity": "broken",
+        }
 
-    def test_upgrade_subcheck__maps_a_legacy_pass_to_the_handshake(self):
+    def test_upgrade_subcheck__maps_a_legacy_pass(self):
         subcheck = {
             "label": "STARTTLS",
             "status": "pass",
@@ -1791,7 +2042,8 @@ class TestMtaStsUpgradeSubcheck:
         }
 
         assert MtaStsCheck.upgrade_subcheck(subcheck) == subcheck | {
-            "label": "TLS handshake"
+            "label": "TLS",
+            "severity": "broken",
         }
 
     def test_upgrade_subcheck__maps_a_legacy_failure_by_its_detail(self):
@@ -1802,7 +2054,8 @@ class TestMtaStsUpgradeSubcheck:
         }
 
         assert MtaStsCheck.upgrade_subcheck(subcheck) == subcheck | {
-            "label": "TLS certificate"
+            "label": "Certificate",
+            "severity": "broken",
         }
 
     def test_upgrade_subcheck__keeps_an_unmapped_legacy_failure(self):
@@ -1901,7 +2154,7 @@ class TestMtaStsRun:
         assert result.subchecks[3].status == "pass"
 
     def test_run__appends_the_starttls_probe(
-        self, lookup, dns_resolver, http, smtp_server, rsa_certificate
+        self, lookup, dns_resolver, http, smtp_server, p384_certificate
     ):
         dns_resolver.add("_mta-sts.example.com", "TXT", '"v=STSv1; id=1"')
         dns_resolver.add("mta-sts.example.com", "A", "8.8.8.8")
@@ -1914,15 +2167,20 @@ class TestMtaStsRun:
             )
         )
         smtp_server(
-            session=StubTlsSession(group="X25519MLKEM768", certificate=rsa_certificate)
+            session=StubTlsSession(group="X25519MLKEM768", certificate=p384_certificate)
         )
 
         result = MtaStsCheck.run("example.com", lookup)
 
-        assert result.subchecks[-1] == SubCheck(
-            "TLS handshake",
+        assert result.subchecks[-2] == SubCheck(
+            "TLS",
             "pass",
-            "mx.example.com: TLSv1.3, X25519MLKEM768 (post-quantum), RSA 2048",
+            "**mx.example.com**: TLSv1.3, X25519MLKEM768 (post-quantum)",
+        )
+        assert result.subchecks[-1] == SubCheck(
+            "Certificate",
+            "pass",
+            "**mx.example.com**: ECDSA secp384r1 (CN=mx.example.com)",
         )
         assert result.status == "pass"
 

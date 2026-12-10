@@ -2,7 +2,7 @@
 name: MTA-STS
 description: Enforce TLS for incoming mail connections
 author: Johannes Maron
-modified_at: 2026-11-26
+modified_at: 2026-12-09
 ---
 
 # MTA-STS
@@ -54,38 +54,36 @@ In `enforce` mode, the sending server validates the TLS certificate of the recei
 
 ## How an MTA-STS check works
 
-A conformance check reads the DNS record, the policy file, and the TLS handshake. The record must validate and the policy must be reachable. Every MX host must complete a TLS 1.2 or later handshake. A TLS 1.2 handshake passes the floor but cannot be post-quantum. Only a hybrid ML-KEM group on every MX host earns the full score.
+A conformance check reads the DNS record, the policy file, and the TLS handshake. The record must validate and the policy must be reachable. Every MX host must complete a TLS 1.3 handshake with a hybrid post-quantum group and a certificate chain with P-384 or stronger keys. Only that combination earns the full score.
 
 ### The STARTTLS probe
 
-The check connects to port 25 on every MX host, up to five, and sends the `STARTTLS` command. It validates the certificate against the MX hostname and then records the protocol version, the key exchange group, and the certificate key. The probe reports one of these findings for that host:
+The check connects to port 25 on every MX host, up to five, and sends the `STARTTLS` command. It validates the certificate against the MX hostname and then records the protocol version, the key exchange group, and the key of every certificate in the chain. The probe reports one of these findings for that host:
 
 - `MX address`: The host has no global address. A failed DNS lookup skips this finding.
 - `MX connection`: The host refuses the connection, or the probe times out before the handshake starts.
 - `SMTP greeting`: The host does not answer with SMTP code 220.
 - `STARTTLS`: The host does not offer `STARTTLS` or answers the command with an SMTP error.
-- `TLS certificate`: The certificate is expired, self-signed, or issued for another name.
-- `TLS version`: The host does not negotiate TLS 1.2 or later.
-- `TLS handshake`: The handshake fails, or the host stalls it until the probe times out.
-- `Post-quantum key exchange`: The host negotiates a classical group. This finding is a warning, not a blocking failure.
+- `TLS`: The host does not negotiate TLS 1.3, the key exchange is not hybrid ML-KEM, or the handshake fails. This finding fails the MTA-STS check.
+- `Certificate`: The certificate is invalid, or a key in the chain is below the P-384 baseline. This finding fails the MTA-STS check.
 
 The check reports each finding once. The detail lists every MX host that fails the finding.
 
-MTA-STS is only a promise. A host that cannot complete a TLS handshake breaks that promise, so the check fails and lowers the domain grade. The check detail shows the measured values, for example `mx1.example.com: TLSv1.3, X25519MLKEM768 (post-quantum), RSA 2048`.
+MTA-STS is only a promise. A host that cannot complete a TLS handshake breaks that promise, so the check fails and lowers the domain grade. A successful `TLS` finding shows the protocol and key exchange, for example `mx1.example.com: TLSv1.3, X25519MLKEM768 (post-quantum)`. A successful `Certificate` finding shows the leaf key and identity, for example `mx1.example.com: ECDSA secp384r1 (O=Example Org, CN=mx1.example.com)`. A failed finding shows only the broken value.
 
-### The TLS 1.2 floor
+### The TLS 1.3 requirement
 
-The check requires TLS 1.2 or later. MTA-STS requires this version floor in [RFC 8461][rfc-8461] Section 7.2. [RFC 8996][rfc-8996] deprecates TLS 1.0 and TLS 1.1 because they lack current cipher suites. A host that offers only TLS 1.0 or TLS 1.1 fails the probe. A TLS 1.2 handshake meets the floor but cannot be post-quantum, because the standardized hybrid groups such as `X25519MLKEM768` are defined for TLS 1.3 only. The full score needs TLS 1.3 with a hybrid group. Most mail servers negotiate TLS 1.3 today.
+MTA-STS requires TLS 1.2 or later in [RFC 8461][rfc-8461] Section 7.2. A secure connection requires TLS 1.3. A TLS 1.2 handshake cannot use the standardized hybrid groups such as `X25519MLKEM768`, because those groups are defined for TLS 1.3 only. A host that negotiates TLS 1.2 or older fails the `TLS` finding. TLS 1.0 and TLS 1.1 also fail the probe.
 
 ### Post-quantum grading
 
-A classical key exchange protects the connection today, but a future quantum computer can derive the same key from recorded traffic. The full score needs a hybrid post-quantum key exchange such as `X25519MLKEM768`.[^mlkem]
+A classical key exchange protects the connection today, but a future quantum computer can derive the same key from recorded traffic. The check needs a hybrid post-quantum key exchange such as `X25519MLKEM768`.[^mlkem]
 
-A host that negotiates a classical group such as `X25519` or `secp256r1` finishes the handshake, but the check marks the `Post-quantum key exchange` finding as weak. The MTA-STS check then shows a warning, and the domain loses half a tier. A domain cannot reach the top tier without a post-quantum group on every MX host.
+A host that negotiates a classical group such as `X25519` or `secp256r1` finishes the handshake, but it fails the `TLS` finding. A group with only ML-KEM, without a classical component, is not hybrid and also fails. The MTA-STS check then fails, and the domain loses a full tier. A domain cannot reach the top tier without a hybrid post-quantum group on every MX host.
 
 ### The certificate key
 
-The check names the key type from the certificate: RSA with its size, ECDSA with its curve, Ed25519, or ML-DSA with its parameter set. The key type does not change the grade by itself. The certificate must be valid for the MX name, and the key exchange decides the post-quantum score. Post-quantum certificates currently use ML-DSA.
+The check reads every certificate in the verified chain, from the leaf to the root. Each key must meet the P-384 baseline: ECDSA P-384 or stronger, RSA 3072 or stronger, ML-DSA-65 or stronger, or Ed448. A P-256 or RSA 2048 key anywhere in the chain fails the `Certificate` finding. The detail lists each weak certificate as a bullet with the MX host in bold, then the role, position, key type, organization, and common name, for example `weak intermediate certificate (2 of 4): RSA 2048 (O=Example CA, CN=Example Intermediate)`. When every key is secure, it names the leaf. Post-quantum certificates currently use ML-DSA.
 
 ## How to set up MTA-STS
 
@@ -93,7 +91,7 @@ The check names the key type from the certificate: RSA with its size, ECDSA with
 2. Serve the policy file over HTTPS at `mta-sts.<domain>/.well-known/mta-sts.txt`.
 3. Publish a TXT record at `_mta-sts.<domain>` with a unique policy ID, or publish a CNAME to the provider's `_mta-sts` record and let the provider maintain the ID.
 4. Publish a CNAME record for `mta-sts.<domain>` that points to the host that serves the policy file.
-5. Enable `STARTTLS` on every MX host with a certificate valid for its name. Require TLS 1.2 or later. Enable TLS 1.3 and a hybrid post-quantum key exchange such as `X25519MLKEM768` for the full score.
+5. Enable `STARTTLS` on every MX host with a certificate chain valid for its name. Require TLS 1.3. Use a hybrid post-quantum key exchange such as `X25519MLKEM768` and keys at or above the P-384 baseline for the full score.
 
 RFC 8461 Section 8.2 calls the CNAME approach policy delegation. It lets the provider update the policy ID without an edit in your zone. A CNAME cannot coexist with a TXT record at the same name, so delete an existing TXT before you add the CNAME.
 
@@ -105,6 +103,7 @@ Start with `mode: testing` and monitor the reports. Then switch to `mode: enforc
 - [RFC 8461][rfc-8461] Section 3.2: Policy file format
 - [RFC 8461][rfc-8461] Section 7.2: Minimum TLS version support
 - [RFC 8996][rfc-8996]: Deprecating TLS 1.0 and TLS 1.1
+- [CNSA 2.0 suite](https://www.nsa.gov/resources/cnsa-suite/): Commercial National Security Algorithm Suite
 - <a href="{% url 'know_how:detail' slug='tls-rpt' %}">TLS-RPT</a>: TLS Reporting
 - <a href="{% url 'know_how:detail' slug='mx' %}">MX</a>: Mail Exchange records
 

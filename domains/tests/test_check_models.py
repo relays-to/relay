@@ -125,7 +125,7 @@ class TestCheckRows:
 
         assert row["subchecks"][0]["severity"] == "weak"
 
-    def test_build_check_row__upgrades_a_legacy_weak_starttls_finding(self):
+    def test_build_check_row__upgrades_a_legacy_starttls_finding(self):
         row = DomainCheck.build_check_row(
             make_row(
                 key="mta_sts",
@@ -144,9 +144,9 @@ class TestCheckRows:
         )
 
         subcheck = row["subchecks"][0]
-        assert subcheck["label"] == "Post-quantum key exchange"
+        assert subcheck["label"] == "TLS"
         assert subcheck["detail"] == "mx.example.com: TLSv1.3, x25519, RSA 2048"
-        assert subcheck["hint"] == MtaStsCheck.HINTS["Post-quantum key exchange"]
+        assert subcheck["hint"] == MtaStsCheck.HINTS["TLS"]
 
     def test_build_check_row__copes_without_subchecks(self):
         row = DomainCheck.build_check_row({"key": "mx", "label": "MX", "detail": ""})
