@@ -915,6 +915,23 @@ class TestDmarcCheck:
         )
         assert result.subchecks[4].label == "DMARC TTL"
 
+    def test_run__escapes_markdown_in_the_rua(self, lookup, dns_resolver):
+        dns_resolver.add(
+            "_dmarc.example.com",
+            "TXT",
+            '"v=DMARC1; p=reject; rua=mailto:dmarc@example.com '
+            '[click](https://evil.example)"',
+        )
+
+        result = DmarcCheck.run("example.com", lookup)
+
+        assert result.subchecks[2] == SubCheck(
+            "Aggregate reports",
+            "pass",
+            "mailto:dmarc@example.com \\[click\\](https://evil.example)",
+            severity="weak",
+        )
+
     @pytest.mark.parametrize("policy", ["none", "quarantine"])
     def test_run__fails_a_loose_policy(self, lookup, dns_resolver, policy):
         dns_resolver.add("_dmarc.example.com", "TXT", f'"v=DMARC1; p={policy}"')

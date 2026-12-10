@@ -38,6 +38,11 @@ from .jurisdictions import match
 from .lookup import Lookup, MxLookup
 
 
+def escape_markdown(value: str) -> str:
+    """Neutralize Markdown syntax in remote text that reaches a detail."""
+    return re.sub(r"([\\`*_~\[\]])", r"\\\1", " ".join(value.split()))
+
+
 @dataclasses.dataclass(frozen=True, slots=True)
 class SubCheck:
     label: str
@@ -710,7 +715,7 @@ class DmarcCheck(Check):
             SubCheck(
                 "Aggregate reports",
                 "pass" if policy.rua else "fail",
-                policy.rua or "No rua",
+                escape_markdown(policy.rua) or "No rua",
                 severity="weak",
             ),
             SubCheck(
@@ -1101,12 +1106,7 @@ class MtaStsCheck(Check):
                 return name.replace("MLDSA", "ML-DSA-")
 
     @staticmethod
-    def escape_markdown(value: str) -> str:
-        """Neutralize Markdown syntax in remote certificate text."""
-        return re.sub(r"([\\`*_~\[\]])", r"\\\1", " ".join(value.split()))
-
-    @classmethod
-    def certificate_identity(cls, certificate: x509.Certificate) -> str:
+    def certificate_identity(certificate: x509.Certificate) -> str:
         """Return the certificate's organization and common name."""
         identity = []
         for oid, label in (
@@ -1115,7 +1115,7 @@ class MtaStsCheck(Check):
         ):
             values = certificate.subject.get_attributes_for_oid(oid)
             if values:
-                identity.append(f"{label}={cls.escape_markdown(values[0].value)}")
+                identity.append(f"{label}={escape_markdown(values[0].value)}")
         return ", ".join(identity) or "no organization or common name"
 
     @staticmethod
@@ -1317,7 +1317,7 @@ class MtaStsCheck(Check):
         for finding in findings:
             host, separator, detail = finding.detail.partition(": ")
             if separator:
-                details.append(f"**{cls.escape_markdown(host)}**: {detail}")
+                details.append(f"**{escape_markdown(host)}**: {detail}")
             else:
                 details.append(finding.detail)
         if len(details) == 1:
@@ -1466,7 +1466,7 @@ class TlsRptCheck(Check):
             SubCheck(
                 "Reporting address",
                 "pass" if rua else "fail",
-                rua or "No rua",
+                escape_markdown(rua) or "No rua",
             ),
             cls.ttl_subcheck(
                 "TLS-RPT TTL", f"_smtp._tls.{name}", dns.rdatatype.TXT, lookup
