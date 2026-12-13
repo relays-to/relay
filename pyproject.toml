@@ -70,7 +70,7 @@ test = [
   "pytest-env>=1.9",
   "pytest-md>=0.2",
   "pytest-randomly>=5.1",
-  "pytest-xdist>=3.8",
+  "pytest-xdist>=3.9.0",
 ]
 
 [tool.ruff]
