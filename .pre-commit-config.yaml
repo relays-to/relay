@@ -70,7 +70,7 @@ repos:
           - mdformat-frontmatter
         args: ["--number"]
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.7
     hooks:
       - id: ruff-check
         args: [--fix, --exit-non-zero-on-fix]
