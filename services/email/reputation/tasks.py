@@ -109,27 +109,28 @@ def send_org_weekly_digest(org_id):
     """Mail the window's numbers to the members the digest reaches."""
     org = Organization.objects.get(pk=org_id)
     if org.suspended_at:
-        logger.info("Dropped the weekly digest for suspended organization %r", org_id)
-    else:
-        digest = build_org_digest(org)
-        mailer = mailers.default
-        with mailer:
-            for membership in (
-                Membership.objects.filter(org=org)
-                .for_notification(weekly_digest_notification)
-                .select_related("user")
-            ):
-                try:
-                    mailer.send_messages(
-                        [
-                            WeeklyDigestEmail.to_user(
-                                membership.user,
-                                digest=digest,
-                                language=settings.LANGUAGE_CODE,
-                            )
-                        ]
-                    )
-                except OSError:
-                    logger.exception(
-                        "Weekly digest for user %r failed", membership.user
-                    )
+        logger.info("Dropped the weekly digest for suspended organization %r", org)
+        return
+    digest = build_org_digest(org)
+    if not digest["stats"]["total_sent"]:
+        logger.info("Dropped the weekly digest for quiet organization %r", org)
+        return
+    mailer = mailers.default
+    with mailer:
+        for membership in (
+            Membership.objects.filter(org=org)
+            .for_notification(weekly_digest_notification)
+            .select_related("user")
+        ):
+            try:
+                mailer.send_messages(
+                    [
+                        WeeklyDigestEmail.to_user(
+                            membership.user,
+                            digest=digest,
+                            language=settings.LANGUAGE_CODE,
+                        )
+                    ]
+                )
+            except OSError:
+                logger.exception("Weekly digest for user %r failed", membership.user)
