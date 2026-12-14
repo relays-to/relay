@@ -2,7 +2,7 @@
 name: Sender reputation
 description: Monitor bounce and complaint rates, read provider reports, and avoid suspension
 author: Johannes Maron
-modified_at: 2026-11-24
+modified_at: 2026-12-14
 ---
 
 # Sender reputation
@@ -40,7 +40,8 @@ only. It does not count toward a suspension. A temporary 4xx refusal alone
 never suspends an organization.
 
 Members can receive a weekly digest with the hard bounce rate and the
-complaint rate. Change the notification in **Notifications**.
+complaint rate. Change the notification in **Notifications**. relay does not
+send the digest when the organization sent no messages in the window.
 
 ## Suspension
 

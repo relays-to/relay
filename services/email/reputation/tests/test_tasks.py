@@ -346,7 +346,19 @@ class TestSendOrgWeeklyDigest:
 
         assert mailoutbox == []
         assert (
-            f"Dropped the weekly digest for suspended organization {org.pk!r}"
+            f"Dropped the weekly digest for suspended organization {org!r}"
+            in caplog.messages
+        )
+
+    def test_send_org_weekly_digest__skips_an_organization_without_mail(
+        self, org, mailoutbox, caplog
+    ):
+        with caplog.at_level(logging.INFO, logger="services.email.reputation.tasks"):
+            send_org_weekly_digest.func(org_id=org.pk)
+
+        assert mailoutbox == []
+        assert (
+            f"Dropped the weekly digest for quiet organization {org!r}"
             in caplog.messages
         )
 
@@ -354,6 +366,7 @@ class TestSendOrgWeeklyDigest:
         self, org, user, other_user, mailoutbox, settings, caplog
     ):
         Membership.objects.create(org=org, user=other_user)
+        make_outgoing_message(org, Domain.objects.create(name="acme.com", org=org))
         settings.MAILERS = {
             "default": {
                 "BACKEND": "services.email.reputation.tests.test_tasks.RefusedEmailBackend"
@@ -388,10 +401,16 @@ class TestSendWeeklyDigests:
             slug="suspended-org", suspended_at=timezone.now()
         )
         Membership.objects.create(org=suspended, user=user)
+        quiet = Organization.objects.create(slug="quiet-org", billing_is_active=True)
+        Membership.objects.create(org=quiet, user=user)
+        make_outgoing_message(org, Domain.objects.create(name="acme.com", org=org))
+        make_outgoing_message(
+            write_org, Domain.objects.create(name="other.com", org=write_org)
+        )
 
         send_weekly_digests.func()
 
         assert sorted(message.subject for message in mailoutbox) == [
-            "[other-org] Sent 0 messages out the door",
-            "[test-org] Sent 0 messages out the door",
+            "[other-org] Sent one message out the door",
+            "[test-org] Sent one message out the door",
         ]
