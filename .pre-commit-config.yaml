@@ -43,11 +43,11 @@ repos:
         args: [--fix]
         exclude: (?:^|/)(?:static|templates)/emails/
   - repo: https://github.com/oxc-project/mirrors-oxlint
-    rev: v1.97.0
+    rev: v1.60.0
     hooks:
       - id: oxlint
   - repo: https://github.com/oxc-project/mirrors-oxfmt
-    rev: v0.82.0
+    rev: v0.83.0
     hooks:
       - id: oxfmt
   - repo: https://github.com/asottile/pyupgrade
@@ -70,7 +70,7 @@ repos:
           - mdformat-frontmatter
         args: ["--number"]
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.7
     hooks:
       - id: ruff-check
         args: [--fix, --exit-non-zero-on-fix]
