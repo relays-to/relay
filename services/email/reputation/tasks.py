@@ -108,13 +108,12 @@ def send_weekly_digests():
 def send_org_weekly_digest(org_id):
     """Mail the window's numbers to the members the digest reaches."""
     org = Organization.objects.get(pk=org_id)
+    if org.suspended_at:
+        logger.info("Dropped the weekly digest for suspended organization %r", org)
+        return
     digest = build_org_digest(org)
-    if org.suspended_at or not digest["stats"]["total_sent"]:
-        logger.info(
-            "Dropped the weekly digest for %s organization %r",
-            "suspended" if org.suspended_at else "quiet",
-            org,
-        )
+    if not digest["stats"]["total_sent"]:
+        logger.info("Dropped the weekly digest for quiet organization %r", org)
         return
     mailer = mailers.default
     with mailer:
