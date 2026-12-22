@@ -640,7 +640,10 @@ if SENTRY_DSN:
     import sentry_sdk
     from sentry_sdk.integrations.asyncio import AsyncioIntegration
     from sentry_sdk.integrations.django import DjangoIntegration
-    from sentry_sdk.integrations.logging import LoggingIntegration
+    from sentry_sdk.integrations.logging import (
+        LoggingIntegration,
+        ignore_logger_for_events,
+    )
     from sentry_sdk.integrations.mcp import MCPIntegration
     from sentry_sdk.integrations.threading import ThreadingIntegration
 
@@ -705,3 +708,5 @@ if SENTRY_DSN:
             env("SENTRY_PROFILE_SESSION_SAMPLE_RATE", default="").strip() or "1.0"
         ),
     )
+    # dkimpy logs missing remote keys as errors. Keep them out of Sentry issues.
+    ignore_logger_for_events("dkimpy")
