@@ -88,6 +88,28 @@ class TestParseDmarcXml:
         assert records[0]["spf_alignment"] == "pass"
         assert records[0]["header_from"] == "example.com"
 
+    def test_parse_dmarc_xml__skips_record_without_source_ip(self):
+        xml = SAMPLE_XML.replace(b"<source_ip>192.168.1.1</source_ip>", b"")
+        result = parse_dmarc_xml(xml)
+        assert result["records"] == []
+
+    def test_parse_dmarc_xml__skips_record_with_invalid_source_ip(self):
+        xml = SAMPLE_XML.replace(
+            b"<source_ip>192.168.1.1</source_ip>",
+            b"<source_ip>not-an-ip</source_ip>",
+        )
+        result = parse_dmarc_xml(xml)
+        assert result["records"] == []
+
+    def test_parse_dmarc_xml__skips_empty_record(self):
+        xml = SAMPLE_XML.replace(
+            b"</feedback>",
+            b"<record></record></feedback>",
+        )
+        result = parse_dmarc_xml(xml)
+        assert len(result["records"]) == 1
+        assert result["records"][0]["source_ip_address"] == "192.168.1.1"
+
     def test_parse_dmarc_xml__rejects_entity_expansion(self):
         bomb = (
             b"<!DOCTYPE feedback [<!ENTITY lol 'expanded'>]>"

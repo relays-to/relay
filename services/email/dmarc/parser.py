@@ -1,5 +1,6 @@
 import contextlib
 import datetime as dt
+import ipaddress
 from email import message_from_bytes
 
 from defusedxml import ElementTree
@@ -33,33 +34,41 @@ def parse_dmarc_xml(data):
         "end_at": parse_timestamp(metadata_elem, "date_range/end"),
     }
 
-    records = []
-    for record_elem in root.findall("record"):
-        row = record_elem.find("row")
-        policy_eval = row.find("policy_evaluated") if row is not None else None
-        identifiers = record_elem.find("identifiers")
-        auth_results = record_elem.find("auth_results")
-        dkim_result_elem = (
-            auth_results.find("dkim") if auth_results is not None else None
-        )
-        spf_result_elem = auth_results.find("spf") if auth_results is not None else None
-        records.append(
-            {
-                "source_ip_address": text(row, "source_ip"),
-                "count": int(text(row, "count") or "0"),
-                "disposition": text(policy_eval, "disposition") or "none",
-                "dkim_alignment": text(policy_eval, "dkim") or "fail",
-                "spf_alignment": text(policy_eval, "spf") or "fail",
-                "header_from": text(identifiers, "header_from"),
-                "envelope_from": text(identifiers, "envelope_from"),
-                "dkim_domain": text(dkim_result_elem, "domain"),
-                "dkim_result": text(dkim_result_elem, "result") or "none",
-                "spf_domain": text(spf_result_elem, "domain"),
-                "spf_result": text(spf_result_elem, "result") or "none",
-            }
-        )
+    records = [
+        record
+        for record_elem in root.findall("record")
+        if (record := parse_dmarc_record(record_elem)) is not None
+    ]
 
     return {"metadata": metadata, "records": records}
+
+
+def parse_dmarc_record(record_elem):
+    """Return a DMARC record dict, or None when the source IP is invalid."""
+    row = record_elem.find("row")
+    source_ip_address = text(row, "source_ip")
+    try:
+        ipaddress.ip_address(source_ip_address)
+    except ValueError:
+        return None
+    policy_eval = row.find("policy_evaluated") if row is not None else None
+    identifiers = record_elem.find("identifiers")
+    auth_results = record_elem.find("auth_results")
+    dkim_result_elem = auth_results.find("dkim") if auth_results is not None else None
+    spf_result_elem = auth_results.find("spf") if auth_results is not None else None
+    return {
+        "source_ip_address": source_ip_address,
+        "count": int(text(row, "count") or "0"),
+        "disposition": text(policy_eval, "disposition") or "none",
+        "dkim_alignment": text(policy_eval, "dkim") or "fail",
+        "spf_alignment": text(policy_eval, "spf") or "fail",
+        "header_from": text(identifiers, "header_from"),
+        "envelope_from": text(identifiers, "envelope_from"),
+        "dkim_domain": text(dkim_result_elem, "domain"),
+        "dkim_result": text(dkim_result_elem, "result") or "none",
+        "spf_domain": text(spf_result_elem, "domain"),
+        "spf_result": text(spf_result_elem, "result") or "none",
+    }
 
 
 def text(parent, path):
