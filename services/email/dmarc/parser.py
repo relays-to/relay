@@ -1,5 +1,6 @@
 import contextlib
 import datetime as dt
+import ipaddress
 from email import message_from_bytes
 
 from defusedxml import ElementTree
@@ -20,52 +21,70 @@ class NoArfFeedbackError(ValueError):
     """The message contains no ARF feedback-report content."""
 
 
+class InvalidSourceIPAddressError(ValueError):
+    """The DMARC record has no valid source IP address."""
+
+
 def parse_dmarc_xml(data):
     """Convert a DMARC aggregate report XML into a dict."""
     root = ElementTree.fromstring(data)
 
-    metadata_elem = root.find("report_metadata")
+    metadata_element = root.find("report_metadata")
     metadata = {
-        "reporting_org": text(metadata_elem, "org_name"),
-        "reporting_email": text(metadata_elem, "email"),
-        "report_id": text(metadata_elem, "report_id"),
-        "begin_at": parse_timestamp(metadata_elem, "date_range/begin"),
-        "end_at": parse_timestamp(metadata_elem, "date_range/end"),
+        "reporting_org": text(metadata_element, "org_name"),
+        "reporting_email": text(metadata_element, "email"),
+        "report_id": text(metadata_element, "report_id"),
+        "begin_at": parse_timestamp(metadata_element, "date_range/begin"),
+        "end_at": parse_timestamp(metadata_element, "date_range/end"),
     }
 
     records = []
-    for record_elem in root.findall("record"):
-        row = record_elem.find("row")
-        policy_eval = row.find("policy_evaluated") if row is not None else None
-        identifiers = record_elem.find("identifiers")
-        auth_results = record_elem.find("auth_results")
-        dkim_result_elem = (
-            auth_results.find("dkim") if auth_results is not None else None
-        )
-        spf_result_elem = auth_results.find("spf") if auth_results is not None else None
-        records.append(
-            {
-                "source_ip_address": text(row, "source_ip"),
-                "count": int(text(row, "count") or "0"),
-                "disposition": text(policy_eval, "disposition") or "none",
-                "dkim_alignment": text(policy_eval, "dkim") or "fail",
-                "spf_alignment": text(policy_eval, "spf") or "fail",
-                "header_from": text(identifiers, "header_from"),
-                "envelope_from": text(identifiers, "envelope_from"),
-                "dkim_domain": text(dkim_result_elem, "domain"),
-                "dkim_result": text(dkim_result_elem, "result") or "none",
-                "spf_domain": text(spf_result_elem, "domain"),
-                "spf_result": text(spf_result_elem, "result") or "none",
-            }
-        )
+    for record_element in root.findall("record"):
+        with contextlib.suppress(InvalidSourceIPAddressError):
+            records.append(parse_dmarc_record(record_element))
 
     return {"metadata": metadata, "records": records}
 
 
+def parse_dmarc_record(record_element):
+    """
+    Return a DMARC record dict.
+
+    Raises `InvalidSourceIPAddressError` when the source IP address is missing
+    or invalid.
+    """
+    row = record_element.find("row")
+    source_ip_address = text(row, "source_ip")
+    try:
+        ipaddress.ip_address(source_ip_address)
+    except ValueError as error:
+        raise InvalidSourceIPAddressError(source_ip_address) from error
+    policy_eval = row.find("policy_evaluated") if row is not None else None
+    identifiers = record_element.find("identifiers")
+    auth_results = record_element.find("auth_results")
+    dkim_result_element = (
+        auth_results.find("dkim") if auth_results is not None else None
+    )
+    spf_result_element = auth_results.find("spf") if auth_results is not None else None
+    return {
+        "source_ip_address": source_ip_address,
+        "count": int(text(row, "count") or "0"),
+        "disposition": text(policy_eval, "disposition") or "none",
+        "dkim_alignment": text(policy_eval, "dkim") or "fail",
+        "spf_alignment": text(policy_eval, "spf") or "fail",
+        "header_from": text(identifiers, "header_from"),
+        "envelope_from": text(identifiers, "envelope_from"),
+        "dkim_domain": text(dkim_result_element, "domain"),
+        "dkim_result": text(dkim_result_element, "result") or "none",
+        "spf_domain": text(spf_result_element, "domain"),
+        "spf_result": text(spf_result_element, "result") or "none",
+    }
+
+
 def text(parent, path):
     """Return stripped text from an XML element at the given XPath, or empty string."""
-    elem = parent.find(path) if parent is not None else None
-    return elem.text.strip() if elem is not None and elem.text else ""
+    element = parent.find(path) if parent is not None else None
+    return element.text.strip() if element is not None and element.text else ""
 
 
 def parse_timestamp(parent, path):

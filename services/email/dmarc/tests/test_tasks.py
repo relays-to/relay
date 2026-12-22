@@ -157,6 +157,24 @@ class TestParseDmarcReport:
         assert report.begin_at is None
         assert not DmarcRecord.objects.filter(report=report).exists()
 
+    def test_parse_dmarc_report__skips_records_without_source_ip(self, org):
+        report = make_stored_report(
+            DmarcReport,
+            org,
+            make_aggregate_email(
+                SAMPLE_XML.replace(
+                    b"</feedback>", b"<record><row /></record></feedback>"
+                )
+            ),
+            report_id="",
+        )
+
+        parse_dmarc_report.func(report_pk=str(report.pk))
+
+        records = DmarcRecord.objects.filter(report=report)
+        assert records.count() == 1
+        assert records.get().source_ip_address == "192.168.1.1"
+
     def test_parse_dmarc_report__logs_malformed_xml(self, org, caplog):
         report = make_stored_report(
             DmarcReport, org, make_aggregate_email(b"<feedback>"), report_id=""
