@@ -74,8 +74,10 @@ class Timing(TimeStamped):
     def __enter__(self):
         if self.started_at is None:
             self.started_at = timezone.now()
-        op = str(self._meta.verbose_name)
-        self._span = sentry_sdk.start_span(name=op, attributes={"sentry.op": op})
+        operation = str(self._meta.verbose_name)
+        self._span = sentry_sdk.start_span(
+            name=operation, attributes={"sentry.op": operation}
+        )
         self._span.__enter__()
         return self
 

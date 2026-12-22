@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 # Standard Webhooks retry schedule. Delay *between* consecutive attempts,
 # with jitter added at enqueue time. See "Deliverability and reliability":
 # https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md#deliverability-and-reliability
-WEBHOOK_RETRY_DELAYS: tuple[int, ...] = (
+WEBHOOK_RETRY_DELAYS_SECS: tuple[int, ...] = (
     0,  # immediate (first attempt)
     5,  # 5 seconds
     5 * 60,  # 5 minutes
@@ -47,16 +47,18 @@ class WebhookDeliveryError(Exception):
 
 
 def webhook_retry(context):
-    if context.attempt >= len(WEBHOOK_RETRY_DELAYS) - 1:
+    if context.attempt >= len(WEBHOOK_RETRY_DELAYS_SECS) - 1:
         mark_failed_if_pending(context.task_result.kwargs.get("message_id"))
         return None
-    delay = WEBHOOK_RETRY_DELAYS[context.attempt + 1] + secrets.randbelow(30)
-    return dt.timedelta(seconds=delay)
+    delay_seconds = WEBHOOK_RETRY_DELAYS_SECS[context.attempt + 1] + secrets.randbelow(
+        30
+    )
+    return dt.timedelta(seconds=delay_seconds)
 
 
 @task(queue_name="ingress")
 def dispatch_webhook(message_id):
-    """Distribute an incoming message to all matching active webhooks."""
+    """Send an incoming message to all matching active webhooks."""
     message = IncomingMessage.objects.get(pk=message_id)
     if not message.org.billing_is_active:
         message.status = IncomingMessage.Status.DROPPED
@@ -87,10 +89,10 @@ def deliver_webhook(context, message_id, webhook_id):
         mark_failed_if_pending(message_id)
         return
 
-    ok, status_code = deliver_to_webhook(
-        message, webhook, msg_id=f"msg_{context.task_result.id}"
+    delivered, status_code = deliver_to_webhook(
+        message, webhook, message_id=f"msg_{context.task_result.id}"
     )
-    match ok, status_code:
+    match delivered, status_code:
         case (True, _):
             Webhook.objects.filter(pk=webhook.pk).update(
                 last_used_at=timezone.now(), modified_at=timezone.now()
@@ -107,7 +109,7 @@ def deliver_webhook(context, message_id, webhook_id):
 
 
 def mark_failed_if_pending(message_id):
-    """Set `WEBHOOK_FAILED` only if the message is not yet delivered."""
+    """Set `WEBHOOK_FAILED` for a message still pending delivery."""
     IncomingMessage.objects.filter(
         pk=message_id, status=IncomingMessage.Status.RECEIVED
     ).update(status=IncomingMessage.Status.WEBHOOK_FAILED, modified_at=timezone.now())
@@ -141,39 +143,41 @@ class WebhookEvent(MessageEvent):
 
 
 class WebhookJSONEncoder(DjangoJSONEncoder):
-    def default(self, obj):
-        if isinstance(obj, WebhookEvent):
-            return obj.__dict__
-        return super().default(obj)
+    def default(self, value):
+        if isinstance(value, WebhookEvent):
+            return value.__dict__
+        return super().default(value)
 
 
-def deliver_to_webhook(message, webhook, is_test=False, *, msg_id):
+def deliver_to_webhook(message, webhook, is_test=False, *, message_id):
     timestamp = int(time.time())
     payload = WebhookEvent.from_message(message, is_test=is_test)
     payload_bytes = json.dumps(payload, sort_keys=True, cls=WebhookJSONEncoder).encode()
-    signature = webhook.sign(msg_id, timestamp, payload_bytes)
+    signature = webhook.sign(message_id, timestamp, payload_bytes)
 
-    with WebhookDelivery(message=message, webhook=webhook, is_test=is_test) as timer:
+    with WebhookDelivery(message=message, webhook=webhook, is_test=is_test) as delivery:
         try:
             response = httpx.post(
                 webhook.url,
                 content=payload_bytes,
                 headers={
                     "Content-Type": "application/json",
-                    "webhook-id": msg_id,
+                    "webhook-id": message_id,
                     "webhook-timestamp": str(timestamp),
                     "webhook-signature": signature,
                 },
                 timeout=settings.WEBHOOK_TIMEOUT,
             )
-        except httpx.HTTPError as e:
+        except httpx.HTTPError as error:
             logger.exception("Webhook delivery to %r failed", webhook)
-            timer.status = timer.Status.FAILED
-            timer.response_body = str(e)[:2000]
+            delivery.status = delivery.Status.FAILED
+            delivery.response_body = str(error)[:2000]
             return False, 0
-        timer.status = timer.Status.SENT if response.is_success else timer.Status.FAILED
-        timer.response_code = response.status_code
-        timer.response_body = response.text[:2000]
+        delivery.status = (
+            delivery.Status.SENT if response.is_success else delivery.Status.FAILED
+        )
+        delivery.response_code = response.status_code
+        delivery.response_body = response.text[:2000]
         return response.is_success, response.status_code
 
 
@@ -250,7 +254,7 @@ def forward_postmaster_message(message_pk):
 @task(queue_name="ingress", retry=SPAM_SCAN_RETRY)
 def check_incoming_spam(message_pk, client_ip):
     """
-    Evaluate the stored mail and dispatch what the scan clears.
+    Evaluate the stored mail and send clean mail onward.
 
     Clean mail reaches the matching webhooks, and mail addressed to postmaster
     reaches every organization member.

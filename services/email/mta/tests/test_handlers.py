@@ -14,33 +14,35 @@ from domains.models import Domain
 from services.email.message.models import Transmission
 from services.email.mta.handlers import (
     MXHandler,
+    format_received_header,
     get_report_type,
     is_fbl_report,
     process_incoming_message,
-    received_header,
 )
 from services.email.mta.models import IncomingMessage, TlsReport
 from services.email.mta.tests.conftest import (
-    make_arf_email,
-    make_dmarc_evaluation,
-    make_dsn_email,
-    make_raw_email,
+    create_arf_email,
+    create_dmarc_evaluation,
+    create_dsn_email,
+    create_raw_email,
 )
 
 
 class TestProcessIncomingMessagePostmaster:
     @pytest.mark.django_db(transaction=True)
-    async def test_postmaster__creates_incoming_message(self, org):
+    async def test_process_incoming_message__postmaster_creates_incoming_message(
+        self, org
+    ):
         domain = Domain.objects.create(name="example.com", org=org)
         with patch("services.email.mta.handlers.check_incoming_spam"):
             result = await process_incoming_message(
                 "external@example.org",
                 "postmaster@example.com",
-                make_raw_email(),
+                create_raw_email(),
                 {"ssl_object": None},
                 domain,
                 IncomingMessage.Status.RECEIVED,
-                make_dmarc_evaluation(),
+                create_dmarc_evaluation(),
                 "",
             )
         message = await IncomingMessage.objects.aget(
@@ -51,17 +53,19 @@ class TestProcessIncomingMessagePostmaster:
         assert message.domain == domain
 
     @pytest.mark.django_db(transaction=True)
-    async def test_postmaster_plus_addressing__creates_incoming_message(self, org):
+    async def test_process_incoming_message__postmaster_plus_addressing_creates_incoming_message(
+        self, org
+    ):
         domain = Domain.objects.create(name="example.com", org=org)
         with patch("services.email.mta.handlers.check_incoming_spam"):
             await process_incoming_message(
                 "external@example.org",
                 "postmaster+bounces@example.com",
-                make_raw_email(),
+                create_raw_email(),
                 {"ssl_object": None},
                 domain,
                 IncomingMessage.Status.RECEIVED,
-                make_dmarc_evaluation(),
+                create_dmarc_evaluation(),
                 "",
             )
         assert (
@@ -72,18 +76,20 @@ class TestProcessIncomingMessagePostmaster:
         )
 
     @pytest.mark.django_db(transaction=True)
-    async def test_postmaster__enqueues_only_spam_check(self, org):
+    async def test_process_incoming_message__postmaster_enqueues_only_spam_check(
+        self, org
+    ):
         domain = Domain.objects.create(name="example.com", org=org)
         sent = len(mail.outbox)
         with patch("services.email.mta.handlers.check_incoming_spam") as spam_task:
             await process_incoming_message(
                 "external@example.org",
                 "postmaster@example.com",
-                make_raw_email(),
+                create_raw_email(),
                 {"ssl_object": None},
                 domain,
                 IncomingMessage.Status.RECEIVED,
-                make_dmarc_evaluation(),
+                create_dmarc_evaluation(),
                 "",
             )
         message = await IncomingMessage.objects.aget(domain=domain)
@@ -93,7 +99,9 @@ class TestProcessIncomingMessagePostmaster:
         assert len(mail.outbox) == sent
 
     @pytest.mark.django_db(transaction=True)
-    async def test_non_postmaster__does_not_send_mail(self, org):
+    async def test_process_incoming_message__non_postmaster_does_not_send_mail(
+        self, org
+    ):
         domain = Domain.objects.create(name="example.com", org=org)
         org.billing_is_active = True
         sent = len(mail.outbox)
@@ -101,11 +109,11 @@ class TestProcessIncomingMessagePostmaster:
             result = await process_incoming_message(
                 "external@example.org",
                 "info@example.com",
-                make_raw_email(),
+                create_raw_email(),
                 {"ssl_object": None},
                 domain,
                 IncomingMessage.Status.RECEIVED,
-                make_dmarc_evaluation(),
+                create_dmarc_evaluation(),
                 "",
             )
         message = await IncomingMessage.objects.aget(domain=domain)
@@ -114,17 +122,19 @@ class TestProcessIncomingMessagePostmaster:
         assert len(mail.outbox) == sent
 
     @pytest.mark.django_db(transaction=True)
-    async def test_quarantined_status__stored_with_quarantine(self, org):
+    async def test_process_incoming_message__quarantined_status_stored_with_quarantine(
+        self, org
+    ):
         domain = Domain.objects.create(name="example.com", org=org)
         with patch("services.email.mta.handlers.check_incoming_spam"):
             result = await process_incoming_message(
                 "external@example.org",
                 "info@example.com",
-                make_raw_email(),
+                create_raw_email(),
                 {"ssl_object": None},
                 domain,
                 IncomingMessage.Status.QUARANTINED,
-                make_dmarc_evaluation(),
+                create_dmarc_evaluation(),
                 "",
             )
         message = await IncomingMessage.objects.aget(domain=domain)
@@ -132,10 +142,10 @@ class TestProcessIncomingMessagePostmaster:
         assert message.status == IncomingMessage.Status.QUARANTINED
 
     @pytest.mark.django_db(transaction=True)
-    async def test_postmaster__message_creation_failure__does_not_mask_integrity_error(
+    async def test_process_incoming_message__message_creation_failure_does_not_mask_integrity_error(
         self, org
     ):
-        """A storage failure propagates instead of an IntegrityError."""
+        """Propagate a storage failure instead of an IntegrityError."""
         domain = Domain.objects.create(name="example.com", org=org)
         with (
             patch(
@@ -147,11 +157,11 @@ class TestProcessIncomingMessagePostmaster:
             await process_incoming_message(
                 "external@example.org",
                 "postmaster@example.com",
-                make_raw_email(),
+                create_raw_email(),
                 {"ssl_object": None},
                 domain,
                 IncomingMessage.Status.RECEIVED,
-                make_dmarc_evaluation(),
+                create_dmarc_evaluation(),
                 "",
             )
         assert await Transmission.objects.acount() == 0
@@ -264,18 +274,20 @@ class TestHandleRcpt:
 
 class TestProcessIncomingMessageReports:
     @pytest.mark.django_db(transaction=True)
-    async def test_report_recipient__binds_report_to_domain(self, org):
+    async def test_process_incoming_message__report_recipient_binds_report_to_domain(
+        self, org
+    ):
         domain = Domain.objects.create(name="example.com", org=org)
 
         with patch("services.email.mta.handlers.parse_tls_report"):
             result = await process_incoming_message(
                 "external@example.org",
                 f"{settings.TLS_REPORT_LOCAL_PART}@example.com",
-                make_raw_email(),
+                create_raw_email(),
                 {"ssl_object": None},
                 domain,
                 IncomingMessage.Status.RECEIVED,
-                make_dmarc_evaluation(),
+                create_dmarc_evaluation(),
                 "",
             )
 
@@ -286,18 +298,20 @@ class TestProcessIncomingMessageReports:
 
 class TestProcessIncomingMessageTransmission:
     @pytest.mark.django_db(transaction=True)
-    async def test_reception__stores_addresses_and_remote_host(self, org, dns_resolver):
+    async def test_process_incoming_message__reception_stores_addresses_and_remote_host(
+        self, org, dns_resolver
+    ):
         dns_resolver.add("8.8.8.8.in-addr.arpa", "PTR", "dns.google.")
         domain = Domain.objects.create(name="example.com", org=org)
         with patch("services.email.mta.handlers.check_incoming_spam"):
             await process_incoming_message(
                 "external@example.org",
                 "info@example.com",
-                make_raw_email(),
+                create_raw_email(),
                 {"ssl_object": None},
                 domain,
                 IncomingMessage.Status.RECEIVED,
-                make_dmarc_evaluation(),
+                create_dmarc_evaluation(),
                 "8.8.8.8",
                 "188.245.198.157",
             )
@@ -310,7 +324,9 @@ class TestProcessIncomingMessageTransmission:
 
 class TestProcessIncomingMessageBounces:
     @pytest.mark.django_db(transaction=True)
-    async def test_bounce_dsn__stores_message_and_enqueues_parse_task(self, org):
+    async def test_process_incoming_message__bounce_dsn_stores_message_and_enqueues_parse_task(
+        self, org
+    ):
         domain = Domain.objects.create(name="example.com", org=org)
         token = uuid4()
         sent = len(mail.outbox)
@@ -321,11 +337,11 @@ class TestProcessIncomingMessageBounces:
             result = await process_incoming_message(
                 "mailer-daemon@mx.remote.example",
                 f"bounce+{token}@{domain.sender_domain}",
-                make_dsn_email(),
+                create_dsn_email(),
                 {"ssl_object": None},
                 domain,
                 IncomingMessage.Status.RECEIVED,
-                make_dmarc_evaluation(),
+                create_dmarc_evaluation(),
                 "",
             )
 
@@ -339,7 +355,9 @@ class TestProcessIncomingMessageBounces:
         assert len(mail.outbox) == sent
 
     @pytest.mark.django_db(transaction=True)
-    async def test_bounce_address__non_dsn_mail_runs_spam_check(self, org):
+    async def test_process_incoming_message__bounce_address_non_dsn_mail_runs_spam_check(
+        self, org
+    ):
         domain = Domain.objects.create(name="example.com", org=org)
         token = uuid4()
         with (
@@ -349,11 +367,11 @@ class TestProcessIncomingMessageBounces:
             result = await process_incoming_message(
                 "external@example.org",
                 f"bounce+{token}@{domain.sender_domain}",
-                make_raw_email(),
+                create_raw_email(),
                 {"ssl_object": None},
                 domain,
                 IncomingMessage.Status.RECEIVED,
-                make_dmarc_evaluation(),
+                create_dmarc_evaluation(),
                 "",
             )
 
@@ -365,7 +383,9 @@ class TestProcessIncomingMessageBounces:
         parse_task.enqueue.assert_not_called()
 
     @pytest.mark.django_db(transaction=True)
-    async def test_dsn_mail__non_bounce_recipient_runs_spam_check(self, org):
+    async def test_process_incoming_message__dsn_mail_non_bounce_recipient_runs_spam_check(
+        self, org
+    ):
         domain = Domain.objects.create(name="example.com", org=org)
         with (
             patch("services.email.msa.signals.tasks.parse_bounce_report") as parse_task,
@@ -374,11 +394,11 @@ class TestProcessIncomingMessageBounces:
             result = await process_incoming_message(
                 "mailer-daemon@mx.remote.example",
                 "info@example.com",
-                make_dsn_email(),
+                create_dsn_email(),
                 {"ssl_object": None},
                 domain,
                 IncomingMessage.Status.RECEIVED,
-                make_dmarc_evaluation(),
+                create_dmarc_evaluation(),
                 "",
             )
 
@@ -391,22 +411,24 @@ class TestProcessIncomingMessageBounces:
         parse_task.enqueue.assert_not_called()
 
     @pytest.mark.django_db(transaction=True)
-    async def test_bounce_address__feedback_report_runs_spam_check(self, org):
+    async def test_process_incoming_message__bounce_address_feedback_report_runs_spam_check(
+        self, org
+    ):
         domain = Domain.objects.create(name="example.com", org=org)
         token = uuid4()
-        rcpt_to = f"bounce+{token}@{domain.sender_domain}"
+        recipient = f"bounce+{token}@{domain.sender_domain}"
         with (
             patch("services.email.msa.signals.tasks.parse_bounce_report") as parse_task,
             patch("services.email.mta.handlers.check_incoming_spam") as spam_task,
         ):
             result = await process_incoming_message(
                 "feedback@gmail.com",
-                rcpt_to,
-                make_arf_email(rcpt_to),
+                recipient,
+                create_arf_email(recipient),
                 {"ssl_object": None},
                 domain,
                 IncomingMessage.Status.RECEIVED,
-                make_dmarc_evaluation(header_from="gmail.com"),
+                create_dmarc_evaluation(header_from="gmail.com"),
                 "",
             )
 
@@ -425,7 +447,7 @@ class TestMXHandler:
         envelope = SimpleNamespace(
             mail_from="external@example.org",
             rcpt_tos=["info@example.com"],
-            content=make_raw_email(),
+            content=create_raw_email(),
             recipient_domain=domain,
         )
         session = SimpleNamespace(peer=("127.0.0.1", 1234), ssl=False)
@@ -433,7 +455,7 @@ class TestMXHandler:
         with (
             patch(
                 "domains.mailauth.DmarcEvaluation.from_bytes",
-                return_value=make_dmarc_evaluation(Disposition.REJECT),
+                return_value=create_dmarc_evaluation(Disposition.REJECT),
             ),
             patch("services.email.mta.handlers.check_incoming_spam") as spam_task,
         ):
@@ -476,7 +498,7 @@ class TestMXHandler:
         envelope = SimpleNamespace(
             mail_from="external@example.org",
             rcpt_tos=["info@example.com"],
-            content=make_raw_email(),
+            content=create_raw_email(),
             recipient_domain=domain,
         )
         session = SimpleNamespace(peer=("127.0.0.1", 1234), ssl=False)
@@ -484,7 +506,7 @@ class TestMXHandler:
         with (
             patch(
                 "domains.mailauth.DmarcEvaluation.from_bytes",
-                return_value=make_dmarc_evaluation(Disposition.QUARANTINE),
+                return_value=create_dmarc_evaluation(Disposition.QUARANTINE),
             ),
             patch("services.email.mta.handlers.check_incoming_spam"),
         ):
@@ -500,7 +522,7 @@ class TestMXHandler:
         envelope = SimpleNamespace(
             mail_from="external@example.org",
             rcpt_tos=["info@example.com"],
-            content=make_raw_email(),
+            content=create_raw_email(),
             recipient_domain=domain,
         )
         session = SimpleNamespace(peer=("127.0.0.1", 1234), ssl=False)
@@ -508,7 +530,7 @@ class TestMXHandler:
         with (
             patch(
                 "domains.mailauth.DmarcEvaluation.from_bytes",
-                return_value=make_dmarc_evaluation(Disposition.NONE),
+                return_value=create_dmarc_evaluation(Disposition.NONE),
             ),
             patch("services.email.mta.handlers.check_incoming_spam") as spam_task,
         ):
@@ -531,7 +553,7 @@ class TestMXHandler:
         envelope = SimpleNamespace(
             mail_from="feedback@arf.mail.yahoo.com",
             rcpt_tos=["fbl@example.com"],
-            content=make_raw_email(),
+            content=create_raw_email(),
             recipient_domain=domain,
         )
         session = SimpleNamespace(peer=("127.0.0.1", 1234), ssl=False)
@@ -539,7 +561,7 @@ class TestMXHandler:
         with (
             patch(
                 "domains.mailauth.DmarcEvaluation.from_bytes",
-                return_value=make_dmarc_evaluation(
+                return_value=create_dmarc_evaluation(
                     Disposition.NONE, header_from="arf.mail.yahoo.com"
                 ),
             ),
@@ -564,7 +586,7 @@ class TestMXHandler:
         envelope = SimpleNamespace(
             mail_from="staff@hotmail.com",
             rcpt_tos=["fbl@example.com"],
-            content=make_raw_email(),
+            content=create_raw_email(),
             recipient_domain=domain,
         )
         session = SimpleNamespace(peer=("198.51.100.7", 1234), ssl=False)
@@ -572,7 +594,7 @@ class TestMXHandler:
         with (
             patch(
                 "domains.mailauth.DmarcEvaluation.from_bytes",
-                return_value=make_dmarc_evaluation(
+                return_value=create_dmarc_evaluation(
                     Disposition.NONE,
                     header_from="hotmail.com",
                     dkim_result=AuthResult.FAIL,
@@ -598,7 +620,7 @@ class TestMXHandler:
         envelope = SimpleNamespace(
             mail_from="scomp-feedback@eu.arf.mail.yahoo.com",
             rcpt_tos=["fbl@example.com"],
-            content=make_raw_email(),
+            content=create_raw_email(),
             recipient_domain=domain,
         )
         session = SimpleNamespace(peer=("127.0.0.1", 1234), ssl=False)
@@ -606,7 +628,7 @@ class TestMXHandler:
         with (
             patch(
                 "domains.mailauth.DmarcEvaluation.from_bytes",
-                return_value=make_dmarc_evaluation(
+                return_value=create_dmarc_evaluation(
                     Disposition.NONE, header_from="eu.arf.mail.yahoo.com"
                 ),
             ),
@@ -629,7 +651,7 @@ class TestMXHandler:
         envelope = SimpleNamespace(
             mail_from="forged@example.org",
             rcpt_tos=["fbl@example.com"],
-            content=make_raw_email(),
+            content=create_raw_email(),
             recipient_domain=domain,
         )
         session = SimpleNamespace(peer=("127.0.0.1", 1234), ssl=False)
@@ -637,7 +659,7 @@ class TestMXHandler:
         with (
             patch(
                 "domains.mailauth.DmarcEvaluation.from_bytes",
-                return_value=make_dmarc_evaluation(Disposition.NONE),
+                return_value=create_dmarc_evaluation(Disposition.NONE),
             ),
             patch("services.email.mta.handlers.check_incoming_spam") as spam_task,
         ):
@@ -654,7 +676,7 @@ class TestMXHandler:
         envelope = SimpleNamespace(
             mail_from="feedback@arf.mail.yahoo.com",
             rcpt_tos=["fbl@example.com"],
-            content=make_raw_email(),
+            content=create_raw_email(),
             recipient_domain=domain,
         )
         session = SimpleNamespace(peer=("127.0.0.1", 1234), ssl=False)
@@ -662,7 +684,7 @@ class TestMXHandler:
         with (
             patch(
                 "domains.mailauth.DmarcEvaluation.from_bytes",
-                return_value=make_dmarc_evaluation(Disposition.NONE),
+                return_value=create_dmarc_evaluation(Disposition.NONE),
             ),
             patch("services.email.mta.handlers.check_incoming_spam") as spam_task,
         ):
@@ -677,7 +699,7 @@ class TestMXHandler:
         envelope = SimpleNamespace(
             mail_from="external@example.org",
             rcpt_tos=["info@example.com"],
-            content=make_raw_email(),
+            content=create_raw_email(),
             recipient_domain=domain,
         )
         session = SimpleNamespace(peer=("127.0.0.1", 1234), ssl=False)
@@ -685,7 +707,7 @@ class TestMXHandler:
         with (
             patch(
                 "domains.mailauth.DmarcEvaluation.from_bytes",
-                return_value=make_dmarc_evaluation(Disposition.NONE),
+                return_value=create_dmarc_evaluation(Disposition.NONE),
             ),
             patch("services.email.mta.handlers.check_incoming_spam") as spam_task,
         ):
@@ -702,7 +724,7 @@ class TestMXHandler:
         envelope = SimpleNamespace(
             mail_from="external@example.org",
             rcpt_tos=["info@example.com"],
-            content=make_raw_email(),
+            content=create_raw_email(),
             recipient_domain=domain,
         )
         session = SimpleNamespace(peer=("127.0.0.1", 1234), ssl=False)
@@ -710,7 +732,7 @@ class TestMXHandler:
         with (
             patch(
                 "domains.mailauth.DmarcEvaluation.from_bytes",
-                return_value=make_dmarc_evaluation(Disposition.NONE),
+                return_value=create_dmarc_evaluation(Disposition.NONE),
             ),
             patch("services.email.mta.handlers.check_incoming_spam"),
         ):
@@ -722,46 +744,46 @@ class TestMXHandler:
         assert received < original
 
 
-class TestReceivedHeader:
-    def test_received_header__helo_ip_and_tls(self):
+class TestFormatReceivedHeader:
+    def test_format_received_header__helo_ip_and_tls(self):
         session = SimpleNamespace(
             peer=("198.51.100.7", 25),
             ssl={"ssl_object": None},
             host_name="mx.sender.example",
         )
 
-        received = received_header(session).decode()
+        received = format_received_header(session).decode()
 
         assert received.startswith("Received: from mx.sender.example ([198.51.100.7])")
         assert f"by {settings.DNS_MX_HOSTNAMES[0]} with ESMTPS;" in received
         assert received.endswith("GMT")
 
-    def test_received_header__unknown_helo_without_tls(self):
+    def test_format_received_header__unknown_helo_without_tls(self):
         session = SimpleNamespace(peer=("127.0.0.1", 25), ssl=False)
 
-        received = received_header(session).decode()
+        received = format_received_header(session).decode()
 
         assert received.startswith("Received: from unknown ([127.0.0.1])")
         assert "with ESMTP;" in received
 
-    def test_received_header__strips_unsafe_helo_chars(self):
+    def test_format_received_header__strips_unsafe_helo_chars(self):
         session = SimpleNamespace(
             peer=("198.51.100.7", 25),
             ssl=False,
             host_name="mail.example\r\nBcc: victim@example.com",
         )
 
-        received = received_header(session).decode()
+        received = format_received_header(session).decode()
 
         assert received.splitlines()[0] == (
             "Received: from mail.exampleBcc:victimexample.com ([198.51.100.7])"
         )
         assert received.count("\r\n") == 2
 
-    def test_received_header__omits_missing_ip(self):
+    def test_format_received_header__omits_missing_ip(self):
         session = SimpleNamespace(peer=None, ssl=False, host_name="mx.example")
 
-        received = received_header(session).decode()
+        received = format_received_header(session).decode()
 
         assert received.startswith("Received: from mx.example\r\n")
         assert "([127.0.0.1])" not in received
@@ -771,53 +793,53 @@ class TestIsFblReport:
     def test_is_fbl_report__listed_domain(self, settings):
         settings.FBL_SENDER_DOMAINS = ["arf.mail.yahoo.com"]
 
-        assert is_fbl_report(make_dmarc_evaluation(header_from="arf.mail.yahoo.com"))
+        assert is_fbl_report(create_dmarc_evaluation(header_from="arf.mail.yahoo.com"))
 
     def test_is_fbl_report__sub_domain(self, settings):
         settings.FBL_SENDER_DOMAINS = ["hotmail.com"]
 
-        assert is_fbl_report(make_dmarc_evaluation(header_from="mail.hotmail.com"))
+        assert is_fbl_report(create_dmarc_evaluation(header_from="mail.hotmail.com"))
 
     def test_is_fbl_report__normalizes_domain(self, settings):
         settings.FBL_SENDER_DOMAINS = ["arf.mail.yahoo.com"]
 
         assert is_fbl_report(
-            make_dmarc_evaluation(header_from="ARF.MAIL.YAHOO.COM."),
+            create_dmarc_evaluation(header_from="ARF.MAIL.YAHOO.COM."),
         )
 
     def test_is_fbl_report__look_alike_domain(self, settings):
         settings.FBL_SENDER_DOMAINS = ["arf.mail.yahoo.com"]
 
         assert not is_fbl_report(
-            make_dmarc_evaluation(header_from="arf.mail.yahoo.com.evil.test"),
+            create_dmarc_evaluation(header_from="arf.mail.yahoo.com.evil.test"),
         )
         assert not is_fbl_report(
-            make_dmarc_evaluation(header_from="evil-arf.mail.yahoo.com"),
+            create_dmarc_evaluation(header_from="evil-arf.mail.yahoo.com"),
         )
 
     def test_is_fbl_report__unlisted_domain(self, settings):
         settings.FBL_SENDER_DOMAINS = ["arf.mail.yahoo.com"]
 
-        assert not is_fbl_report(make_dmarc_evaluation(header_from="example.org"))
+        assert not is_fbl_report(create_dmarc_evaluation(header_from="example.org"))
 
     def test_is_fbl_report__missing_domain(self, settings):
         settings.FBL_SENDER_DOMAINS = ["arf.mail.yahoo.com"]
 
-        assert not is_fbl_report(make_dmarc_evaluation(header_from=""))
-        assert not is_fbl_report(make_dmarc_evaluation(header_from=None))
+        assert not is_fbl_report(create_dmarc_evaluation(header_from=""))
+        assert not is_fbl_report(create_dmarc_evaluation(header_from=None))
 
     def test_is_fbl_report__no_listed_domain(self, settings):
         settings.FBL_SENDER_DOMAINS = []
 
         assert not is_fbl_report(
-            make_dmarc_evaluation(header_from="arf.mail.yahoo.com")
+            create_dmarc_evaluation(header_from="arf.mail.yahoo.com")
         )
 
     def test_is_fbl_report__unauthenticated_claimed_provider(self, settings):
         settings.FBL_SENDER_DOMAINS = ["hotmail.com"]
 
         assert not is_fbl_report(
-            make_dmarc_evaluation(
+            create_dmarc_evaluation(
                 header_from="hotmail.com",
                 dkim_result=AuthResult.FAIL,
                 dkim_alignment=Alignment.FAIL,
@@ -830,7 +852,7 @@ class TestIsFblReport:
         settings.FBL_SENDER_DOMAINS = ["hotmail.com"]
 
         assert is_fbl_report(
-            make_dmarc_evaluation(
+            create_dmarc_evaluation(
                 header_from="hotmail.com",
                 dkim_result=AuthResult.FAIL,
                 dkim_alignment=Alignment.FAIL,
@@ -840,36 +862,36 @@ class TestIsFblReport:
 
 class TestGetReportType:
     def test_get_report_type__plain_form(self):
-        msg = message_from_string(
+        message = message_from_string(
             "Content-Type: multipart/report; report-type=delivery-status\r\n\r\n"
         )
 
-        assert get_report_type(msg) == "delivery-status"
+        assert get_report_type(message) == "delivery-status"
 
     def test_get_report_type__unsegmented_extended_form(self):
-        msg = message_from_string(
+        message = message_from_string(
             "Content-Type: multipart/report;"
             " report-type*=us-ascii'en'delivery-status\r\n\r\n"
         )
 
-        assert get_report_type(msg) == "delivery-status"
+        assert get_report_type(message) == "delivery-status"
 
     def test_get_report_type__segmented_folded_form(self):
-        msg = message_from_string(
+        message = message_from_string(
             "Content-Type: multipart/report;"
             " report-type*0*=us-ascii'en'delivery-; report-type*1=status\r\n\r\n"
         )
 
-        assert get_report_type(msg) == "delivery-status"
+        assert get_report_type(message) == "delivery-status"
 
     def test_get_report_type__no_report_type_param(self):
-        msg = message_from_string("Content-Type: multipart/report\r\n\r\n")
+        message = message_from_string("Content-Type: multipart/report\r\n\r\n")
 
-        assert get_report_type(msg) == ""
+        assert get_report_type(message) == ""
 
 
 class TestHandleException:
-    async def test__tls_setup_exception_muted(self, caplog):
+    async def test_handle_exception__tls_setup_exception_muted(self, caplog):
         caplog.set_level(logging.DEBUG, logger="services.email.mta.handlers")
         result = await MXHandler().handle_exception(TLSSetupException())
 
@@ -878,7 +900,7 @@ class TestHandleException:
         assert len(records) == 1
         assert records[0].levelno == logging.DEBUG
 
-    async def test__other_exception_logged(self, caplog):
+    async def test_handle_exception__other_exception_logged(self, caplog):
         caplog.set_level(logging.WARNING, logger="services.email.mta.handlers")
         result = await MXHandler().handle_exception(ValueError("boom"))
 

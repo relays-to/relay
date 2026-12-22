@@ -44,7 +44,7 @@ class TestQueueDomainCheckSubmission:
         callbacks[0]()
         assert queue.calls == [{"name": "example.com"}]
 
-    def test_save__skips_an_incomplete_check(
+    def test_save__skips_a_failed_check(
         self, queue, indexnow_key, django_capture_on_commit_callbacks
     ):
         with django_capture_on_commit_callbacks(execute=True):
@@ -54,7 +54,7 @@ class TestQueueDomainCheckSubmission:
 
         assert queue.calls == []
 
-    def test_save__skips_everything_without_a_key(
+    def test_save__skips_without_a_key(
         self, queue, settings, django_capture_on_commit_callbacks
     ):
         settings.INDEXNOW_KEY = ""
@@ -66,7 +66,7 @@ class TestQueueDomainCheckSubmission:
 
         assert queue.calls == []
 
-    def test_receiver__skips_raw_fixture_rows(
+    def test_queue_domain_check_submission__skips_raw_fixture_rows(
         self, queue, indexnow_key, django_capture_on_commit_callbacks
     ):
         check = DomainCheck.objects.create(
@@ -79,16 +79,16 @@ class TestQueueDomainCheckSubmission:
 
         assert queue.calls == []
 
-    def test_save__enqueue_failure_does_not_break_the_save(
+    def test_save__keeps_the_check_when_enqueue_fails(
         self, queue, indexnow_key, django_capture_on_commit_callbacks
     ):
         calls = []
 
-        def fail(**kwargs):
+        def raise_error(**kwargs):
             calls.append(kwargs)
             raise RuntimeError
 
-        queue.enqueue = fail
+        queue.enqueue = raise_error
         check = DomainCheck.objects.create(
             name="example.com", status=DomainCheck.Status.RUNNING
         )

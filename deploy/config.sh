@@ -33,16 +33,16 @@
 EXIT_SKIPPED=10
 EXIT_INCOMPLETE=11
 
-DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(dirname "$DEPLOY_DIR")"
+DEPLOY_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(dirname "$DEPLOY_DIRECTORY")"
 
 # gh, dotenvx and the deployment workflow all resolve the repository from the
 # working directory.
 cd "$REPO_ROOT" || exit 1
 
-STATE_DIR="$DEPLOY_DIR/.state"
-STATE_FILE="$STATE_DIR/state.env"
-STEP_RECORD_DIR="$STATE_DIR/steps"
+STATE_DIRECTORY="$DEPLOY_DIRECTORY/.state"
+STATE_FILE="$STATE_DIRECTORY/state.env"
+STEP_RECORD_DIRECTORY="$STATE_DIRECTORY/steps"
 
 # The values a run records, in the order the state file lists them.
 STATE_KEYS=(
@@ -135,7 +135,7 @@ wait_until() {
 }
 
 # Join with a comma, because env.list reads the values that way.
-comma_list() {
+join_with_commas() {
     local joined
     joined="$(IFS=,; printf '%s' "$*")"
     printf '%s' "$joined"
@@ -148,7 +148,7 @@ save_state() {
         printf -v "$key" '%s' "${pair#*=}"
     done
     UPDATED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    mkdir -p "$STATE_DIR"
+    mkdir -p "$STATE_DIRECTORY"
     temporary="$(mktemp)"
     {
         printf '# State of the %s deployment. Written by deploy/provision.sh.\n' "$RELAY_HOSTNAME"
@@ -164,8 +164,8 @@ save_state() {
 record_step() {
     local name="$1"
     local summary="$2"
-    mkdir -p "$STEP_RECORD_DIR"
-    printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$summary" >"$STEP_RECORD_DIR/$name"
+    mkdir -p "$STEP_RECORD_DIRECTORY"
+    printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$summary" >"$STEP_RECORD_DIRECTORY/$name"
 }
 
 # Record that a step found its work done, and stop without changing anything.
@@ -178,8 +178,8 @@ confirm_step() {
 }
 
 read_step_record() {
-    [ -f "$STEP_RECORD_DIR/$1" ] || return 1
-    cat "$STEP_RECORD_DIR/$1"
+    [ -f "$STEP_RECORD_DIRECTORY/$1" ] || return 1
+    cat "$STEP_RECORD_DIRECTORY/$1"
 }
 
 # The deployment remembers its own hostname, so a rerun does not repeat it.
@@ -189,7 +189,7 @@ if [ -f "$STATE_FILE" ]; then
     source "$STATE_FILE"
 fi
 if [ -n "$RELAY_HOSTNAME_REQUESTED" ] && [ "$RELAY_HOSTNAME_REQUESTED" != "${RELAY_HOSTNAME:-}" ]; then
-    fail "$STATE_FILE belongs to ${RELAY_HOSTNAME:-}, but RELAY_HOSTNAME is $RELAY_HOSTNAME_REQUESTED. Delete $STATE_DIR to start over."
+    fail "$STATE_FILE belongs to ${RELAY_HOSTNAME:-}, but RELAY_HOSTNAME is $RELAY_HOSTNAME_REQUESTED. Delete $STATE_DIRECTORY to start over."
 fi
 RELAY_HOSTNAME="${RELAY_HOSTNAME_REQUESTED:-${RELAY_HOSTNAME:-relays.to}}"
 
@@ -210,7 +210,7 @@ KUBERNETES_VERSION="${KUBERNETES_VERSION:-1.37.1}"
 TALOS_SCHEMATIC="${TALOS_SCHEMATIC:-ce4c980550dd2ab1b17bbf2b08801c7eb59418eafe8f279833297925d67c7515}"
 TALOS_INSTALLER="${TALOS_INSTALLER:-factory.talos.dev/hcloud-installer/${TALOS_SCHEMATIC}:${TALOS_VERSION}}"
 TALOS_IMAGE_NAME="${TALOS_IMAGE_NAME:-${RELAY_HOSTNAME}-talos-${TALOS_VERSION}}"
-TALOS_DIR="${TALOS_DIR:-$STATE_DIR/talos}"
+TALOS_DIR="${TALOS_DIR:-$STATE_DIRECTORY/talos}"
 
 S3_REGION="fsn1"
 S3_ENDPOINT_URL="https://fsn1.your-objectstorage.com"

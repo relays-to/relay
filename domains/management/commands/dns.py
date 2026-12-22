@@ -37,14 +37,14 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(f"DNS server listening on {host}:{port}"))
 
-        def signal_handler(sig, frame):
+        def handle_signal(signal_number, frame):
             self.stdout.write("Shutting down DNS server...")
             for server in servers:
                 server.stop()
             sys.exit(0)
 
-        signal.signal(signal.SIGINT, signal_handler)
-        signal.signal(signal.SIGTERM, signal_handler)
+        signal.signal(signal.SIGINT, handle_signal)
+        signal.signal(signal.SIGTERM, handle_signal)
 
         while True:
             time.sleep(1)

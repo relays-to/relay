@@ -16,8 +16,8 @@ from services.email.msa.models import OutgoingMessage
 from services.email.msa.tasks import mint_bounce_address
 from services.email.mta.handlers import process_incoming_message
 from services.email.mta.models import IncomingMessage
-from services.email.mta.tests.conftest import make_dmarc_evaluation
-from services.email.reputation.evaluation import compute_org_reputation
+from services.email.mta.tests.conftest import create_dmarc_evaluation
+from services.email.reputation.evaluation import calculate_org_reputation
 from services.email.reputation.models import FblReport
 from services.email.reputation.tasks import (
     create_provider_fbl_report,
@@ -27,7 +27,7 @@ from services.email.reputation.tasks import (
 )
 
 
-def make_arf_email(
+def create_arf_email(
     feedback_type="fraud",
     original_mail_from="sender@acme.com",
     original_headers=None,
@@ -57,7 +57,7 @@ def make_arf_email(
     return message.as_bytes()
 
 
-def make_outgoing_message(org, domain):
+def create_outgoing_message(org, domain):
     return OutgoingMessage.objects.create(
         org=org,
         domain=domain,
@@ -67,7 +67,7 @@ def make_outgoing_message(org, domain):
     )
 
 
-def make_report(org, raw_bytes, complained_message=None):
+def create_report(org, raw_bytes, complained_message=None):
     """Store a provider report the way ingestion does."""
     domain = Domain.objects.create(name="fbl.example", org=org)
     message = IncomingMessage.objects.create(
@@ -78,11 +78,11 @@ def make_report(org, raw_bytes, complained_message=None):
         raw_body=SimpleUploadedFile("report.eml", raw_bytes),
     )
     if complained_message is None:
-        complained_message = make_outgoing_message(org, domain)
+        complained_message = create_outgoing_message(org, domain)
     return FblReport.create_for_incoming(message, complained_message)
 
 
-def make_report_email(org, domain, raw_bytes):
+def create_report_email(org, domain, raw_bytes):
     return IncomingMessage.objects.create(
         org=org,
         domain=domain,
@@ -92,9 +92,6 @@ def make_report_email(org, domain, raw_bytes):
     )
 
 
-REFUSED_ADDRESS = "bob@example.com"  # the other_user fixture's address
-
-
 class RefusedConnectionError(OSError):
     """A refused connection, the way a dead SMTP host raises it."""
 
@@ -102,9 +99,11 @@ class RefusedConnectionError(OSError):
 class RefusedEmailBackend(locmem.EmailBackend):
     """Refuse one address the way a dead SMTP host would."""
 
+    REFUSED_ADDRESS = "bob@example.com"  # the other_user fixture's address
+
     def send_messages(self, email_messages):
         for message in email_messages:
-            if REFUSED_ADDRESS in message.to:
+            if self.REFUSED_ADDRESS in message.to:
                 raise RefusedConnectionError
         return super().send_messages(email_messages)
 
@@ -112,7 +111,7 @@ class RefusedEmailBackend(locmem.EmailBackend):
 @pytest.mark.django_db
 class TestParseFblReport:
     def test_parse_fbl_report__updates_report_fields(self, org):
-        report = make_report(org, make_arf_email())
+        report = create_report(org, create_arf_email())
 
         parse_fbl_report.func(report_pk=report.pk)
 
@@ -128,7 +127,7 @@ class TestParseFblReport:
         assert Organization.objects.get(pk=org.pk).suspended_at is None
 
     def test_parse_fbl_report__leaves_non_arf_report_unparsed(self, org):
-        report = make_report(org, b"Not an ARF email")
+        report = create_report(org, b"Not an ARF email")
 
         parse_fbl_report.func(report_pk=report.pk)
 
@@ -155,7 +154,7 @@ class TestParseFblReport:
             started_at=timezone.now(),
             finished_at=timezone.now(),
         )
-        report = make_report(org, make_arf_email())
+        report = create_report(org, create_arf_email())
 
         parse_fbl_report.func(report_pk=report.pk)
 
@@ -170,11 +169,11 @@ class TestCreateProviderFblReport:
     def test_create_provider_fbl_report__stores_report_for_the_named_message(self, org):
         sender_org = Organization.objects.create(slug="sender")
         domain = Domain.objects.create(name="sender.test", org=sender_org)
-        original = make_outgoing_message(sender_org, domain)
-        report_email = make_report_email(
+        original = create_outgoing_message(sender_org, domain)
+        report_email = create_report_email(
             org,
             Domain.objects.create(name="fbl.example", org=org),
-            make_arf_email(original_mail_from=mint_bounce_address(original)),
+            create_arf_email(original_mail_from=mint_bounce_address(original)),
         )
 
         create_provider_fbl_report.func(message_pk=str(report_email.pk))
@@ -192,10 +191,10 @@ class TestCreateProviderFblReport:
     ):
         sender_org = Organization.objects.create(slug="sender")
         Domain.objects.create(name="sender.test", org=sender_org)
-        report_email = make_report_email(
+        report_email = create_report_email(
             org,
             Domain.objects.create(name="fbl.example", org=org),
-            make_arf_email(original_mail_from="someone@sender.test"),
+            create_arf_email(original_mail_from="someone@sender.test"),
         )
 
         create_provider_fbl_report.func(message_pk=str(report_email.pk))
@@ -206,10 +205,10 @@ class TestCreateProviderFblReport:
     def test_create_provider_fbl_report__stores_nothing_for_an_echoed_feedback_id(
         self, org
     ):
-        report_email = make_report_email(
+        report_email = create_report_email(
             org,
             Domain.objects.create(name="fbl.example", org=org),
-            make_arf_email(
+            create_arf_email(
                 original_headers=(
                     b"From: sender@acme.com\r\n"
                     b"Feedback-ID: 9999::aabbccddeeff001122334455:relay\r\n"
@@ -223,7 +222,7 @@ class TestCreateProviderFblReport:
         assert IncomingMessage.objects.filter(pk=report_email.pk).exists()
 
     def test_create_provider_fbl_report__stores_nothing_for_a_non_arf_email(self, org):
-        report_email = make_report_email(
+        report_email = create_report_email(
             org,
             Domain.objects.create(name="fbl.example", org=org),
             b"Not an ARF email",
@@ -238,12 +237,12 @@ class TestCreateProviderFblReport:
     ):
         sender_org = Organization.objects.create(slug="sender")
         domain = Domain.objects.create(name="sender.test", org=sender_org)
-        original = make_outgoing_message(sender_org, domain)
+        original = create_outgoing_message(sender_org, domain)
         return_path = mint_bounce_address(original)
         fbl_domain = Domain.objects.create(name="fbl.example", org=org)
         for _index in range(2):
-            report_email = make_report_email(
-                org, fbl_domain, make_arf_email(original_mail_from=return_path)
+            report_email = create_report_email(
+                org, fbl_domain, create_arf_email(original_mail_from=return_path)
             )
             create_provider_fbl_report.func(message_pk=str(report_email.pk))
 
@@ -251,7 +250,7 @@ class TestCreateProviderFblReport:
         assert set(
             FblReport.objects.values_list("complained_message_id", flat=True)
         ) == {original.pk}
-        assert compute_org_reputation(sender_org)["complaints"] == 1
+        assert calculate_org_reputation(sender_org)["complaints"] == 1
 
 
 class TestProcessIncomingMessage:
@@ -262,17 +261,17 @@ class TestProcessIncomingMessage:
         settings.FBL_ADDRESS = "fbl@example.com"
         settings.FBL_SENDER_DOMAINS = ["arf.mail.yahoo.com"]
         domain = Domain.objects.create(name="example.com", org=org)
-        original = make_outgoing_message(org, domain)
+        original = create_outgoing_message(org, domain)
         return_path = mint_bounce_address(original)
         with patch("services.email.mta.handlers.check_incoming_spam"):
             result = await process_incoming_message(
                 "feedback@arf.mail.yahoo.com",
                 "fbl@example.com",
-                make_arf_email(original_mail_from=return_path),
+                create_arf_email(original_mail_from=return_path),
                 {"ssl_object": None},
                 domain,
                 IncomingMessage.Status.RECEIVED,
-                make_dmarc_evaluation(header_from="arf.mail.yahoo.com"),
+                create_dmarc_evaluation(header_from="arf.mail.yahoo.com"),
                 "",
             )
 
@@ -294,11 +293,11 @@ class TestProcessIncomingMessage:
             result = await process_incoming_message(
                 "forged@example.org",
                 "fbl@example.com",
-                make_arf_email(),
+                create_arf_email(),
                 {"ssl_object": None},
                 domain,
                 IncomingMessage.Status.RECEIVED,
-                make_dmarc_evaluation(),
+                create_dmarc_evaluation(),
                 "",
             )
 
@@ -366,7 +365,7 @@ class TestSendOrgWeeklyDigest:
         self, org, user, other_user, mailoutbox, settings, caplog
     ):
         Membership.objects.create(org=org, user=other_user)
-        make_outgoing_message(org, Domain.objects.create(name="acme.com", org=org))
+        create_outgoing_message(org, Domain.objects.create(name="acme.com", org=org))
         settings.MAILERS = {
             "default": {
                 "BACKEND": "services.email.reputation.tests.test_tasks.RefusedEmailBackend"
@@ -403,8 +402,8 @@ class TestSendWeeklyDigests:
         Membership.objects.create(org=suspended, user=user)
         quiet = Organization.objects.create(slug="quiet-org", billing_is_active=True)
         Membership.objects.create(org=quiet, user=user)
-        make_outgoing_message(org, Domain.objects.create(name="acme.com", org=org))
-        make_outgoing_message(
+        create_outgoing_message(org, Domain.objects.create(name="acme.com", org=org))
+        create_outgoing_message(
             write_org, Domain.objects.create(name="other.com", org=write_org)
         )
 

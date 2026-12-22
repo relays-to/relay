@@ -42,7 +42,7 @@ def test_submit__posts_the_url_to_indexnow(post, settings):
                     "key": "secret",
                     "urlList": ["https://relay.example/domain-check/example.com/"],
                 },
-                "timeout": 10,
+                "timeout": 10.0,
             },
         )
     ]

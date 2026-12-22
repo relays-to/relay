@@ -13,10 +13,8 @@ import environ
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-PERCENTILE_STEPS = (50, 75, 95)
 
-
-def positive_int(value: str) -> int:
+def parse_positive_int(value: str) -> int:
     """Parse a whole number of at least 1 for an argparse option type."""
     number = int(value)
     if number < 1:
@@ -46,8 +44,8 @@ def parse_smtp_url(smtp_url: str) -> dict:
     }
 
 
-def build_email(sender: str, recipients: list[str]) -> EmailMessage:
-    """Assemble one message with a unique Message-ID and a fixed subject and body."""
+def create_email(sender: str, recipients: list[str]) -> EmailMessage:
+    """Create one message with a unique Message-ID and a fixed subject and body."""
     message = EmailMessage()
     message["From"] = sender
     message["To"] = ", ".join(recipients)
@@ -87,7 +85,7 @@ async def benchmark_emails(
     Append each send result to `send_results` as it completes.
     """
 
-    async def send_slice(indices: range) -> None:
+    async def send_batch(indices: range) -> None:
         smtp = None
         emails_on_connection = 0
         for _ in indices:
@@ -103,7 +101,7 @@ async def benchmark_emails(
                     smtp = await open_connection(config)
                     emails_on_connection = 0
                     opened_connection = True
-                await smtp.send_message(build_email(sender, recipients))
+                await smtp.send_message(create_email(sender, recipients))
             except (
                 aiosmtplib.SMTPResponseException,
                 aiosmtplib.SMTPRecipientsRefused,
@@ -123,13 +121,15 @@ async def benchmark_emails(
 
     await asyncio.gather(
         *(
-            send_slice(range(worker, count, concurrency))
+            send_batch(range(worker, count, concurrency))
             for worker in range(concurrency)
         )
     )
 
 
 class Command(BaseCommand):
+    PERCENTILE_STEPS = (50, 75, 95)
+
     help = (
         "Benchmark an SMTP submission endpoint, like ab or hey. "
         "The endpoint comes from the SMTP_URL environment variable."
@@ -150,14 +150,14 @@ class Command(BaseCommand):
         parser.add_argument(
             "-n",
             "--count",
-            type=positive_int,
+            type=parse_positive_int,
             default=100,
             help="Total number of emails to send (default: 100).",
         )
         parser.add_argument(
             "-c",
             "--concurrency",
-            type=positive_int,
+            type=parse_positive_int,
             default=10,
             help=(
                 "Number of connections used at the same time (default: 10, at most -n)."
@@ -166,7 +166,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "-e",
             "--emails-per-connection",
-            type=positive_int,
+            type=parse_positive_int,
             default=1,
             help=(
                 "Number of emails attempted over one connection before it is "
@@ -259,7 +259,7 @@ class Command(BaseCommand):
 
         self.stdout.write("")
         self.stdout.write("Percentage of the emails served within a certain time (ms):")
-        for percent in PERCENTILE_STEPS:
+        for percent in self.PERCENTILE_STEPS:
             index = math.ceil(percent / 100 * complete_count) - 1
             self.stdout.write(f"  {percent:>3}%  {durations_ms[index]:8.1f}")
 

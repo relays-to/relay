@@ -30,18 +30,18 @@ if (element && events.length) {
     return `${timeFormat.format(ms)}.${String(Math.floor(ms % 1000)).padStart(3, "0")}`
   }
 
-  function antivirusLine(event) {
+  function formatAntivirus(event) {
     if (event.antivirus == null) {
       return ""
     }
-    const span = event.end - event.start
+    const spanMs = event.end - event.start
     const percent =
-      span > 0 ? Math.min(Math.round((event.antivirus / span) * 100), 100) : 0
-    const share = span > 0 ? ` (${percent}%)` : ""
+      spanMs > 0 ? Math.min(Math.round((event.antivirus / spanMs) * 100), 100) : 0
+    const share = spanMs > 0 ? ` (${percent}%)` : ""
     return `${escapeHtml(antivirus)}: ${formatDuration(event.antivirus)}${share}`
   }
 
-  function tooltipHtml(event) {
+  function formatTooltip(event) {
     return [
       `<strong>${escapeHtml(event.name)}</strong>`,
       event.end - event.start
@@ -49,7 +49,7 @@ if (element && events.length) {
         : "",
       `${formatClock(event.start)} → ${formatClock(event.end)}`,
       event.score == null ? "" : `${escapeHtml(score)}: ${event.score}`,
-      antivirusLine(event),
+      formatAntivirus(event),
       ...[event.ips, event.tls].filter(Boolean).map(escapeHtml),
       event.transcript ? `<small>${escapeHtml(hint)}</small>` : "",
     ]
@@ -59,8 +59,8 @@ if (element && events.length) {
 
   const muted = toRgba("var(--color-muted-foreground)")
   const border = toRgba("var(--color-border)")
-  const start = Math.min(...events.map((event) => event.start))
-  const end = Math.max(...events.map((event) => event.end))
+  const startMs = Math.min(...events.map((event) => event.start))
+  const endMs = Math.max(...events.map((event) => event.end))
   const fontFamily = getComputedStyle(document.documentElement).fontFamily
 
   function renderItem(params, api) {
@@ -93,10 +93,9 @@ if (element && events.length) {
         ? `${name.slice(0, Math.max(characters - 1, 0))}…`
         : name
     const event = events[categoryIndex] ?? {}
-    const span = event.end - event.start
-    const antivirusShare = span > 0 ? Math.min((event.antivirus ?? 0) / span, 1) : 0
-    // The scanner reports how long the scan ran, not when it started, so
-    // the segment is a share of the bar rather than a place inside it.
+    const spanMs = event.end - event.start
+    const antivirusShare = spanMs > 0 ? Math.min((event.antivirus ?? 0) / spanMs, 1) : 0
+    // The scanner reports the duration, so the segment is a share of the bar.
     const inset = Math.min(3, rectShape.height / 4)
     const antivirusSegments =
       antivirusShare > 0
@@ -149,7 +148,7 @@ if (element && events.length) {
     tooltip: {
       trigger: "item",
       confine: true,
-      formatter: (params) => tooltipHtml(params.data.event),
+      formatter: (params) => formatTooltip(params.data.event),
     },
     dataZoom: [
       {
@@ -163,13 +162,13 @@ if (element && events.length) {
     ],
     xAxis: {
       type: "value",
-      min: start,
-      max: end,
+      min: startMs,
+      max: endMs,
       scale: true,
       axisLabel: {
         color: muted,
         formatter: (value) =>
-          end - start < 2000 ? formatClock(value) : timeFormat.format(value),
+          endMs - startMs < 2000 ? formatClock(value) : timeFormat.format(value),
       },
       splitLine: { lineStyle: { color: border } },
     },

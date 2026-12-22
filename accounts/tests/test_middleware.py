@@ -17,13 +17,6 @@ class UntouchableUser:
         raise AssertionError
 
 
-def build_request(rf, *, accessed=False, user=None):
-    request = rf.get("/")
-    request.session = SimpleNamespace(accessed=accessed)
-    request.user = user
-    return request
-
-
 @pytest.fixture(autouse=True)
 def reset_timezone():
     timezone.deactivate()
@@ -32,10 +25,17 @@ def reset_timezone():
 
 
 class TestUserTimeZoneMiddleware:
+    @staticmethod
+    def create_request(rf, *, accessed=False, user=None):
+        request = rf.get("/")
+        request.session = SimpleNamespace(accessed=accessed)
+        request.user = user
+        return request
+
     @pytest.mark.django_db
     def test_process_template_response__activates_saved_time_zone(self, rf, user):
         UserPreference.objects.create(user=user, time_zone="America/New_York")
-        request = build_request(rf, accessed=True, user=user)
+        request = self.create_request(rf, accessed=True, user=user)
         middleware = UserTimeZoneMiddleware(lambda request: HttpResponse())
 
         middleware.process_template_response(request, HttpResponse())
@@ -46,7 +46,7 @@ class TestUserTimeZoneMiddleware:
     def test_process_template_response__deactivates_without_a_preference(
         self, rf, user
     ):
-        request = build_request(rf, accessed=True, user=user)
+        request = self.create_request(rf, accessed=True, user=user)
         middleware = UserTimeZoneMiddleware(lambda request: HttpResponse())
 
         middleware.process_template_response(request, HttpResponse())
@@ -54,7 +54,7 @@ class TestUserTimeZoneMiddleware:
         assert timezone.get_current_timezone_name() == settings.TIME_ZONE
 
     def test_process_template_response__skips_an_untouched_session(self, rf):
-        request = build_request(rf, accessed=False, user=UntouchableUser())
+        request = self.create_request(rf, accessed=False, user=UntouchableUser())
         middleware = UserTimeZoneMiddleware(lambda request: HttpResponse())
 
         middleware.process_template_response(request, HttpResponse())
@@ -62,7 +62,7 @@ class TestUserTimeZoneMiddleware:
         assert timezone.get_current_timezone_name() == settings.TIME_ZONE
 
     def test_process_template_response__skips_an_anonymous_user(self, rf):
-        request = build_request(rf, accessed=True, user=AnonymousUser())
+        request = self.create_request(rf, accessed=True, user=AnonymousUser())
         middleware = UserTimeZoneMiddleware(lambda request: HttpResponse())
 
         middleware.process_template_response(request, HttpResponse())
@@ -74,7 +74,7 @@ class TestUserTimeZoneMiddleware:
         self, rf, user
     ):
         UserPreference.objects.create(user=user, time_zone="Mars/Olympus")
-        request = build_request(rf, accessed=True, user=user)
+        request = self.create_request(rf, accessed=True, user=user)
         middleware = UserTimeZoneMiddleware(lambda request: HttpResponse())
 
         middleware.process_template_response(request, HttpResponse())
@@ -82,7 +82,7 @@ class TestUserTimeZoneMiddleware:
         assert timezone.get_current_timezone_name() == settings.TIME_ZONE
 
     def test_call__deactivates_after_the_response(self, rf):
-        request = build_request(rf)
+        request = self.create_request(rf)
         middleware = UserTimeZoneMiddleware(
             lambda request: timezone.activate(zoneinfo.ZoneInfo("UTC"))
         )

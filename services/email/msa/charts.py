@@ -4,29 +4,33 @@ from django.db.models import Count
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
-from abstract.charts import CHART_DAYS, build_chart_data
+from abstract.charts import ChartData
 
 from .models import SuppressionEntry
 
-SUPPRESSION_CHART_COLORS = {
-    "bounce": "var(--color-chart-red)",
-    "manual": "var(--color-chart-gray)",
-}
 
+class SuppressionChart:
+    """Chart data for suppression entries grouped by reason."""
 
-def build_suppression_chart(org):
-    """Return chart data for suppression entries grouped by reason."""
-    start = timezone.localdate() - dt.timedelta(days=CHART_DAYS - 1)
-    rows = (
-        SuppressionEntry.objects.filter(org=org, created_at__date__gte=start)
-        .annotate(day=TruncDate("created_at"))
-        .values("day", "reason")
-        .annotate(count=Count("id"))
-    )
-    return build_chart_data(
-        rows,
-        list(SuppressionEntry.Reason),
-        SUPPRESSION_CHART_COLORS,
-        start,
-        "reason",
-    )
+    COLORS = {
+        "bounce": "var(--color-chart-red)",
+        "manual": "var(--color-chart-gray)",
+    }
+
+    @classmethod
+    def create(cls, org):
+        """Return chart data for suppression entries grouped by reason."""
+        start = timezone.localdate() - dt.timedelta(days=ChartData.DAYS - 1)
+        rows = (
+            SuppressionEntry.objects.filter(org=org, created_at__date__gte=start)
+            .annotate(day=TruncDate("created_at"))
+            .values("day", "reason")
+            .annotate(count=Count("id"))
+        )
+        return ChartData.create(
+            rows,
+            list(SuppressionEntry.Reason),
+            cls.COLORS,
+            start,
+            "reason",
+        )

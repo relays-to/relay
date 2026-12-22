@@ -11,7 +11,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 from django.utils import timezone
 
-from abstract.email_utils import decode_header_value
+from abstract.email_message import decode_header_value
 from abstract.hostnames import resolve_hostname
 from abstract.signals import request_scoped
 from domains.mailauth import Disposition, DmarcEvaluation
@@ -33,12 +33,11 @@ from .tasks import check_incoming_spam, parse_tls_report
 
 logger = logging.getLogger(__name__)
 
-# HELO names are attacker-controlled; only these characters may reach the
-# Received header so they cannot inject header lines or Received clauses.
+# Allow only safe HELO characters so attacker input cannot inject header lines or clauses.
 HELO_ALLOWED_CHARS = re.compile(r"[A-Za-z0-9.\-:\[\]]")
 
 
-def received_header(session) -> bytes:
+def format_received_header(session) -> bytes:
     """Return the Received header line for an inbound message (RFC 5321 §4.4)."""
     helo = "".join(HELO_ALLOWED_CHARS.findall(getattr(session, "host_name", "") or ""))
     protocol = "ESMTPS" if getattr(session, "ssl", None) else "ESMTP"
@@ -80,11 +79,11 @@ class MXHandler(ProxyProtocolMixin):
         return f"500 Error: ({error.__class__.__name__}) {str(error)}"
 
     async def handle_RCPT(self, server, session, envelope, address, rcpt_options):
-        rcpt_domain = address.split("@")[-1] if "@" in address else ""
+        recipient_domain = address.split("@")[-1] if "@" in address else ""
         try:
             domain = await sync_to_async(
                 Domain.objects.select_related("dkim_key_rsa2048").root_for
-            )(rcpt_domain, include_managed=True)
+            )(recipient_domain, include_managed=True)
         except Domain.DoesNotExist:
             return "550 Relay not authorised for this recipient"
         envelope.rcpt_tos.append(address)
@@ -94,7 +93,7 @@ class MXHandler(ProxyProtocolMixin):
 
     async def handle_DATA(self, server, session, envelope):
         mail_from = envelope.mail_from or ""
-        rcpt_to = envelope.rcpt_tos[0] if envelope.rcpt_tos else ""
+        recipient = envelope.rcpt_tos[0] if envelope.rcpt_tos else ""
         raw_data = envelope.content
         raw_bytes = raw_data.encode("utf-8") if isinstance(raw_data, str) else raw_data
         client_ip = get_client_ip(session)
@@ -110,13 +109,13 @@ class MXHandler(ProxyProtocolMixin):
             if evaluation.disposition == Disposition.QUARANTINE
             else IncomingMessage.Status.RECEIVED
         )
-        raw_bytes = received_header(session) + b"\r\n" + raw_bytes
+        raw_bytes = format_received_header(session) + b"\r\n" + raw_bytes
         raw_bytes = await sync_to_async(seal_message, thread_sensitive=False)(
             raw_bytes, evaluation, domain
         )
         result = await process_incoming_message(
             mail_from,
-            rcpt_to,
+            recipient,
             raw_bytes,
             getattr(session, "ssl", None),
             domain,
@@ -125,14 +124,14 @@ class MXHandler(ProxyProtocolMixin):
             client_ip,
             local_ip,
         )
-        logger.info("Incoming message from %r to %r: %r", mail_from, rcpt_to, result)
+        logger.info("Incoming message from %r to %r: %r", mail_from, recipient, result)
         return result
 
 
-def get_report_type(msg: Message) -> str:
+def get_report_type(message: Message) -> str:
     """Return the report-type of a message, folding RFC 2231 continuations."""
     segments: dict[int, tuple[bool, str]] = {}
-    for name, value in msg.get_params() or []:
+    for name, value in message.get_params() or []:
         name = name.lower()
         if name == "report-type":
             return value.lower()
@@ -144,13 +143,14 @@ def get_report_type(msg: Message) -> str:
     ).lower()
 
 
-def is_delivery_status_notification(msg: Message) -> bool:
-    """Determine whether a message is an RFC 3464 delivery status notification."""
+def is_delivery_status_notification(message: Message) -> bool:
+    """Return whether a message is an RFC 3464 delivery status notification."""
     return (
-        msg.get_content_type() == "multipart/report"
-        and get_report_type(msg) == "delivery-status"
+        message.get_content_type() == "multipart/report"
+        and get_report_type(message) == "delivery-status"
         and any(
-            part.get_content_type() == "message/delivery-status" for part in msg.walk()
+            part.get_content_type() == "message/delivery-status"
+            for part in message.walk()
         )
     )
 
@@ -159,7 +159,7 @@ def is_delivery_status_notification(msg: Message) -> bool:
 @request_scoped
 def process_incoming_message(
     mail_from,
-    rcpt_to,
+    recipient,
     raw_bytes,
     tls,
     domain,
@@ -168,26 +168,25 @@ def process_incoming_message(
     client_ip,
     local_ip="",
 ):
-    msg = message_from_bytes(raw_bytes)
-    rcpt_domain = rcpt_to.split("@")[-1] if "@" in rcpt_to else ""
-    local_part = rcpt_to.split("@", 1)[0].lower() if "@" in rcpt_to else ""
-    is_fbl_recipient = rcpt_to.lower().rstrip(".") == settings.FBL_ADDRESS
-    subject = decode_header_value(msg.get("Subject", ""))
-    message_id = msg.get("Message-ID", "")
+    parsed_message = message_from_bytes(raw_bytes)
+    recipient_domain = recipient.split("@")[-1] if "@" in recipient else ""
+    local_part = recipient.split("@", 1)[0].lower() if "@" in recipient else ""
+    is_fbl_recipient = recipient.lower().rstrip(".") == settings.FBL_ADDRESS
+    subject = decode_header_value(parsed_message.get("Subject", ""))
+    message_id = parsed_message.get("Message-ID", "")
     started_at = timezone.now()
     remote_host = resolve_hostname(client_ip)
 
     match local_part:
         case settings.DMARC_REPORT_LOCAL_PART | settings.DMARC_RUF_LOCAL_PART:
-            # DMARC reports belong to the dmarc app; dispatch via signal so
-            # mta does not depend on it.
+            # Dispatch DMARC reports via signal so mta does not depend on the dmarc app.
             responses = report_received.send(
                 sender=IncomingMessage,
                 local_part=local_part,
                 domain=domain,
-                receiving_domain=rcpt_domain,
+                receiving_domain=recipient_domain,
                 mail_from=mail_from,
-                rcpt_to=rcpt_to,
+                rcpt_to=recipient,
                 subject=subject,
                 message_id=message_id,
                 raw_bytes=raw_bytes,
@@ -207,9 +206,9 @@ def process_incoming_message(
                 reception.message = report = TlsReport.objects.create(
                     org=domain.org,
                     domain=domain,
-                    receiving_domain=rcpt_domain,
+                    receiving_domain=recipient_domain,
                     mail_from=mail_from,
-                    rcpt_to=rcpt_to,
+                    rcpt_to=recipient,
                     subject=subject,
                     message_id=message_id,
                     report_id="",
@@ -230,9 +229,9 @@ def process_incoming_message(
                 reception.message = message = IncomingMessage.objects.create(
                     org=domain.org,
                     domain=domain,
-                    receiving_domain=rcpt_domain,
+                    receiving_domain=recipient_domain,
                     mail_from=mail_from,
-                    rcpt_to=rcpt_to,
+                    rcpt_to=recipient,
                     subject=subject,
                     message_id=message_id,
                     status=status,
@@ -246,16 +245,16 @@ def process_incoming_message(
 
         case _ if local_part.startswith(
             f"{settings.BOUNCE_LOCAL_PART}+"
-        ) and is_delivery_status_notification(msg):
+        ) and is_delivery_status_notification(parsed_message):
             with Transmission.record_reception(
                 tls, started_at, client_ip, local_ip, remote_host
             ) as reception:
                 reception.message = message = IncomingMessage.objects.create(
                     org=domain.org,
                     domain=domain,
-                    receiving_domain=rcpt_domain,
+                    receiving_domain=recipient_domain,
                     mail_from=mail_from,
-                    rcpt_to=rcpt_to,
+                    rcpt_to=recipient,
                     subject=subject,
                     message_id=message_id,
                     status=status,
@@ -273,9 +272,9 @@ def process_incoming_message(
         reception.message = message = IncomingMessage.objects.create(
             org=domain.org,
             domain=domain,
-            receiving_domain=rcpt_domain,
+            receiving_domain=recipient_domain,
             mail_from=mail_from,
-            rcpt_to=rcpt_to,
+            rcpt_to=recipient,
             subject=subject,
             message_id=message_id,
             status=status,

@@ -80,12 +80,12 @@ class DomainQuerySet(models.QuerySet):
                 candidates.append(candidate)
         if not candidates:
             raise self.model.DoesNotExist
-        qs = self.filter(
-            reduce(or_, (models.Q(name__iexact=c) for c in candidates)),
+        queryset = self.filter(
+            reduce(or_, (models.Q(name__iexact=candidate) for candidate in candidates)),
         )
         if not include_managed:
-            qs = qs.filter(is_managed=False)
-        domains = list(qs.select_related("org").order_by(Length("name").desc()))
+            queryset = queryset.filter(is_managed=False)
+        domains = list(queryset.select_related("org").order_by(Length("name").desc()))
         # The platform domain is the ancestor of every managed sender
         # domain by design, so it may share an ancestor chain with
         # domains of other organizations without making the match ambiguous.
@@ -355,7 +355,10 @@ class Domain(TimeStamped):
             parts = name.split(".")
             ancestors = [".".join(parts[index:]) for index in range(len(parts))]
             overlapping_domains = Domain.objects.exclude(org_id=self.org_id).filter(
-                reduce(or_, (models.Q(name__iexact=value) for value in ancestors))
+                reduce(
+                    or_,
+                    (models.Q(name__iexact=ancestor) for ancestor in ancestors),
+                )
                 | models.Q(name__iendswith=f".{name}")
             )
             # The platform domain is the ancestor of every managed sender
@@ -395,7 +398,7 @@ class Domain(TimeStamped):
     def dmarc_record_name(self):
         return f"_dmarc.{self.name}"
 
-    def dkim_cname_for_selector(self, selector: str) -> tuple[str, str]:
+    def get_dkim_cname(self, selector: str) -> tuple[str, str]:
         base = self.sender_domain
         name = f"{selector}._domainkey.{self.name}"
         target = f"{selector}._domainkey.{base}"
@@ -404,7 +407,7 @@ class Domain(TimeStamped):
     @property
     def dkim_cnames(self):
         return {
-            field: self.dkim_cname_for_selector(selector)
+            field: self.get_dkim_cname(selector)
             for field, selector, _key in self.dkim_ciphers
         }
 
@@ -633,7 +636,7 @@ class DomainCheck(TimeStamped):
         return changes
 
     @staticmethod
-    def build_check_row(check: dict) -> dict:
+    def create_check_row(check: dict) -> dict:
         check_type = Check.by_key(check["key"])
         subchecks = []
         for subcheck in check.get("subchecks", []):
@@ -656,7 +659,7 @@ class DomainCheck(TimeStamped):
     @property
     def check_rows(self) -> list[dict]:
         return [
-            self.build_check_row(check)
+            self.create_check_row(check)
             for check in self.checks
             if check["key"] in Check.order()
         ]
@@ -752,17 +755,20 @@ class DomainCheck(TimeStamped):
 
     @classmethod
     def penalty_for(cls, checks: Iterable[Mapping]) -> int:
-        failed = [
+        failed_subchecks = [
             subcheck
             for check in checks
             for subcheck in check.get("subchecks", [])
             if subcheck["status"] == "fail"
         ]
-        if any(subcheck.get("severity", "broken") == "blocking" for subcheck in failed):
+        if any(
+            subcheck.get("severity", "broken") == "blocking"
+            for subcheck in failed_subchecks
+        ):
             return len(Tier) - 1
         return sum(
             2 if subcheck.get("severity", "broken") == "broken" else 1
-            for subcheck in failed
+            for subcheck in failed_subchecks
         )
 
     @property

@@ -5,12 +5,10 @@ from hashlib import sha512
 import sentry_sdk
 from django.conf import settings
 from django.contrib.auth import SESSION_KEY
-from django.middleware.csp import (
-    ContentSecurityPolicyMiddleware as DjangoContentSecurityPolicyMiddleware,
-)
+from django.middleware import csp
 from django.urls import reverse
 
-from .renderers import admin_rendering
+from .renderers import RelayFormRenderer
 
 
 class AdminFormRendererMiddleware:
@@ -20,14 +18,16 @@ class AdminFormRendererMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        token = admin_rendering.set(request.path.startswith(reverse("admin:index")))
+        reset_token = RelayFormRenderer.ADMIN_RENDERING.set(
+            request.path.startswith(reverse("admin:index"))
+        )
         try:
             return self.get_response(request)
         finally:
-            admin_rendering.reset(token)
+            RelayFormRenderer.ADMIN_RENDERING.reset(reset_token)
 
 
-class ContentSecurityPolicyMiddleware(DjangoContentSecurityPolicyMiddleware):
+class ContentSecurityPolicyMiddleware(csp.ContentSecurityPolicyMiddleware):
     """
     Serve the enforced policy with the ESM import map hash added.
 

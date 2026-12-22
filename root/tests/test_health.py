@@ -193,7 +193,7 @@ class TestDnsBlocklistLookup:
 
 
 class TestDnsBlocklistSpamhausKey:
-    provider = BlocklistProvider(
+    SPAMHAUS_PROVIDER = BlocklistProvider(
         "Spamhaus ZEN",
         "zen.dq.spamhaus.net",
         frozendict({"127.0.0.2": "SBL, spam source"}),
@@ -204,7 +204,7 @@ class TestDnsBlocklistSpamhausKey:
         settings.SPAMHAUS_KEY = "key123"
         resolver = RecordingResolver()
         await DnsBlocklist(address="192.0.2.1").lookup(
-            self.provider, "1.2.0.192", resolver
+            self.SPAMHAUS_PROVIDER, "1.2.0.192", resolver
         )
         assert resolver.queries == ["1.2.0.192.key123.zen.dq.spamhaus.net"]
 
@@ -212,7 +212,7 @@ class TestDnsBlocklistSpamhausKey:
         settings.SPAMHAUS_KEY = ""
         resolver = RecordingResolver()
         await DnsBlocklist(address="192.0.2.1").lookup(
-            self.provider, "1.2.0.192", resolver
+            self.SPAMHAUS_PROVIDER, "1.2.0.192", resolver
         )
         assert resolver.queries == ["1.2.0.192.zen.dq.spamhaus.net"]
 
@@ -222,7 +222,7 @@ class TestDnsBlocklistSpamhausKey:
             answers=[types.SimpleNamespace(address="127.0.0.2")]
         )
         issue = await DnsBlocklist(address="192.0.2.1").lookup(
-            self.provider, "1.2.0.192", resolver
+            self.SPAMHAUS_PROVIDER, "1.2.0.192", resolver
         )
         assert "key123" not in issue.message
         assert issue.message == (
@@ -239,7 +239,7 @@ class TestDnsBlocklistRun:
     async def test_run__passes_when_every_lookup_is_clean(self, monkeypatch):
         check = DnsBlocklist(address="192.0.2.1", providers=(PROVIDER,))
 
-        async def lookup(provider, reversed_address, resolver):
+        async def lookup(provider, pointer, resolver):
             return None
 
         monkeypatch.setattr(check, "lookup", lookup)
@@ -248,7 +248,7 @@ class TestDnsBlocklistRun:
     async def test_run__raises_unavailable_for_a_listing(self, monkeypatch):
         check = DnsBlocklist(address="192.0.2.1", providers=(PROVIDER,))
 
-        async def lookup(provider, reversed_address, resolver):
+        async def lookup(provider, pointer, resolver):
             return BlocklistListing(check.address, provider, ["127.0.0.2"])
 
         monkeypatch.setattr(check, "lookup", lookup)
@@ -263,7 +263,7 @@ class TestDnsBlocklistRun:
     async def test_run__raises_warning_for_a_lookup_error(self, monkeypatch):
         check = DnsBlocklist(address="192.0.2.1", providers=(PROVIDER,))
 
-        async def lookup(provider, reversed_address, resolver):
+        async def lookup(provider, pointer, resolver):
             return BlocklistLookupError(check.address, provider, ValueError("boom"))
 
         monkeypatch.setattr(check, "lookup", lookup)
@@ -282,7 +282,7 @@ class TestDnsBlocklistRun:
             providers=(PROVIDER, other),
         )
 
-        async def lookup(provider, reversed_address, resolver):
+        async def lookup(provider, pointer, resolver):
             if provider.name == "Example":
                 return BlocklistListing(check.address, provider, ["127.0.0.2"])
             return BlocklistLookupError(check.address, provider, ValueError("boom"))

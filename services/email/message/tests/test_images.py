@@ -37,10 +37,10 @@ def test_filter_images__resolves_a_cid_reference():
 
 
 def test_filter_images__resolves_the_longest_content_id_first():
-    images = {"logo": "data:image/png;base64,SHORT", "logo@relay": DATA_URL}
+    inline_images = {"logo": "data:image/png;base64,SHORT", "logo@relay": DATA_URL}
 
     rendered = filter_images(
-        '<img src="cid:logo@relay">', images, block_data_images=False
+        '<img src="cid:logo@relay">', inline_images, block_data_images=False
     )
 
     assert rendered == f'<img src="{DATA_URL}">'

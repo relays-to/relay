@@ -11,19 +11,19 @@
 
 set -euo pipefail
 
-STEPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STEPS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../config.sh
-source "$(dirname "$STEPS_DIR")/config.sh"
+source "$(dirname "$STEPS_DIRECTORY")/config.sh"
 # shellcheck source=../hcloud.sh
-source "$DEPLOY_DIR/hcloud.sh"
+source "$DEPLOY_DIRECTORY/hcloud.sh"
 # shellcheck source=../dns.sh
-source "$DEPLOY_DIR/dns.sh"
+source "$DEPLOY_DIRECTORY/dns.sh"
 
 # Ask the zone itself, so a record Hetzner accepted is visible right away
 # instead of waiting for the delegation and the resolvers.
 records_are_published() {
     local nameserver
-    nameserver="$(first_zone_nameserver)"
+    nameserver="$(fetch_first_zone_nameserver)"
     [ -n "$nameserver" ] || return 1
     a_records_resolve "$nameserver" || return 1
     ptr_records_are_set
@@ -55,7 +55,7 @@ fail "the pool holds ${#smtp_addresses[@]} of $SMTP_FLOATING_IP_COUNT addresses.
 
 while read -r record_name; do
     hcloud zone rrset set-records --record "$SERVER_ADDRESS" "$RELAY_HOSTNAME" "$record_name" A >/dev/null
-done < <(zone_record_names)
+done < <(list_zone_record_names)
 
 for ((index = 0; index < ${#smtp_addresses[@]}; index++)); do
     position=$((index + 1))
@@ -63,13 +63,13 @@ for ((index = 0; index < ${#smtp_addresses[@]}; index++)); do
     hcloud zone rrset set-records --record "$address" "$RELAY_HOSTNAME" "sender-${position}.mail" A >/dev/null
     hcloud floating-ip set-rdns \
         --ip "$address" \
-        --hostname "$(sender_hostname "$position")" \
-        "$(smtp_floating_ip_name "$position")" >/dev/null
+        --hostname "$(format_sender_hostname "$position")" \
+        "$(format_smtp_floating_ip_name "$position")" >/dev/null
 done
 
 hcloud server set-rdns --ip "$SERVER_ADDRESS" --hostname "$RELAY_HOSTNAME" "$RELAY_HOSTNAME" >/dev/null
 
-SMTP_FLOATING_IP_ADDRESSES="$(comma_list "${smtp_addresses[@]}")"
+SMTP_FLOATING_IP_ADDRESSES="$(join_with_commas "${smtp_addresses[@]}")"
 save_state "SMTP_FLOATING_IP_ADDRESSES=$SMTP_FLOATING_IP_ADDRESSES" \
     "SMTP_SOURCE_ADDRESSES=$SMTP_FLOATING_IP_ADDRESSES,$SERVER_ADDRESS"
 record_step records "published A and PTR records for $SERVER_ADDRESS and $SMTP_FLOATING_IP_ADDRESSES"

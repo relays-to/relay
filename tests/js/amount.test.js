@@ -3,10 +3,10 @@ import { RelayAmount } from "#js/amount.js"
 
 QUnit.module("#js/amount.js", {
   beforeEach() {
-    this.lang = document.documentElement.lang
+    this.language = document.documentElement.lang
   },
   afterEach() {
-    document.documentElement.lang = this.lang
+    document.documentElement.lang = this.language
   },
 })
 

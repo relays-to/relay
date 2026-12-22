@@ -59,7 +59,7 @@ class TestGetStartedView:
     def test_get__checks_off_the_credential_step_before_it_is_used(
         self, admin_client, org
     ):
-        """Creating a credential checks off its own step; connecting is a later one."""
+        """Check off the credential step before the credential is used."""
         MsaCredential.objects.create_with_key(org=org, name="unused")
 
         response = admin_client.get(f"/org/{org.slug}/email/")
@@ -74,7 +74,7 @@ class TestGetStartedView:
     def test_get__credential_step_waits_until_the_app_authenticates(
         self, admin_client, org
     ):
-        """A credential alone does not finish the checklist."""
+        """Wait for the app to authenticate before finishing the checklist."""
         MsaCredential.objects.create_with_key(org=org, name="unused")
         OutgoingMessage.objects.create(
             org=org,
@@ -130,8 +130,8 @@ class TestGetStartedView:
         assert 'data-dialog="dlg-new-credential"' not in content
 
     def test_post__credential_dialog_opens_on_this_page(self, admin_client, org):
-        """Creating from the step keeps the member on the page, dialog open."""
-        create = admin_client.post(
+        """Keep the member on the page with the dialog open."""
+        post_response = admin_client.post(
             reverse("msa:credential-create", kwargs={"org_slug": org.slug}),
             {
                 "name": "Onboarding app",
@@ -139,16 +139,16 @@ class TestGetStartedView:
                 "next": f"/org/{org.slug}/email/",
             },
         )
-        assert create.status_code == 302
-        assert create.url == f"/org/{org.slug}/email/"
+        assert post_response.status_code == 302
+        assert post_response.url == f"/org/{org.slug}/email/"
 
-        response = admin_client.get(create.url)
+        response = admin_client.get(post_response.url)
 
         assert response.status_code == 200
         assert 'id="dlg-credential-key"' in response.content.decode()
         assert MsaCredential.objects.get(org=org).type == MsaCredential.Type.SANDBOX
 
-    def test_get__shows_sent_first_email_step(self, admin_client, org, user):
+    def test_get__shows_sent_first_message_step(self, admin_client, org, user):
         OutgoingMessage.objects.create(
             org=org,
             rcpt_to="x@example.com",
@@ -200,7 +200,7 @@ class TestGetStartedView:
 
 @pytest.mark.django_db
 class TestOnboardingNavigation:
-    def test_get__sidebar_links_get_started_while_onboarding_is_incomplete(
+    def test_get__sidebar_links_get_started_until_onboarding_completes(
         self, admin_client, org
     ):
         response = admin_client.get(f"/org/{org.slug}/email/reports/")

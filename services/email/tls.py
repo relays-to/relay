@@ -1,4 +1,4 @@
-"""Shared TLS helpers for the mail servers."""
+"""Load TLS certificates and create server contexts for the mail servers."""
 
 import datetime as dt
 import logging
@@ -22,9 +22,9 @@ class MissingTlsCertificateError(ValueError):
 class CertificateLoadTimeoutError(TimeoutError):
     """The TLS certificate and key files did not load within the timeout."""
 
-    def __init__(self, cert_path, key_path, timeout):
+    def __init__(self, certificate_path, key_path, timeout):
         super().__init__(
-            f"TLS certificate ({cert_path}) and key ({key_path}) "
+            f"TLS certificate ({certificate_path}) and key ({key_path}) "
             f"did not load within {timeout}."
         )
 
@@ -36,26 +36,28 @@ class MismatchedTlsPathCountsError(ValueError):
         super().__init__("Got different numbers of certificate and key paths")
 
 
-def build_tls_context(
-    cert_path: str | list[str], key_path: str | list[str]
+def create_tls_context(
+    certificate_path: str | list[str], key_path: str | list[str]
 ) -> ssl.SSLContext | None:
     """
-    Return a TLS server context, or None when no cert is configured.
+    Return a TLS server context, or None when no certificate is configured.
 
     Accept one path pair, or one pair per MX hostname, served by SNI.
     Raises when configured paths cannot be loaded.
     """
-    if not cert_path or not key_path:
+    if not certificate_path or not key_path:
         return None
-    cert_paths = [cert_path] if isinstance(cert_path, str) else cert_path
+    certificate_paths = (
+        [certificate_path] if isinstance(certificate_path, str) else certificate_path
+    )
     key_paths = [key_path] if isinstance(key_path, str) else key_path
-    if len(cert_paths) != len(key_paths):
+    if len(certificate_paths) != len(key_paths):
         raise MismatchedTlsPathCountsError
     contexts = {}
-    for cert, key in zip(cert_paths, key_paths, strict=True):
+    for certificate_file, key_file in zip(certificate_paths, key_paths, strict=True):
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(cert, key)
-        for hostname in certificate_hostnames(cert):
+        context.load_cert_chain(certificate_file, key_file)
+        for hostname in get_certificate_hostnames(certificate_file):
             contexts[hostname] = context
     primary = next(iter(contexts.values()))
     if len(contexts) > 1:
@@ -70,14 +72,14 @@ def build_tls_context(
     return primary
 
 
-def certificate_hostnames(cert_path: str) -> Iterator[str]:
+def get_certificate_hostnames(certificate_path: str) -> Iterator[str]:
     """Yield the DNS names a certificate is valid for."""
-    certificate = x509.load_pem_x509_certificate(Path(cert_path).read_bytes())
+    certificate = x509.load_pem_x509_certificate(Path(certificate_path).read_bytes())
     try:
-        san = certificate.extensions.get_extension_for_class(
+        subject_alternative_name = certificate.extensions.get_extension_for_class(
             x509.SubjectAlternativeName
         ).value
-        yield from san.get_values_for_type(x509.DNSName)
+        yield from subject_alternative_name.get_values_for_type(x509.DNSName)
     except x509.ExtensionNotFound:
         yield certificate.subject.get_attributes_for_oid(x509.NameOID.COMMON_NAME)[
             0
@@ -85,7 +87,7 @@ def certificate_hostnames(cert_path: str) -> Iterator[str]:
 
 
 def wait_for_certificate_and_key(
-    cert_path: str | list[str],
+    certificate_path: str | list[str],
     key_path: str | list[str],
     timeout: dt.timedelta = dt.timedelta(minutes=5),
 ) -> None:
@@ -96,26 +98,28 @@ def wait_for_certificate_and_key(
     Raise TimeoutError if the files do not load within timeout.
     Return immediately when no TLS paths are configured.
     """
-    if cert_path and key_path:
+    if certificate_path and key_path:
         deadline = time.monotonic() + timeout.total_seconds()
-        logged = False
+        warning_logged = False
         while True:
             try:
-                build_tls_context(cert_path, key_path)
+                create_tls_context(certificate_path, key_path)
             except OSError:
                 if time.monotonic() > deadline:
-                    raise CertificateLoadTimeoutError(cert_path, key_path, timeout)
-                if not logged:
+                    raise CertificateLoadTimeoutError(
+                        certificate_path, key_path, timeout
+                    )
+                if not warning_logged:
                     logger.warning(
                         "Waiting for TLS certificate (%s) and key (%s)…",
-                        cert_path,
+                        certificate_path,
                         key_path,
                     )
-                    logged = True
+                    warning_logged = True
                 else:
                     logger.debug(
                         "Waiting for TLS certificate (%s) and key (%s)…",
-                        cert_path,
+                        certificate_path,
                         key_path,
                     )
                 time.sleep(5)
@@ -129,5 +133,5 @@ def parse_peer_certificates(
 ) -> Iterator[x509.Certificate]:
     """Yield the X.509 certificates the remote server presented."""
     chain = ssl_object.get_unverified_chain() or ssl_object.get_verified_chain() or ()
-    for der in chain:
-        yield x509.load_der_x509_certificate(der)
+    for der_bytes in chain:
+        yield x509.load_der_x509_certificate(der_bytes)

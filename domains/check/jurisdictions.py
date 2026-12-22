@@ -20,7 +20,7 @@ MAIL_PROVIDERS: list[MailProvider] = yaml.safe_load(
 )
 
 
-def match(
+def match_provider(
     exchange: str, providers: Iterable[MailProvider] = MAIL_PROVIDERS
 ) -> MailProvider | None:
     host = exchange.lower().rstrip(".")

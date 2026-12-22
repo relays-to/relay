@@ -67,7 +67,7 @@ class TestResolve:
         assert reply.rr == []
 
 
-def make_domain_with_dkim_key(algorithm):
+def create_domain_with_dkim_key(algorithm):
     """Create an unsaved Domain with a single DKIM signing key."""
     pair = keys.generate(algorithm)
     key = SigningKey(
@@ -87,7 +87,7 @@ def make_domain_with_dkim_key(algorithm):
 
 class TestResolveTxt:
     def test_resolve_txt__ed25519_dkim_record_includes_k_tag(self):
-        domain = make_domain_with_dkim_key(SigningKey.Algorithm.ED25519)
+        domain = create_domain_with_dkim_key(SigningKey.Algorithm.ED25519)
         _field, selector, _key = domain.dkim_ciphers[1]
         query_name = f"{selector}._domainkey.{domain.name}"
         records = list(
@@ -95,11 +95,11 @@ class TestResolveTxt:
                 DNSLabel(query_name), QTYPE.TXT, query_name, domain
             )
         )
-        record_str = b"".join(records[0].rdata.data).decode("ascii")
-        assert "k=ed25519" in record_str
+        record_text = b"".join(records[0].rdata.data).decode("ascii")
+        assert "k=ed25519" in record_text
 
     def test_resolve_txt__ed25519_dkim_record_has_raw_public_key(self):
-        domain = make_domain_with_dkim_key(SigningKey.Algorithm.ED25519)
+        domain = create_domain_with_dkim_key(SigningKey.Algorithm.ED25519)
         _field, selector, _key = domain.dkim_ciphers[1]
         query_name = f"{selector}._domainkey.{domain.name}"
         records = list(
@@ -107,13 +107,13 @@ class TestResolveTxt:
                 DNSLabel(query_name), QTYPE.TXT, query_name, domain
             )
         )
-        record_str = b"".join(records[0].rdata.data).decode("ascii")
-        match = re.search(r"p=([^;]+)", record_str)
-        public_key = base64.b64decode(match.group(1))
+        record_text = b"".join(records[0].rdata.data).decode("ascii")
+        public_key_match = re.search(r"p=([^;]+)", record_text)
+        public_key = base64.b64decode(public_key_match.group(1))
         assert len(public_key) == 32
 
     def test_resolve_txt__rsa_dkim_record_includes_k_tag(self):
-        domain = make_domain_with_dkim_key(SigningKey.Algorithm.RSA_2048)
+        domain = create_domain_with_dkim_key(SigningKey.Algorithm.RSA_2048)
         _field, selector, _key = domain.dkim_ciphers[0]
         query_name = f"{selector}._domainkey.{domain.name}"
         records = list(
@@ -121,11 +121,11 @@ class TestResolveTxt:
                 DNSLabel(query_name), QTYPE.TXT, query_name, domain
             )
         )
-        record_str = b"".join(records[0].rdata.data).decode("ascii")
-        assert "k=rsa" in record_str
+        record_text = b"".join(records[0].rdata.data).decode("ascii")
+        assert "k=rsa" in record_text
 
     def test_resolve_txt__rsa_dkim_record_has_der_public_key(self):
-        domain = make_domain_with_dkim_key(SigningKey.Algorithm.RSA_2048)
+        domain = create_domain_with_dkim_key(SigningKey.Algorithm.RSA_2048)
         _field, selector, _key = domain.dkim_ciphers[0]
         query_name = f"{selector}._domainkey.{domain.name}"
         records = list(
@@ -133,7 +133,7 @@ class TestResolveTxt:
                 DNSLabel(query_name), QTYPE.TXT, query_name, domain
             )
         )
-        record_str = b"".join(records[0].rdata.data).decode("ascii")
-        match = re.search(r"p=([^;]+)", record_str)
-        public_key = base64.b64decode(match.group(1))
+        record_text = b"".join(records[0].rdata.data).decode("ascii")
+        public_key_match = re.search(r"p=([^;]+)", record_text)
+        public_key = base64.b64decode(public_key_match.group(1))
         assert public_key[:2] == b"\x30\x82"

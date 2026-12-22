@@ -38,7 +38,7 @@ class BlocklistListing(ServiceUnavailable):
 
 
 class BlocklistLookupError(ServiceWarning):
-    failure_reasons = frozendict(
+    FAILURE_REASONS = frozendict(
         {
             "LifetimeTimeout": "the provider did not answer in time",
             "NoNameservers": "no nameserver answered for the provider",
@@ -48,12 +48,12 @@ class BlocklistLookupError(ServiceWarning):
     def __init__(self, address, provider, error):
         self.address = address
         self.provider = provider
-        reason = self.failure_reasons.get(type(error).__name__, type(error).__name__)
+        reason = self.FAILURE_REASONS.get(type(error).__name__, type(error).__name__)
         super().__init__(f"{provider.name} ({provider.zone}) lookup failed: {reason}")
 
 
 class BlocklistRefusal(ServiceWarning):
-    query_error_reasons = frozendict(
+    REFUSAL_REASONS = frozendict(
         {
             "127.255.255.252": "the query name is invalid",
             "127.255.255.253": "the provider rejected the query from this resolver",
@@ -67,9 +67,7 @@ class BlocklistRefusal(ServiceWarning):
         self.provider = provider
         reasons = ", ".join(
             dict.fromkeys(
-                self.query_error_reasons.get(
-                    code, "check the DNS resolver configuration"
-                )
+                self.REFUSAL_REASONS.get(code, "check the DNS resolver configuration")
                 for code in codes
             )
         )
@@ -101,16 +99,13 @@ class DnsBlocklist(HealthCheck):
 
     async def run(self):
         try:
-            reversed_address = reverse_pointer(self.address)
+            pointer = reverse_pointer(self.address)
         except ValueError as error:
             raise BlocklistAddressError(self.address) from error
         resolver = dns.asyncresolver.Resolver()
         resolver.lifetime = self.timeout.total_seconds()
         results = await asyncio.gather(
-            *(
-                self.lookup(provider, reversed_address, resolver)
-                for provider in self.providers
-            )
+            *(self.lookup(provider, pointer, resolver) for provider in self.providers)
         )
         issues = [result for result in results if result]
         if issues:
@@ -119,11 +114,11 @@ class DnsBlocklist(HealthCheck):
                 raise ServiceUnavailable(message)
             raise BlocklistWarning(self.address, message)
 
-    async def lookup(self, provider, reversed_address, resolver):
+    async def lookup(self, provider, pointer, resolver):
         zone = provider.zone
         if provider.keyed_zone and settings.SPAMHAUS_KEY:
             zone = provider.keyed_zone.format(key=settings.SPAMHAUS_KEY)
-        query = f"{reversed_address}.{zone}"
+        query = f"{pointer}.{zone}"
         issue = None
         try:
             answers = await resolver.resolve(query, "A")
@@ -137,11 +132,11 @@ class DnsBlocklist(HealthCheck):
             key=ipaddress.ip_address,
         )
         if issue is None:
-            errors = [
+            refusals = [
                 code for code in codes if ipaddress.ip_address(code) in REFUSAL_NETWORK
             ]
-            if errors:
-                issue = BlocklistRefusal(self.address, provider, errors)
+            if refusals:
+                issue = BlocklistRefusal(self.address, provider, refusals)
             elif codes:
                 issue = BlocklistListing(self.address, provider, codes)
         return issue

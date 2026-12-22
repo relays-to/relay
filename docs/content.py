@@ -3,13 +3,20 @@
 import pathlib
 
 from django.conf import settings
+from django.template import Context, Engine
 
 from abstract.content import MarkdownContent
-
-DOCS_DIR = pathlib.Path(settings.BASE_DIR) / "docs" / "docs"
-SLUGS = frozenset(p.stem for p in DOCS_DIR.glob("*.md"))
+from abstract.markdown import strip_frontmatter
 
 
 class DocsContent(MarkdownContent):
-    docs_dir = DOCS_DIR
-    slugs = SLUGS
+    docs_dir = pathlib.Path(settings.BASE_DIR) / "docs" / "docs"
+    slugs = frozenset(path.stem for path in docs_dir.glob("*.md"))
+    TEMPLATE_ENGINE = Engine(dirs=[docs_dir])
+
+    @classmethod
+    def render_article(cls, slug: str) -> str:
+        """Render the documentation article with the given slug as Markdown."""
+        return strip_frontmatter(
+            cls.TEMPLATE_ENGINE.get_template(f"{slug}.md").render(Context({}))
+        )

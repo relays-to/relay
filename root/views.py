@@ -10,63 +10,56 @@ from django.views import defaults, generic
 from django.views.csrf import csrf_failure
 
 from abstract.open_graph import TitleImage, signer
-from abstract.views import (
-    PUBLIC_PAGE_CACHE,
-    BreadcrumbViewMixin,
-    CacheControlMixin,
-)
-
-# Wordmarks of companies that back relay, with owner-attested endorsement.
-# Optional keys: "url" (endorser link) and "logo" (static image path).
-
-BRANDS = [
-    {"name": "Henkel"},
-    {"name": "Porsche"},
-    {"name": "Thermondo"},
-    {"name": "Fizard"},
-    {"name": "voiio"},
-    {"name": "Sparkasse"},
-]
-
-TESTIMONIALS = [
-    {
-        "quote": "The sandbox is a killer feature. It lets us build faster and better without any infrastructure friction. You just flip a switch, lean back and watch it work.",
-        "name": "Rustem Saiargaliev",
-        "initials": "AM",
-        "role": "Lead Engineer",
-        "image": "/static/img/testimonials/rustem-saiargaliev.png",
-    },
-    {
-        "quote": "As a founder, I need tools that get out of the way. We plug relay into any agentic workflow to get immediate access to sending and receiving messages.",
-        "name": "Marc Metz",
-        "initials": "MM",
-        "role": "AI Entrepreneur (YC-W21)",
-        "image": "/static/img/testimonials/marc-metz.jpeg",
-    },
-    {
-        "quote": "In marketing, sender reputation is everything. relay ensures our emails actually hit the inbox instead of ending up in spam or on a block list, which is critical for any growing brand.",
-        "name": "Sebastian Schirmer",
-        "initials": "BS",
-        "role": "Marketing Manager",
-        "image": "/static/img/testimonials/sebasitan-schirmer.jpeg",
-    },
-]
+from abstract.views import BreadcrumbViewMixin, CacheControlMixin
 
 
 class HomeView(CacheControlMixin, BreadcrumbViewMixin, generic.TemplateView):
     """Render the marketing landing page."""
 
+    # Wordmarks of companies that back relay, with owner-attested endorsement.
+    # Optional keys: "url" (endorser link) and "logo" (static image path).
+    BRANDS = [
+        {"name": "Henkel"},
+        {"name": "Porsche"},
+        {"name": "Thermondo"},
+        {"name": "Fizard"},
+        {"name": "voiio"},
+        {"name": "Sparkasse"},
+    ]
+    TESTIMONIALS = [
+        {
+            "quote": "The sandbox is a killer feature. It lets us build faster and better without any infrastructure friction. You just flip a switch, lean back and watch it work.",
+            "name": "Rustem Saiargaliev",
+            "initials": "AM",
+            "role": "Lead Engineer",
+            "image": "/static/img/testimonials/rustem-saiargaliev.png",
+        },
+        {
+            "quote": "As a founder, I need tools that get out of the way. We plug relay into any agentic workflow to get immediate access to sending and receiving messages.",
+            "name": "Marc Metz",
+            "initials": "MM",
+            "role": "AI Entrepreneur (YC-W21)",
+            "image": "/static/img/testimonials/marc-metz.jpeg",
+        },
+        {
+            "quote": "In marketing, sender reputation is everything. relay ensures our emails actually hit the inbox instead of ending up in spam or on a block list, which is critical for any growing brand.",
+            "name": "Sebastian Schirmer",
+            "initials": "BS",
+            "role": "Marketing Manager",
+            "image": "/static/img/testimonials/sebasitan-schirmer.jpeg",
+        },
+    ]
     template_name = "start.html"
     title = _("Home")
-    cache_control = PUBLIC_PAGE_CACHE
+    cache_control = CacheControlMixin.PUBLIC_PAGE_CACHE
 
     def get_context_data(self, **kwargs):
-        platform = self.request.get_host().split(":")[0]
+        platform_host = self.request.get_host().split(":")[0]
         return super().get_context_data(**kwargs) | {
             "page_title": "",
-            "nameservers": [f"ns1.{platform}", f"ns2.{platform}"],
-            "brands": BRANDS,
-            "testimonials": TESTIMONIALS,
+            "nameservers": [f"ns1.{platform_host}", f"ns2.{platform_host}"],
+            "brands": self.BRANDS,
+            "testimonials": self.TESTIMONIALS,
             "free_monthly_messages": settings.FREE_MONTHLY_MESSAGES,
             "price_per_1000_messages": settings.PRICE_PER_1000_MESSAGES,
         }
@@ -78,18 +71,18 @@ class OpenSourceView(CacheControlMixin, BreadcrumbViewMixin, generic.TemplateVie
     template_name = "open_source.html"
     title = _("the open-source pledge")
     parent = "home"
-    cache_control = PUBLIC_PAGE_CACHE
+    cache_control = CacheControlMixin.PUBLIC_PAGE_CACHE
 
 
 class OpenGraphImageView(CacheControlMixin, generic.View):
     """Serve the signed share card named by the query signature."""
 
     MAX_TITLE_LENGTH = 120
-    OG_TTL = dt.timedelta(days=1)
+    CACHE_DURATION = dt.timedelta(days=1)
     cache_control = {
         "public": True,
-        "max_age": OG_TTL,
-        "s_maxage": OG_TTL,
+        "max_age": CACHE_DURATION,
+        "s_maxage": CACHE_DURATION,
     }
 
     def get(self, request, *args, **kwargs):
@@ -105,7 +98,7 @@ class OpenGraphImageView(CacheControlMixin, generic.View):
             cache_key=(
                 f"open_graph:title:{hashlib.sha256(title.encode()).hexdigest()}"
             ),
-            cache_ttl=self.OG_TTL,
+            cache_ttl=self.CACHE_DURATION,
         ).render()
         return HttpResponse(image, content_type="image/png")
 

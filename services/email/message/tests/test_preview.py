@@ -1,7 +1,6 @@
 from django.http import QueryDict
 
 from services.email.message.preview import (
-    CLIENTS,
     MessagePreview,
     PreviewClient,
     PreviewTheme,
@@ -29,8 +28,8 @@ def test_from_query__ignores_an_unknown_mode():
     assert preview.client is PreviewClient.GMAIL
 
 
-def test_clients__every_client_has_a_profile():
-    assert set(CLIENTS) == set(PreviewClient)
+def test_client_restrictions__every_client_has_a_profile():
+    assert set(MessagePreview.CLIENT_RESTRICTIONS) == set(PreviewClient)
 
 
 def test_block_images__follows_the_client():
@@ -124,7 +123,7 @@ def test_render__applies_the_dark_styles_of_the_message():
     assert "color: #eee" in rendered
 
 
-def test_render__applies_the_dark_styles_a_client_reads_no_media():
+def test_render__applies_the_dark_styles_for_a_client_that_reads_no_media():
     body = "<style>@media (prefers-color-scheme: dark) { .x { color: #eee } }</style>"
     rendered = MessagePreview(
         theme=PreviewTheme.DARK, client=PreviewClient.OUTLOOK

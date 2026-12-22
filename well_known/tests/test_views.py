@@ -8,7 +8,7 @@ from django.urls import reverse
 from well_known import views
 
 
-class TestSecurityTxt:
+class TestSecurityTxtView:
     def test_get__serves_rfc9116_fields(self, client):
         response = client.get(reverse("well_known:security-txt"))
         assert response.status_code == 200
@@ -26,14 +26,15 @@ class TestSecurityTxt:
 
     def test_get__expires_within_one_year(self, client):
         response = client.get(reverse("well_known:security-txt"))
-        expires = next(
-            line.split(": ", 1)[1]
-            for line in response.content.decode().splitlines()
-            if line.startswith("Expires: ")
+        expired_at = dt.datetime.fromisoformat(
+            next(
+                line.split(": ", 1)[1]
+                for line in response.content.decode().splitlines()
+                if line.startswith("Expires: ")
+            )
         )
-        expiry = dt.datetime.fromisoformat(expires)
-        now = dt.datetime.now(dt.UTC)
-        assert now < expiry < now + dt.timedelta(days=366)
+        checked_at = dt.datetime.now(dt.UTC)
+        assert checked_at < expired_at < checked_at + dt.timedelta(days=366)
 
     def test_get__lists_canonical_url(self, client, settings):
         settings.PLATFORM_URL = "https://relays.to"
@@ -50,7 +51,7 @@ class TestSecurityTxt:
         assert response.headers["Cache-Control"] == "public, max-age=300"
 
 
-class TestRobotsTxt:
+class TestRobotsTxtView:
     def test_get__returns_robots_txt(self, client):
         response = client.get(reverse("well_known:robots-txt"))
         assert response.status_code == 200
@@ -65,7 +66,7 @@ class TestRobotsTxt:
         assert response.headers["Cache-Control"] == "public, max-age=300"
 
 
-class TestLlmsTxt:
+class TestLlmsTxtView:
     def test_get__returns_llms_txt(self, client):
         response = client.get(reverse("well_known:llms-txt"))
         assert response.status_code == 200
@@ -121,7 +122,7 @@ class TestLlmsTxt:
 
 
 @pytest.mark.django_db
-class TestSitemapIndex:
+class TestSitemapIndexView:
     def test_get__returns_sitemap_index_xml(self, client):
         response = client.get(reverse("well_known:sitemap"))
         assert response.status_code == 200
@@ -151,7 +152,7 @@ class TestSitemapIndex:
             assert url in body
 
 
-class TestSitemapSection:
+class TestSitemapSectionView:
     def test_get__returns_sitemap_xml(self, client):
         response = client.get(
             reverse("well_known:sitemap-section", kwargs={"section": "know-how"})
@@ -246,7 +247,7 @@ class TestSitemapSection:
         assert response.headers["Last-Modified"]
 
 
-class TestIndexNowKey:
+class TestIndexNowKeyView:
     def test_get__returns_the_configured_key(self, client, settings):
         settings.INDEXNOW_KEY = "secret"
 

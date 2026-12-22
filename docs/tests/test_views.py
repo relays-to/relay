@@ -1,13 +1,12 @@
-import pathlib
 import re
 
 from django.urls import reverse
 
-from alternative_to.content import ALTERNATIVE_TO_DIR
-from captains_log.content import CAPTAINS_LOG_DIR
-from docs.content import DOCS_DIR, SLUGS, DocsContent
+from alternative_to.content import AlternativeToContent
+from captains_log.content import CaptainsLogContent
+from docs.content import DocsContent
 from docs.views import DocsDetailView
-from know_how.content import KNOW_HOW_DIR
+from know_how.content import KnowHowContent
 
 LEGAL_SLUGS = frozenset({"imprint", "terms", "privacy"})
 MERMAID_TAG = re.compile(r'src="[^"]*abstract/mermaid-[^"]+\.js"')
@@ -15,30 +14,25 @@ MERMAID_TAG = re.compile(r'src="[^"]*abstract/mermaid-[^"]+\.js"')
 
 class TestSlugUniqueness:
     def test_slugs__unique_across_markdown_apps(self):
-        """
-        The template loader resolves markdown by filename across all DIRS.
-
-        Markdown template DIRS are flat, so a slug that exists in two apps
-        renders the wrong file. See abstract.content.MarkdownContent.
-        """
+        """Reject a slug that two markdown apps claim."""
         other_slugs = (
-            {p.stem for p in pathlib.Path(ALTERNATIVE_TO_DIR).glob("*.md")}
-            | {p.stem for p in pathlib.Path(KNOW_HOW_DIR).glob("*.md")}
-            | {p.stem for p in CAPTAINS_LOG_DIR.glob("*.md")}
+            {path.stem for path in AlternativeToContent.docs_dir.glob("*.md")}
+            | {path.stem for path in KnowHowContent.docs_dir.glob("*.md")}
+            | {path.stem for path in CaptainsLogContent.docs_dir.glob("*.md")}
             | LEGAL_SLUGS
         )
-        assert not SLUGS & other_slugs
-        assert list(pathlib.Path(DOCS_DIR).glob("*.md"))
+        assert DocsContent.slugs.isdisjoint(other_slugs)
+        assert list(DocsContent.docs_dir.glob("*.md"))
 
 
-class TestListArticles:
-    def test_list_articles__returns_sorted_articles(self):
+class TestGetArticles:
+    def test_get_articles__returns_sorted_articles(self):
         slugs = [slug for slug, _ in DocsContent.get_articles()]
         assert slugs == sorted(slugs)
         assert "security" in slugs
         assert "deliverability" in slugs
 
-    def test_list_articles__each_has_title_and_description(self):
+    def test_get_articles__each_has_title_and_description(self):
         for slug, metadata in DocsContent.get_articles():
             assert metadata["name"]
             assert metadata.get("description")
@@ -52,7 +46,7 @@ class TestDocsListView:
         assert response.status_code == 200
         assert "articles" in response.context
         slugs = [article["slug"] for article in response.context["articles"]]
-        assert slugs == sorted(SLUGS)
+        assert slugs == sorted(DocsContent.slugs)
 
 
 class TestDocsDetailView:
@@ -105,7 +99,6 @@ class TestDocsDetailView:
     def test_get__includes_meta_description(self, client):
         response = client.get(reverse("docs:detail", args=["security"]))
         assert response.context["meta_description"]
-        assert "meta_description" in response.context
 
     def test_get__returns_markdown_when_accept_header(self, client):
         response = client.get(

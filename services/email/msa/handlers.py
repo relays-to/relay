@@ -14,7 +14,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError, transaction
 from django.utils import timezone
 
-from abstract.email_utils import decode_header_value
+from abstract.email_message import decode_header_value
 from abstract.signals import request_scoped
 from accounts.models import Organization
 from domains.dkim import sign_message
@@ -151,20 +151,20 @@ class SMTPHandler(ProxyProtocolMixin):
             return "530 Authentication required"
 
         mail_from = envelope.mail_from or ""
-        rcpt_to = envelope.rcpt_tos[0] if envelope.rcpt_tos else ""
+        recipient = envelope.rcpt_tos[0] if envelope.rcpt_tos else ""
         raw_data = envelope.content
         raw_bytes = raw_data.encode("utf-8") if isinstance(raw_data, str) else raw_data
         client_ip = get_client_ip(session)
         result = await process_message(
             mail_from,
-            rcpt_to,
+            recipient,
             raw_bytes,
             credential,
             getattr(session, "ssl", False),
             client_ip,
             timezone.now(),
         )
-        logger.info("Message from %r to %r: %r", mail_from, rcpt_to, result)
+        logger.info("Message from %r to %r: %r", mail_from, recipient, result)
         return result
 
     async def handle_AUTH(self, server, session, envelope, arg):
@@ -176,11 +176,11 @@ class SMTPHandler(ProxyProtocolMixin):
                     fields = decoded.split("\0")
                     if len(fields) < 3:
                         return "535 Authentication failed"
-                    username, api_key = fields[1], fields[2]
+                    username, credential_key = fields[1], fields[2]
                 case _:
                     return "504 Unrecognized authentication type"
 
-            credential = await authenticate(username, api_key)
+            credential = await authenticate(username, credential_key)
             if credential is None:
                 return "535 Authentication failed"
             session.credential = credential
@@ -232,14 +232,14 @@ def authenticate(username: str, key: str):
 
     Return the credential, or `None` if authentication fails.
     """
-    api_keys = MsaCredential.objects.select_related("org").filter(
+    credentials = MsaCredential.objects.select_related("org").filter(
         key_prefix=key[:4],
         org__slug=username,
         hold=False,
     )
-    for api_key in api_keys:
-        if api_key.verify_key(key):
-            return api_key
+    for credential in credentials:
+        if credential.verify_key(key):
+            return credential
     return None
 
 
@@ -265,9 +265,9 @@ def store_outgoing_message(
     Enqueues spam processing for customer submissions, and delivery directly
     for the system mail relay authored itself.
     """
-    parsed = message_from_bytes(raw_bytes)
-    message_id = parsed.get("Message-ID", "")
-    subject = decode_header_value(parsed.get("Subject", ""))
+    parsed_message = message_from_bytes(raw_bytes)
+    message_id = parsed_message.get("Message-ID", "")
+    subject = decode_header_value(parsed_message.get("Subject", ""))
     # The message carries the marker, the credential can go away later.
     is_sandbox = (
         credential is not None and credential.type == MsaCredential.Type.SANDBOX
@@ -346,7 +346,7 @@ def submit_relay_message(
 @sync_to_async
 @request_scoped
 def process_message(
-    mail_from, rcpt_to, raw_bytes, credential, ssl, client_ip, started_at
+    mail_from, recipient, raw_bytes, credential, ssl, client_ip, started_at
 ):
     """
     Store a submitted outgoing message and enqueue its delivery.
@@ -384,13 +384,13 @@ def process_message(
     if scheduled_at:
         raw_bytes = remove_header_fields(raw_bytes, SendAfterHeader.HEADER)
 
-    if SuppressionEntry.objects.is_suppressed(credential.org, rcpt_to):
+    if SuppressionEntry.objects.is_suppressed(credential.org, recipient):
         # Suppressed mail never leaves relay, so relay mints no Feedback-ID
         # and the stored copy carries none.
         raw_bytes = remove_header_fields(raw_bytes, FeedbackID.HEADER)
         message = store_outgoing_message(
             org=credential.org,
-            rcpt_to=rcpt_to,
+            rcpt_to=recipient,
             mail_from=mail_from,
             domain=domain,
             credential=credential,
@@ -405,7 +405,7 @@ def process_message(
 
     if (
         not credential.org.billing_is_active
-        and not credential.org.members.filter(email__iexact=rcpt_to).exists()
+        and not credential.org.members.filter(email__iexact=recipient).exists()
     ):
         return "550 Recipient not allowed without active billing"
 
@@ -416,7 +416,7 @@ def process_message(
     raw_bytes = sign_message(raw_bytes, domain)
     store_outgoing_message(
         org=credential.org,
-        rcpt_to=rcpt_to,
+        rcpt_to=recipient,
         mail_from=mail_from,
         domain=domain,
         credential=credential,

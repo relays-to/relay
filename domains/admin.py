@@ -58,21 +58,21 @@ class DomainCheckAdmin(TimeStampedAdminMixin, admin.ModelAdmin):
     )
     def recheck(self, request, queryset):
         """Force a fresh check, even for results that are still recent."""
-        names = list(
+        domain_names = list(
             queryset.exclude(
                 status__in=[DomainCheck.Status.PENDING, DomainCheck.Status.RUNNING]
             ).values_list("name", flat=True)
         )
-        for name in names:
-            enqueue_check(name, restart=True)
-        if names:
+        for domain_name in domain_names:
+            enqueue_check(domain_name, restart=True)
+        if domain_names:
             self.message_user(
                 request,
                 ngettext(
                     "%(count)d domain queued for a recheck.",
                     "%(count)d domains queued for a recheck.",
-                    len(names),
+                    len(domain_names),
                 )
-                % {"count": len(names)},
+                % {"count": len(domain_names)},
                 messages.SUCCESS,
             )

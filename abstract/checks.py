@@ -30,17 +30,17 @@ def is_first_party(app_config: AppConfig) -> bool:
 
 
 @register()
-def check_uuid_pk_for_message_related(app_configs, **kwargs):
-    """Warn if a model with a FK to a UUID-PK model does not use a UUID PK."""
+def check_uuid_primary_key_for_message_related(app_configs, **kwargs):
+    """Warn if a model with a foreign key to a UUID primary key model does not use a UUID primary key."""
     errors = []
     for model in apps.get_models():
-        pk = model._meta.pk
-        if not isinstance(pk, UUIDField):
+        primary_key = model._meta.pk
+        if not isinstance(primary_key, UUIDField):
             errors.extend(
                 Warning(
                     f"{model._meta.label} has a FK to "
-                    f"{related._meta.label} (UUID PK) but uses "
-                    f"{type(pk).__name__} as primary key. "
+                    f"{related_model._meta.label} (UUID PK) but uses "
+                    f"{type(primary_key).__name__} as primary key. "
                     "Use UUIDField for message-related models.",
                     obj=model,
                     id="abstract.W001",
@@ -48,8 +48,8 @@ def check_uuid_pk_for_message_related(app_configs, **kwargs):
                 for field in model._meta.get_fields()
                 if (
                     (field.is_relation and field.many_to_one)
-                    and (related := field.related_model)
-                    and isinstance(related._meta.pk, UUIDField)
+                    and (related_model := field.related_model)
+                    and isinstance(related_model._meta.pk, UUIDField)
                 )
             )
     return errors
@@ -143,13 +143,13 @@ def check_admin_related_fields_use_autocomplete(app_configs, **kwargs):
     return warnings
 
 
-def first_model_definition(model, name):
-    """Return the nearest class before Django's Model that defines name."""
-    for klass in model.__mro__:
-        if klass in (object, Model):
+def get_first_model_definition(model, attribute_name):
+    """Return the nearest class before Django's Model that defines the attribute."""
+    for model_class in model.__mro__:
+        if model_class in (object, Model):
             return None
-        if name in klass.__dict__:
-            return klass
+        if attribute_name in model_class.__dict__:
+            return model_class
     return None
 
 
@@ -171,8 +171,8 @@ def check_models_with_str_define_repr(app_configs, **kwargs):
         for model in apps.get_models()
         if (
             is_first_party(model._meta.app_config)
-            and first_model_definition(model, "__str__") is not None
-            and first_model_definition(model, "__repr__") is None
+            and get_first_model_definition(model, "__str__") is not None
+            and get_first_model_definition(model, "__repr__") is None
         )
     )
     return warnings

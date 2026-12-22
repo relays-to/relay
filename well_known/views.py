@@ -19,10 +19,10 @@ class SecurityTxtView(CacheControlMixin, generic.TemplateView):
     cache_control = {"public": True, "max_age": dt.timedelta(minutes=5)}
 
     def get_context_data(self, **kwargs):
-        expires = dt.datetime.now(dt.UTC) + dt.timedelta(days=364)
+        expired_at = dt.datetime.now(dt.UTC) + dt.timedelta(days=364)
         canonical_url = f"{settings.PLATFORM_URL}/.well-known/security.txt"
         return super().get_context_data(**kwargs) | {
-            "expires": expires.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "expires": expired_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "canonical_url": canonical_url
             if canonical_url.startswith("https://")
             else None,
@@ -52,12 +52,12 @@ class LlmsTxtView(CacheControlMixin, generic.TemplateView):
     cache_control = {"public": True, "max_age": dt.timedelta(minutes=5)}
 
     def get_context_data(self, **kwargs):
-        def absolute_url(name: str) -> str:
+        def get_absolute_url(name: str) -> str:
             """Return the absolute URL for a named route."""
             return self.request.build_absolute_uri(reverse(name))
 
         legal_pages = [
-            {"title": label, "url": absolute_url(name)}
+            {"title": label, "url": get_absolute_url(name)}
             for name, label in [
                 ("legal:imprint", "Imprint"),
                 ("legal:terms", "Terms of Service"),
@@ -65,15 +65,15 @@ class LlmsTxtView(CacheControlMixin, generic.TemplateView):
             ]
         ]
         return super().get_context_data(**kwargs) | {
-            "docs_url": absolute_url("docs:list"),
-            "know_how_url": absolute_url("know_how:list"),
-            "alternative_to_url": absolute_url("alternative_to:list"),
+            "docs_url": get_absolute_url("docs:list"),
+            "know_how_url": get_absolute_url("know_how:list"),
+            "alternative_to_url": get_absolute_url("alternative_to:list"),
             "legal_pages": legal_pages,
             "pricing": {
                 "free_monthly_messages": settings.FREE_MONTHLY_MESSAGES,
                 "price_per_1000_messages": settings.PRICE_PER_1000_MESSAGES,
             },
-            "mcp": {"discovery_url": absolute_url("well_known:mcp-discovery")},
+            "mcp": {"discovery_url": get_absolute_url("well_known:mcp-discovery")},
         }
 
 

@@ -107,7 +107,7 @@ def enqueue_changes(domain_name: str, changes: list[dict]) -> None:
 @cron("*/5 * * * *")
 @task(queue_name=DEFAULT_TASK_QUEUE_NAME)
 def monitor_domains() -> None:
-    now = timezone.now()
+    updated_at = timezone.now()
     stale_checks = (
         DomainCheck.objects.filter(
             domain__isnull=False,
@@ -116,13 +116,13 @@ def monitor_domains() -> None:
         )
         .filter(
             Q(status=DomainCheck.Status.PENDING)
-            | Q(modified_at__lt=now - DomainCheck.MONITOR_INTERVAL)
+            | Q(modified_at__lt=updated_at - DomainCheck.MONITOR_INTERVAL)
         )
         .order_by("modified_at")
     )
     domain_names = list(stale_checks.values_list("name", flat=True))
     DomainCheck.objects.filter(name__in=domain_names).update(
-        status=DomainCheck.Status.PENDING, modified_at=now
+        status=DomainCheck.Status.PENDING, modified_at=updated_at
     )
     for domain_name in domain_names:
         check_domain.enqueue(name=domain_name)

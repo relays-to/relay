@@ -6,7 +6,7 @@ import {
 import QUnit from "qunit"
 
 const { testFile } = await getConfig()
-const tests = []
+const testResults = []
 const errors = []
 
 function toError(failure) {
@@ -22,7 +22,7 @@ function toError(failure) {
 QUnit.config.autostart = false
 
 QUnit.on("testEnd", (test) => {
-  tests.push({
+  testResults.push({
     name: test.fullName.join(" > "),
     passed: test.status === "passed" || test.status === "todo",
     skipped: test.status === "skipped",
@@ -43,7 +43,7 @@ QUnit.on("runEnd", (run) => {
   sessionFinished({
     passed: run.status === "passed" && errors.length === 0,
     errors,
-    testResults: { name: testFile, suites: [], tests },
+    testResults: { name: testFile, suites: [], tests: testResults },
   })
 })
 

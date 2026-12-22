@@ -41,23 +41,23 @@ SAMPLE_XML = b"""<?xml version="1.0"?>
 </feedback>"""
 
 
-def make_report_email(xml_bytes):
-    msg = EmailMessage()
-    msg["Subject"] = "DMARC Report"
-    msg["From"] = "reporter@example.com"
-    msg["To"] = "dmarc@example.com"
-    msg.set_content("body")
-    compressed = gzip.compress(xml_bytes)
-    msg.add_attachment(
-        compressed, maintype="application", subtype="gzip", filename="report.xml.gz"
+def create_report_email(xml_bytes):
+    message = EmailMessage()
+    message["Subject"] = "DMARC Report"
+    message["From"] = "reporter@example.com"
+    message["To"] = "dmarc@example.com"
+    message.set_content("body")
+    compressed_xml = gzip.compress(xml_bytes)
+    message.add_attachment(
+        compressed_xml, maintype="application", subtype="gzip", filename="report.xml.gz"
     )
-    return msg.as_bytes()
+    return message.as_bytes()
 
 
 @pytest.fixture
 def dmarc_report(org):
     domain = Domain.objects.create(name="example.com", org=org)
-    raw = make_report_email(SAMPLE_XML)
+    raw_bytes = create_report_email(SAMPLE_XML)
     report = DmarcReport(
         org=org,
         domain=domain,
@@ -69,10 +69,10 @@ def dmarc_report(org):
         reporting_org="google.com",
         reporting_email="noreply@google.com",
     )
-    report.raw_body.save(f"{report.id}.eml", ContentFile(raw), save=False)
+    report.raw_body.save(f"{report.id}.eml", ContentFile(raw_bytes), save=False)
     report.save(force_insert=True)
     # Parse and store records
-    parsed_report, records = DmarcReport.parse_from_email(raw)
+    parsed_report, records = DmarcReport.parse_from_email(raw_bytes)
     report.reporting_org = parsed_report.reporting_org
     report.report_id = parsed_report.report_id
     report.begin_at = parsed_report.begin_at
@@ -146,7 +146,7 @@ class TestDmarcReportDetailView:
             response.content.decode(),
         )
 
-    def test_get__renders_other_auth_results(self, client, org, dmarc_report):
+    def test_get__renders_other_authentication_results(self, client, org, dmarc_report):
         DmarcRecord.objects.create(
             report=dmarc_report,
             source_ip_address="9.9.9.9",

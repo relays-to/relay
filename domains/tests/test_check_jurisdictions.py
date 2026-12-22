@@ -1,14 +1,15 @@
-from domains.check.jurisdictions import get_country_name, match
+from domains.check.jurisdictions import get_country_name, match_provider
 
 
-class TestMatch:
-    def test_match__matches_a_subdomain_of_a_provider(self):
+class TestMatchProvider:
+    def test_match_provider__matches_a_subdomain_of_a_provider(self):
         assert (
-            match("contoso-com.mail.protection.outlook.com")["name"] == "Microsoft 365"
+            match_provider("contoso-com.mail.protection.outlook.com")["name"]
+            == "Microsoft 365"
         )
 
-    def test_match__requires_a_label_boundary(self):
-        assert match("notoutlook.com") is None
+    def test_match_provider__requires_a_label_boundary(self):
+        assert match_provider("notoutlook.com") is None
 
 
 class TestGetCountryName:

@@ -14,7 +14,7 @@ from services.email.mta.models import IncomingMessage
 from services.email.reputation.models import FblReport
 
 
-def make_complained_message(org, domain):
+def create_complained_message(org, domain):
     return OutgoingMessage.objects.create(
         org=org,
         domain=domain,
@@ -24,7 +24,7 @@ def make_complained_message(org, domain):
     )
 
 
-def make_report(org, **kwargs):
+def create_report(org, **kwargs):
     domain = kwargs.pop("domain", None) or Domain.objects.create(
         name="reports.test", org=org
     )
@@ -38,7 +38,7 @@ def make_report(org, **kwargs):
         "org": org,
         "domain": domain,
         "message": message,
-        "complained_message": make_complained_message(org, domain),
+        "complained_message": create_complained_message(org, domain),
         "reporting_org": "gmail",
         "feedback_type": "abuse",
         "original_mail_from": "sender@acme.com",
@@ -69,7 +69,7 @@ def last_month():
 @pytest.mark.django_db
 class TestFblReportListView:
     def test_get__lists_fbl_reports(self, admin_client, org):
-        make_report(org)
+        create_report(org)
         response = admin_client.get(
             reverse("monitoring:fbl-report-list", kwargs={"org_slug": org.slug})
         )
@@ -79,8 +79,8 @@ class TestFblReportListView:
     def test_get__filters_by_domain(self, admin_client, org):
         acme = Domain.objects.create(name="acme.com", org=org)
         globex = Domain.objects.create(name="globex.com", org=org)
-        make_report(org, domain=acme, original_mail_from="one@acme.com")
-        make_report(org, domain=globex, original_mail_from="two@globex.com")
+        create_report(org, domain=acme, original_mail_from="one@acme.com")
+        create_report(org, domain=globex, original_mail_from="two@globex.com")
         response = admin_client.get(
             reverse("monitoring:fbl-report-list", kwargs={"org_slug": org.slug}),
             {"domain": "globex.com"},
@@ -91,13 +91,13 @@ class TestFblReportListView:
 
     def test_get__filters_by_feedback_type(self, admin_client, org):
         domain = Domain.objects.create(name="acme.com", org=org)
-        make_report(
+        create_report(
             org,
             domain=domain,
             feedback_type="abuse",
             original_mail_from="abuse@acme.com",
         )
-        make_report(
+        create_report(
             org,
             domain=domain,
             feedback_type="fraud",
@@ -114,7 +114,7 @@ class TestFblReportListView:
 
 @pytest.mark.django_db
 class TestFblReportDetailView:
-    def make_report_with_body(self, org, body: bytes):
+    def create_report_with_body(self, org, body: bytes):
         domain = Domain.objects.create(name="feedback.test", org=org)
         message = IncomingMessage.objects.create(
             org=org,
@@ -127,14 +127,14 @@ class TestFblReportDetailView:
             org=org,
             domain=domain,
             message=message,
-            complained_message=make_complained_message(org, domain),
+            complained_message=create_complained_message(org, domain),
             reporting_org="gmail",
             arrival_at=timezone.now(),
             original_mail_from="sender@acme.com",
         )
 
     def test_get__shows_report_headers_and_body(self, admin_client, org):
-        report = self.make_report_with_body(
+        report = self.create_report_with_body(
             org,
             b"From: feedback@gmail.com\r\n"
             b"Subject: Complaint\r\n\r\n"
@@ -152,7 +152,7 @@ class TestFblReportDetailView:
 
     def test_get__marks_the_relay_source_ip(self, admin_client, org, settings):
         settings.SMTP_SOURCE_IPS = ["10.9.9.9"]
-        report = self.make_report_with_body(org, b"")
+        report = self.create_report_with_body(org, b"")
         report.source_ip_address = "10.9.9.9"
         report.save(update_fields=["source_ip_address"])
 
@@ -167,7 +167,7 @@ class TestFblReportDetailView:
         assert "Sent by relay" in response.content.decode()
 
     def test_get__shows_report_without_body(self, admin_client, org):
-        report = self.make_report_with_body(org, b"")
+        report = self.create_report_with_body(org, b"")
         response = admin_client.get(
             reverse(
                 "monitoring:fbl-report-detail",

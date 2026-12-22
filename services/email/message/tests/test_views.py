@@ -10,7 +10,7 @@ from django.utils import timezone
 from domains.models import Domain
 
 
-def empty_state(response):
+def get_empty_state(response):
     return (
         response.content.decode()
         .split('<section class="empty">', 1)[1]
@@ -110,7 +110,7 @@ class TestMessageListView:
         assert "Failed" in trigger
 
     def test_get__runs_no_repeated_queries(self, admin_client, org):
-        """The layout, the chart, and the list must share what they fetch."""
+        """Share the fetched queries between the layout, the chart, and the list."""
         with CaptureQueriesContext(connection) as queries:
             admin_client.get(f"/org/{org.slug}/email/messages/")
 
@@ -136,7 +136,7 @@ class TestMessageListView:
         response = admin_client.get(f"/org/{org.slug}/email/messages/")
 
         assert response.status_code == 200
-        assert 'data-dialog="dlg-test-email"' in empty_state(response)
+        assert 'data-dialog="dlg-test-email"' in get_empty_state(response)
 
     def test_get__shows_the_requested_delivery_time_for_a_pending_message(
         self, admin_client, org

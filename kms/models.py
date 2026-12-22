@@ -58,15 +58,15 @@ class SigningKey(TimeStamped):
     def sign_dkim(
         self, message: bytes, selector: str, domain: str, include_headers: list[str]
     ) -> bytes:
-        privkey, algo = keys.dkim_key_material(
+        private_key, signature_algorithm = keys.dkim_key_material(
             self.encrypted_private_key, self.algorithm
         )
         return dkim.sign(
             message,
             selector.encode("ascii"),
             domain.encode("ascii"),
-            privkey,
-            signature_algorithm=algo,
+            private_key,
+            signature_algorithm=signature_algorithm,
             include_headers=include_headers,
         )
 
@@ -93,11 +93,10 @@ class SigningKey(TimeStamped):
         )
 
 
-CERTIFICATE_CHAIN_MAX_DEPTH = 10
-
-
 class Certificate(TimeStamped):
     """A TLS certificate presented by a remote server."""
+
+    MAX_CHAIN_DEPTH = 10
 
     fingerprint = models.TextField(
         _("fingerprint"),
@@ -156,10 +155,10 @@ class Certificate(TimeStamped):
         """
         Yield this certificate and its presented issuers, leaf first.
 
-        Yields at most CERTIFICATE_CHAIN_MAX_DEPTH certificates.
+        Yields at most `MAX_CHAIN_DEPTH` certificates.
         """
         certificate = self
-        for _depth in range(CERTIFICATE_CHAIN_MAX_DEPTH):
+        for _depth in range(self.MAX_CHAIN_DEPTH):
             yield certificate
             if certificate.issuer_certificate is None:
                 break

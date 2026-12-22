@@ -4,19 +4,19 @@
 {% block content %}
   <header class="flex items-center justify-between mb-6">
     <h2 class="m-0">{% translate "domains"|capfirst context "noun" %}</h2>
-    <button type="button" class="btn" data-dialog="dlg-new-domain">
+    <button type="button" class="btn" data-dialog="new-domain-dialog">
       {% translate "add domain"|capfirst context "noun" %}
     </button>
   </header>
 
-  <dialog class="dialog" id="dlg-new-domain">
+  <dialog class="dialog" id="new-domain-dialog">
     <div>
       <header>
         <h2>{% translate "add domain"|capfirst context "noun" %}</h2>
         <p>{% translate "add a domain you control to start sending email from it."|capfirst %}</p>
       </header>
       <section>
-        <form method="post" action="{% url 'domains:domain-create' org.slug %}" id="dlg-new-domain-form">
+        <form method="post" action="{% url 'domains:domain-create' org.slug %}" id="new-domain-dialog-form">
           {% csrf_token %}
           <fieldset class="fieldset">
             <div role="group" class="field">
@@ -31,11 +31,11 @@
           type="button"
           class="btn"
           data-variant="secondary"
-          data-dialog-close="dlg-new-domain"
+          data-dialog-close="new-domain-dialog"
         >
           {% translate "cancel"|capfirst context "verb" %}
         </button>
-        <button type="submit" form="dlg-new-domain-form" class="btn">
+        <button type="submit" form="new-domain-dialog-form" class="btn">
           {% translate "add"|capfirst context "verb" %}
         </button>
       </footer>
@@ -91,7 +91,7 @@
           </p>
         </header>
         <footer>
-          <button type="button" class="btn" data-dialog="dlg-new-domain">
+          <button type="button" class="btn" data-dialog="new-domain-dialog">
             {% translate "add domain"|title context "noun" %}
           </button>
         </footer>

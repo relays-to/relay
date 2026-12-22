@@ -1,9 +1,9 @@
 {% load static %}
-{% with light='img/illustrations/'|add:name|add:'-light.svg' dark='img/illustrations/'|add:name|add:'-dark.svg' %}
+{% with light_path='img/illustrations/'|add:name|add:'-light.svg' dark_path='img/illustrations/'|add:name|add:'-dark.svg' %}
   <picture>
-    <source srcset="{% static dark %}" media="(prefers-color-scheme: dark)">
+    <source srcset="{% static dark_path %}" media="(prefers-color-scheme: dark)">
     <img
-      src="{% static light %}"
+      src="{% static light_path %}"
       alt=""
       width="800"
       height="600"

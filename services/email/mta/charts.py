@@ -4,7 +4,7 @@ from django.db.models import Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
-from abstract.charts import CHART_DAYS, build_chart_data
+from abstract.charts import ChartData
 
 from .models import TlsFailure
 
@@ -22,9 +22,9 @@ TLS_CHART_COLORS = {
 }
 
 
-def build_tls_chart(org):
+def create_tls_chart(org):
     """Return chart data for TLS failure counts grouped by result type."""
-    start = timezone.localdate() - dt.timedelta(days=CHART_DAYS - 1)
+    start = timezone.localdate() - dt.timedelta(days=ChartData.DAYS - 1)
     rows = (
         TlsFailure.objects.filter(
             report__org=org,
@@ -34,7 +34,7 @@ def build_tls_chart(org):
         .values("day", "result_type")
         .annotate(count=Sum("count"))
     )
-    return build_chart_data(
+    return ChartData.create(
         rows,
         list(TlsFailure.ResultType),
         TLS_CHART_COLORS,

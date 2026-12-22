@@ -1,4 +1,4 @@
-"""Asymmetric key generation, encryption, and signing helpers."""
+"""Generate, encrypt, and load asymmetric keys."""
 
 import base64
 import dataclasses
@@ -97,8 +97,8 @@ def dkim_key_material(ciphertext: str, algorithm: str) -> tuple[bytes, bytes]:
         case "rsa-2048":
             return private_pem.encode("ascii"), b"rsa-sha256"
         case "ed25519":
-            private = serialization.load_pem_private_key(private_pem.encode(), None)
-            raw_seed = private.private_bytes(
+            private_key = serialization.load_pem_private_key(private_pem.encode(), None)
+            raw_seed = private_key.private_bytes(
                 encoding=serialization.Encoding.Raw,
                 format=serialization.PrivateFormat.Raw,
                 encryption_algorithm=serialization.NoEncryption(),

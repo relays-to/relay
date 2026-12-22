@@ -34,7 +34,7 @@ def clear_cache():
     cache.clear()
 
 
-def make_row(key, label, status, subchecks=()):
+def create_row(key, label, status, subchecks=()):
     return {
         "key": key,
         "label": label,
@@ -44,7 +44,7 @@ def make_row(key, label, status, subchecks=()):
     }
 
 
-def make_check(**kwargs):
+def create_check(**kwargs):
     fields = {
         "name": "example.com",
         "status": DomainCheck.Status.COMPLETE,
@@ -63,9 +63,9 @@ def backdate(check, **delta):
     return check
 
 
-def make_full_check(**kwargs):
+def create_full_check(**kwargs):
     checks = [
-        make_row(
+        create_row(
             "mx",
             "MX",
             "partial",
@@ -79,7 +79,7 @@ def make_full_check(**kwargs):
                 },
             ],
         ),
-        make_row(
+        create_row(
             "spf",
             "SPF",
             "fail",
@@ -100,9 +100,9 @@ def make_full_check(**kwargs):
                 },
             ],
         ),
-        make_row("blocklists", "Blocklists", "pass"),
+        create_row("blocklists", "Blocklists", "pass"),
     ]
-    return make_check(checks=checks, **kwargs)
+    return create_check(checks=checks, **kwargs)
 
 
 @pytest.mark.django_db
@@ -118,7 +118,7 @@ class TestDomainCheckListView:
         assert "ETag" in response.headers
 
     def test_get__revalidates_with_an_etag(self, client):
-        make_check()
+        create_check()
         etag = client.get("/domain-check/").headers["ETag"]
 
         response = client.get("/domain-check/", headers={"If-None-Match": etag})
@@ -127,7 +127,7 @@ class TestDomainCheckListView:
 
     def test_get__changes_the_etag_when_a_row_is_added(self, client):
         etag = client.get("/domain-check/").headers["ETag"]
-        make_check()
+        create_check()
 
         response = client.get("/domain-check/", headers={"If-None-Match": etag})
 
@@ -135,7 +135,7 @@ class TestDomainCheckListView:
         assert response.headers["ETag"] != etag
 
     def test_get__shows_domain_icons(self, client):
-        make_check(name="example.com")
+        create_check(name="example.com")
 
         response = client.get("/domain-check/")
 
@@ -145,9 +145,9 @@ class TestDomainCheckListView:
         )
 
     def test_get__lists_every_status(self, client):
-        make_check()
-        make_check(name="failed.example", status=DomainCheck.Status.FAILED)
-        make_check(name="running.example", status=DomainCheck.Status.RUNNING)
+        create_check()
+        create_check(name="failed.example", status=DomainCheck.Status.FAILED)
+        create_check(name="running.example", status=DomainCheck.Status.RUNNING)
 
         response = client.get("/domain-check/")
 
@@ -165,9 +165,9 @@ class TestDomainCheckListView:
         }
 
     def test_get__orders_by_tier_then_most_recent(self, client):
-        make_check(name="broken.example", penalty=4)
-        backdate(make_check(name="older.example", penalty=0), hours=1)
-        make_check(name="recent.example", penalty=0)
+        create_check(name="broken.example", penalty=4)
+        backdate(create_check(name="older.example", penalty=0), hours=1)
+        create_check(name="recent.example", penalty=0)
 
         response = client.get("/domain-check/")
 
@@ -184,7 +184,7 @@ class TestDomainCheckListView:
 
     def test_get__paginates(self, client):
         for index in range(51):
-            make_check(name=f"domain{index}.example")
+            create_check(name=f"domain{index}.example")
 
         response = client.get("/domain-check/?page=2")
 
@@ -210,7 +210,7 @@ class TestDomainCheckSubmitView:
 
     @pytest.mark.django_db
     def test_post__keeps_a_fresh_result(self, client, queue):
-        make_check()
+        create_check()
 
         response = client.post("/domain-check/submit", {"name": "example.com"})
 
@@ -221,7 +221,7 @@ class TestDomainCheckSubmitView:
 
     @pytest.mark.django_db
     def test_post__queues_a_stale_result(self, client, queue):
-        backdate(make_check(), days=2)
+        backdate(create_check(), days=2)
 
         client.post("/domain-check/submit", {"name": "example.com"})
 
@@ -252,7 +252,7 @@ class TestDomainCheckSubmitView:
 @pytest.mark.django_db
 class TestDomainCheckDetailView:
     def test_get__renders_a_complete_check(self, client):
-        make_full_check()
+        create_full_check()
 
         response = client.get("/domain-check/example.com/")
 
@@ -274,7 +274,7 @@ class TestDomainCheckDetailView:
         assert "Fix:" in content
 
     def test_get__sets_a_single_line_title(self, client):
-        make_check()
+        create_check()
 
         response = client.get("/domain-check/example.com/")
 
@@ -282,7 +282,7 @@ class TestDomainCheckDetailView:
         assert title == "example.com email authentication: tier S | relay"
 
     def test_get__nofollows_the_login_only_monitor_link(self, client):
-        make_check()
+        create_check()
 
         response = client.get("/domain-check/example.com/")
 
@@ -292,9 +292,9 @@ class TestDomainCheckDetailView:
         )
 
     def test_get__renders_a_markdown_hint(self, client):
-        make_check(
+        create_check(
             checks=[
-                make_row(
+                create_row(
                     "mx",
                     "MX",
                     "partial",
@@ -319,9 +319,9 @@ class TestDomainCheckDetailView:
         ) in content
 
     def test_get__escapes_raw_html_in_a_markdown_hint(self, client):
-        make_check(
+        create_check(
             checks=[
-                make_row(
+                create_row(
                     "dmarc",
                     "DMARC",
                     "fail",
@@ -342,7 +342,7 @@ class TestDomainCheckDetailView:
         assert "_dmarc.&lt;domain&gt;" in response.content.decode()
 
     def test_get__revalidates_with_an_etag(self, client):
-        make_check()
+        create_check()
         etag = client.get("/domain-check/example.com/").headers["ETag"]
 
         response = client.get(
@@ -352,7 +352,7 @@ class TestDomainCheckDetailView:
         assert response.status_code == 304
 
     def test_get__changes_the_etag_when_the_check_changes(self, client):
-        check = make_check()
+        check = create_check()
         etag = client.get("/domain-check/example.com/").headers["ETag"]
         DomainCheck.objects.filter(pk=check.pk).update(
             status=DomainCheck.Status.RUNNING,
@@ -367,16 +367,16 @@ class TestDomainCheckDetailView:
         assert response.headers["ETag"] != etag
 
     def test_get__renders_a_clean_check(self, client):
-        make_check()
+        create_check()
 
         response = client.get("/domain-check/example.com/")
 
         assert "All checks pass." in response.content.decode()
 
     def test_get__renders_a_single_issue(self, client):
-        make_check(
+        create_check(
             checks=[
-                make_row(
+                create_row(
                     "mx",
                     "MX",
                     "partial",
@@ -393,7 +393,7 @@ class TestDomainCheckDetailView:
         "status", [DomainCheck.Status.PENDING, DomainCheck.Status.RUNNING]
     )
     def test_get__polls_a_running_check(self, client, status):
-        make_check(status=status)
+        create_check(status=status)
 
         response = client.get("/domain-check/example.com/")
 
@@ -403,7 +403,7 @@ class TestDomainCheckDetailView:
         assert 2 <= response.context["refresh_secs"] <= 4
 
     def test_get__renders_a_failed_check(self, client):
-        make_check(status=DomainCheck.Status.FAILED)
+        create_check(status=DomainCheck.Status.FAILED)
 
         response = client.get("/domain-check/example.com/")
 
@@ -413,7 +413,7 @@ class TestDomainCheckDetailView:
         assert "The last check failed." in response.content.decode()
 
     def test_get__redirects_to_the_canonical_name(self, client):
-        make_check()
+        create_check()
 
         response = client.get("/domain-check/EXAMPLE.com/")
 
@@ -421,7 +421,7 @@ class TestDomainCheckDetailView:
         assert response.headers["Location"] == "/domain-check/example.com/"
 
     def test_get__redirects_an_idn_name(self, client):
-        make_check(name="xn--mnich-kva.com")
+        create_check(name="xn--mnich-kva.com")
 
         response = client.get(f"/domain-check/{quote('münich.com')}/")
 
@@ -434,7 +434,7 @@ class TestDomainCheckDetailView:
         assert response.headers["Location"] == "/domain-check/?name=example.com"
 
     def test_post__requires_login(self, client, queue):
-        make_check()
+        create_check()
 
         response = client.post("/domain-check/example.com/")
 
@@ -448,7 +448,7 @@ class TestDomainCheckDetailView:
         "status", [DomainCheck.Status.PENDING, DomainCheck.Status.RUNNING]
     )
     def test_post__leaves_a_running_check_alone(self, admin_client, queue, status):
-        make_check(status=status)
+        create_check(status=status)
 
         response = admin_client.post("/domain-check/example.com/")
 
@@ -457,7 +457,7 @@ class TestDomainCheckDetailView:
         assert DomainCheck.objects.get().status == status
 
     def test_post__restarts_a_complete_check(self, admin_client, queue):
-        check = make_full_check()
+        check = create_full_check()
 
         response = admin_client.post("/domain-check/example.com/")
 
@@ -468,7 +468,7 @@ class TestDomainCheckDetailView:
         assert response.headers["Location"] == "/domain-check/example.com/"
 
     def test_post__restarts_a_failed_check(self, admin_client, queue):
-        check = make_check(status=DomainCheck.Status.FAILED)
+        check = create_check(status=DomainCheck.Status.FAILED)
 
         admin_client.post("/domain-check/example.com/")
 
@@ -478,9 +478,9 @@ class TestDomainCheckDetailView:
 
 
 @pytest.mark.django_db
-class TestDomainCheckOgImageView:
+class TestDomainCheckOpenGraphImageView:
     def test_get__renders_a_png(self, client):
-        make_check()
+        create_check()
 
         response = client.get("/domain-check/example.com/og.png")
 
@@ -489,14 +489,14 @@ class TestDomainCheckOgImageView:
         assert response.content.startswith(b"\x89PNG\r\n\x1a\n")
 
     def test_get__sets_the_cache_headers(self, client):
-        make_check()
+        create_check()
 
         response = client.get("/domain-check/example.com/og.png")
 
         assert response.headers["Cache-Control"] == "public, max-age=60, s-maxage=300"
 
     def test_get__serves_the_cached_card(self, client):
-        check = make_check()
+        check = create_check()
         cache.set(
             f"domain_check:open_graph:example.com:testserver:"
             f"{int(check.modified_at.timestamp())}",
@@ -508,7 +508,7 @@ class TestDomainCheckOgImageView:
         assert response.content == b"cached card"
 
     def test_get__stores_the_card(self, client):
-        check = make_check()
+        check = create_check()
 
         response = client.get("/domain-check/example.com/og.png")
 
@@ -521,7 +521,7 @@ class TestDomainCheckOgImageView:
         )
 
     def test_get__canonicalizes_the_name(self, client):
-        make_check()
+        create_check()
 
         response = client.get("/domain-check/EXAMPLE.com/og.png")
 
@@ -538,7 +538,7 @@ class TestInvalidNames:
         assert response.status_code == 302
         assert response.headers["Location"] == "/domain-check/?name=%E2%9D%A4"
 
-    def test_og_image__rejects_an_invalid_name(self, client):
+    def test_open_graph_image__rejects_an_invalid_name(self, client):
         response = client.get(f"/domain-check/{quote('❤')}/og.png")
 
         assert response.status_code == 404
@@ -547,7 +547,7 @@ class TestInvalidNames:
 @pytest.mark.django_db
 class TestDomainCheckMonitorView:
     def test_get__requires_login(self, client):
-        make_check()
+        create_check()
 
         response = client.get("/domain-check/example.com/monitor")
 
@@ -562,7 +562,7 @@ class TestDomainCheckMonitorView:
         assert response.status_code == 404
 
     def test_get__sends_an_orgless_user_to_create_one(self, client, queue):
-        make_check()
+        create_check()
         client.force_login(User.objects.create_user(username="carol"))
 
         response = client.get("/domain-check/example.com/monitor")
@@ -577,7 +577,7 @@ class TestDomainCheckMonitorView:
     def test_get__offers_the_org_picker_for_several_orgs(
         self, admin_client, user, org, queue
     ):
-        make_check()
+        create_check()
         Membership.objects.create(
             org=Organization.objects.create(slug="second"), user=user
         )
@@ -592,7 +592,7 @@ class TestDomainCheckMonitorView:
         assert queue.calls == []
 
     def test_get__monitors_the_only_org(self, admin_client, org, queue):
-        make_check()
+        create_check()
 
         response = admin_client.get("/domain-check/example.com/monitor")
 
@@ -611,7 +611,7 @@ class TestDomainCheckMonitorView:
         assert queue.calls == [{"name": "example.com"}]
 
     def test_post__requires_login(self, client, queue):
-        make_check()
+        create_check()
 
         response = client.post("/domain-check/example.com/monitor")
 
@@ -621,7 +621,7 @@ class TestDomainCheckMonitorView:
     def test_post__rejects_an_org_the_user_does_not_belong_to(
         self, admin_client, org, write_org, queue
     ):
-        make_check()
+        create_check()
 
         response = admin_client.post(
             "/domain-check/example.com/monitor", {"org": write_org.slug}
@@ -633,7 +633,7 @@ class TestDomainCheckMonitorView:
 
     def test_post__rejects_the_platform_domain(self, admin_client, org, queue):
         platform = canonicalize_domain_name(settings.PLATFORM_DOMAIN)
-        check = make_check(name=platform)
+        check = create_check(name=platform)
 
         response = admin_client.post(
             f"/domain-check/{platform}/monitor", {"org": org.slug}
@@ -647,7 +647,7 @@ class TestDomainCheckMonitorView:
         assert not Domain.objects.filter(org=org, name=platform).exists()
 
     def test_post__reports_the_rejection_of_the_domain(self, admin_client, org, queue):
-        check = make_check(name="printer.open.localhost")
+        check = create_check(name="printer.open.localhost")
 
         response = admin_client.post(
             "/domain-check/printer.open.localhost/monitor", {"org": org.slug}
@@ -684,7 +684,7 @@ class TestDomainCheckMonitorView:
         assert queue.calls == []
 
     def test_post__creates_and_monitors_a_new_domain(self, admin_client, org, queue):
-        make_check()
+        create_check()
 
         response = admin_client.post(
             "/domain-check/example.com/monitor", {"org": org.slug}

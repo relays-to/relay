@@ -90,15 +90,15 @@
             <div aria-labelledby="org-switcher-trigger" id="org-switcher-menu" role="menu">
               <div role="group">
                 <div role="heading">{% translate "switch organization"|capfirst %}</div>
-                {% for o in user_orgs %}
+                {% for organization in user_orgs %}
                   <div
                     role="menuitem"
-                    data-value="{{ o.slug }}"
-                    {% if o.slug == current_org.slug %}data-checked{% endif %}
+                    data-value="{{ organization.slug }}"
+                    {% if organization.slug == current_org.slug %}data-checked{% endif %}
                   >
-                    <a href="{% url 'accounts:org-home' o.slug %}" class="w-full">
-                      <span class="grow">{{ o.slug }}</span>
-                      {% if o.slug == current_org.slug %}
+                    <a href="{% url 'accounts:org-home' organization.slug %}" class="w-full">
+                      <span class="grow">{{ organization.slug }}</span>
+                      {% if organization.slug == current_org.slug %}
                         {% tabler name="check" size="3.5" %}
                       {% endif %}
                     </a>

@@ -10,7 +10,7 @@ from django.db import models
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
-from abstract.email_utils import decode_payload
+from abstract.email_message import decode_payload
 from abstract.models import FetchPeersManager, TimeStamped, Timing
 from kms.models import Certificate
 from services.email.tls import parse_peer_certificates
@@ -18,13 +18,12 @@ from services.email.tls import parse_peer_certificates
 
 def create_raw_body_path(instance, filename: str) -> str:
     """Return the storage path of a message body."""
-    # The primary key is the parent link on multi-table inheritance children
-    # and is unset while the body is written, so read the message ID instead.
+    # The parent link is unset during the upload, so read the message ID.
     return f"messages/{instance.id}.eml"
 
 
 class Message(TimeStamped):
-    """Base class for inbound and outbound email messages."""
+    """An inbound or outbound email message."""
 
     url_name: str
     """URL pattern name of the concrete subclass detail view in its own app."""
@@ -106,8 +105,7 @@ class Message(TimeStamped):
         ],
         help_text=_("rspamd action assigned to the message."),
     )
-    # Values mirror services.email.spam.client.VirusAction. The client is a
-    # shared module that must not import this app, so both sides keep the list.
+    # Mirror services.email.spam.client.VirusAction, which cannot import this app.
     virus_action = models.TextField(
         _("virus action"),
         blank=True,
@@ -210,8 +208,7 @@ class Message(TimeStamped):
     @property
     def status_badge_variant(self) -> str:
         """Return the basecoat badge variant for the status."""
-        status_class = self.content_type.model_class().Status
-        return status_class(self.status).badge_variant
+        return self.content_type.model_class().Status(self.status).badge_variant
 
     @property
     def spam_badge_variant(self) -> str:
@@ -314,8 +311,7 @@ class Message(TimeStamped):
             self.raw_body.seek(0)
             return message_from_bytes(self.raw_body.read())
         except FileNotFoundError, ValueError:
-            # FieldFile raises ValueError when no file is associated (empty
-            # name), e.g. pruned or fixture-only rows.
+            # FieldFile raises ValueError with an empty name, e.g. pruned rows.
             return message_from_bytes(b"body pruned")
 
     def raw_bytes(self) -> bytes:
@@ -425,18 +421,6 @@ class Message(TimeStamped):
         return "\n".join(f"{name}: {value}" for name, value in self.parsed_headers)
 
 
-TIMELINE_COLORS = {
-    "submitted": "var(--color-chart-blue)",
-    "received": "var(--color-chart-blue)",
-    "sent": "var(--color-chart-green)",
-    "retry": "var(--color-chart-yellow)",
-    "soft_bounced": "var(--color-chart-yellow)",
-    "failed": "var(--color-chart-red)",
-    "bounced": "var(--color-chart-red)",
-    "sandboxed": "var(--color-chart-gray)",
-}
-
-
 class Transmission(Timing):
     """
     Track a single SMTP leg of a message.
@@ -445,6 +429,17 @@ class Transmission(Timing):
     outgoing message starts with the submission to relay's MSA and can
     gain multiple delivery transmissions (for example, retry attempts).
     """
+
+    TIMELINE_COLORS = {
+        "submitted": "var(--color-chart-blue)",
+        "received": "var(--color-chart-blue)",
+        "sent": "var(--color-chart-green)",
+        "retry": "var(--color-chart-yellow)",
+        "soft_bounced": "var(--color-chart-yellow)",
+        "failed": "var(--color-chart-red)",
+        "bounced": "var(--color-chart-red)",
+        "sandboxed": "var(--color-chart-gray)",
+    }
 
     class Status(models.TextChoices):
         RECEIVED = "received", _("received")
@@ -545,13 +540,13 @@ class Transmission(Timing):
             self.finish_span(exc_type, exc_value, traceback)
 
     @classmethod
-    def tls_session_fields(cls, ssl):
+    def tls_session_fields(cls, tls):
         """Return the TLS field values negotiated for an SMTP session."""
-        ssl_object = ssl.get("ssl_object") if isinstance(ssl, dict) else None
-        cipher = ssl_object.cipher() if ssl_object else None
-        if isinstance(ssl, dict):
+        tls_object = tls.get("ssl_object") if isinstance(tls, dict) else None
+        cipher = tls_object.cipher() if tls_object else None
+        if isinstance(tls, dict):
             tls_mode = cls.TlsMode.STARTTLS
-        elif ssl:
+        elif tls:
             tls_mode = cls.TlsMode.TLS
         else:
             tls_mode = cls.TlsMode.PLAINTEXT
@@ -560,20 +555,20 @@ class Transmission(Timing):
             "tls_version": cipher[1] if cipher else "",
             "tls_cipher": cipher[0] if cipher else "",
             "tls_certificate": (
-                Certificate.store_presented_chain(parse_peer_certificates(ssl_object))
-                if ssl_object
+                Certificate.store_presented_chain(parse_peer_certificates(tls_object))
+                if tls_object
                 else None
             ),
         }
 
     @classmethod
-    def record_submission(cls, ssl, started_at, client_ip=None):
+    def record_submission(cls, tls, started_at, client_ip=None):
         """Return the unpersisted submission transmission for a message."""
         return cls(
             status=cls.Status.SUBMITTED,
             code=250,
             output="250 OK",
-            **cls.tls_session_fields(ssl),
+            **cls.tls_session_fields(tls),
             remote_ip_address=client_ip,
             started_at=started_at,
         )
@@ -581,7 +576,7 @@ class Transmission(Timing):
     @classmethod
     def record_reception(
         cls,
-        ssl,
+        tls,
         started_at,
         client_ip=None,
         local_ip=None,
@@ -590,7 +585,7 @@ class Transmission(Timing):
         """Return the unpersisted reception transmission for a message."""
         return cls(
             status=cls.Status.RECEIVED,
-            **cls.tls_session_fields(ssl),
+            **cls.tls_session_fields(tls),
             local_ip_address=local_ip or None,
             remote_ip_address=client_ip or None,
             remote_host=remote_host,
@@ -628,7 +623,7 @@ class Transmission(Timing):
         )
         return {
             "name": self.label,
-            "color": TIMELINE_COLORS[self.status],
+            "color": self.TIMELINE_COLORS[self.status],
             "start": int(self.started_at.timestamp() * 1000),
             "end": int(self.finished_at.timestamp() * 1000),
             "ips": (

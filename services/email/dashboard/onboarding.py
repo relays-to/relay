@@ -7,23 +7,23 @@ from django.utils.translation import gettext_lazy as _
 from domains.models import Domain
 from services.email.msa.models import MsaCredential, OutgoingMessage
 
-# Reminders land at 09:00 project time; weekend landings move to Monday.
+# Reminders land at 09:00 project time. Weekend landings move to Monday.
 SEND_HOUR = 9
 
 
-def send_time(start: dt.datetime, offset: dt.timedelta) -> dt.datetime:
-    """Return the 09:00 weekday that is `offset` after `start`."""
+def calculate_send_time(start_at: dt.datetime, offset: dt.timedelta) -> dt.datetime:
+    """Return the 09:00 weekday that is `offset` after `start_at`."""
     if not offset:
-        return start
-    moment = (timezone.localtime(start) + offset).replace(
+        return start_at
+    send_at = (timezone.localtime(start_at) + offset).replace(
         hour=SEND_HOUR,
         minute=0,
         second=0,
         microsecond=0,
     )
-    while moment.weekday() >= 5:
-        moment += dt.timedelta(days=1)
-    return moment
+    while send_at.weekday() >= 5:
+        send_at += dt.timedelta(days=1)
+    return send_at
 
 
 class OnboardingStage(models.TextChoices):
@@ -33,7 +33,7 @@ class OnboardingStage(models.TextChoices):
     LAST_REMINDER = "last-reminder", _("last reminder")
 
 
-# Delay after sign-up; each mail is due on its own day.
+# Delay after sign-up. Each mail is due on its own day.
 SEND_OFFSETS = {
     OnboardingStage.WELCOME: dt.timedelta(0),
     OnboardingStage.FIRST_REMINDER: dt.timedelta(days=2),
@@ -79,11 +79,11 @@ def get_onboarding_state(org) -> dict:
     }
 
 
-def get_email_context(org, request) -> dict:
+def get_onboarding_context(org, request) -> dict:
     """Return the onboarding state, reusing the request's cached copy."""
     try:
-        context = request.email_context
+        context = request.onboarding_context
     except AttributeError:
         context = get_onboarding_state(org)
-        request.email_context = context
+        request.onboarding_context = context
     return context

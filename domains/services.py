@@ -1,4 +1,4 @@
-"""DNS verification services. Validates NS delegation and DMARC on root domain."""
+"""DNS verification services. Validates nameserver delegation and DMARC."""
 
 from functools import partial
 
@@ -29,16 +29,21 @@ CHECK_ERRORS = {
 
 def verify_nameserver_delegation(domain):
     try:
-        ns_records = dns.resolver.resolve(domain.sender_domain, "NS")
+        nameserver_records = dns.resolver.resolve(domain.sender_domain, "NS")
     except dns.exception.DNSException:
         return False
-    our_ns = {ns.rstrip(".").lower() for ns in settings.DNS_NS_NAMESERVERS}
-    their_ns = {str(r.target).rstrip(".").lower() for r in ns_records}
+    our_nameservers = {
+        nameserver.rstrip(".").lower() for nameserver in settings.DNS_NS_NAMESERVERS
+    }
+    their_nameservers = {
+        str(record.target).rstrip(".").lower() for record in nameserver_records
+    }
     # A chased CNAME answers with the target's records, so the owner name of
     # the answer is what proves a zone cut, and the nameserver set alone does not.
     return (
-        str(ns_records.rrset.name).rstrip(".").lower() == domain.sender_domain.lower()
-        and our_ns == their_ns
+        str(nameserver_records.rrset.name).rstrip(".").lower()
+        == domain.sender_domain.lower()
+        and our_nameservers == their_nameservers
     )
 
 
@@ -65,10 +70,10 @@ def check_dmarc(domain):
         if separator:
             tags[name.strip().lower()] = value.strip()
 
-    def parse_reporting_addresses(tag):
+    def parse_reporting_addresses(tag_name):
         return {
             uri.strip().split("!", 1)[0].lower()
-            for uri in tags.get(tag, "").split(",")
+            for uri in tags.get(tag_name, "").split(",")
             if uri.strip()
         }
 
@@ -85,8 +90,11 @@ def check_spf(domain):
         txt_records = dns.resolver.resolve(domain.name, "TXT")
         return any(
             domain.sender_domain
-            in "".join(s.decode() if isinstance(s, bytes) else s for s in r.strings)
-            for r in txt_records
+            in "".join(
+                string.decode() if isinstance(string, bytes) else string
+                for string in record.strings
+            )
+            for record in txt_records
         )
     except dns.exception.DNSException:
         return False
@@ -199,19 +207,19 @@ def verify_domain_dns(domain):
         "tls_rpt": check_tls_rpt,
     } | {field: partial(check_dkim_cname, field=field) for field in domain.dkim_cnames}
 
-    for field, check_fn in checks.items():
+    for field, check_function in checks.items():
         try:
-            ok = check_fn(domain)
+            passed = check_function(domain)
             setattr(
                 domain,
                 f"{field}_status",
-                Domain.Status.OK if ok else Domain.Status.ERROR,
+                Domain.Status.OK if passed else Domain.Status.ERROR,
             )
             setattr(
                 domain,
                 f"{field}_error",
                 ""
-                if ok
+                if passed
                 else CHECK_ERRORS.get(
                     field,
                     _("%(name)s record not found or incorrect.")

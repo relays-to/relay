@@ -4,20 +4,14 @@ from django.db.models import Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
-from abstract.charts import CHART_DAYS, build_chart_data
+from abstract.charts import ChartData
 
 from .models import DmarcRecord, DmarcReport
 
-DMARC_CHART_COLORS = {
-    "none": "var(--color-chart-green)",
-    "quarantine": "var(--color-chart-yellow)",
-    "reject": "var(--color-chart-red)",
-}
 
-
-def build_dmarc_chart(org):
+def create_dmarc_chart(org):
     """Return chart data for DMARC message counts grouped by disposition."""
-    start = timezone.localdate() - dt.timedelta(days=CHART_DAYS - 1)
+    start = timezone.localdate() - dt.timedelta(days=ChartData.DAYS - 1)
     rows = (
         DmarcRecord.objects.filter(
             report__org=org,
@@ -27,10 +21,14 @@ def build_dmarc_chart(org):
         .values("day", "disposition")
         .annotate(count=Sum("count"))
     )
-    return build_chart_data(
+    return ChartData.create(
         rows,
         list(DmarcReport.Disposition),
-        DMARC_CHART_COLORS,
+        {
+            "none": "var(--color-chart-green)",
+            "quarantine": "var(--color-chart-yellow)",
+            "reject": "var(--color-chart-red)",
+        },
         start,
         "disposition",
     )

@@ -5,7 +5,7 @@ from email import message_from_bytes
 from abnf import ParseError
 from abnf.grammars.rfc5322 import Rule
 
-from abstract.email_utils import extract_part_text
+from abstract.email_message import extract_part_text
 
 FIELD_NAME_RULE = Rule("field-name")
 MAX_FIELD_NAME_LENGTH = 255
@@ -36,13 +36,13 @@ def parse_fbl(raw_bytes):
     Feedback-Type defaults to "abuse" when absent or unrecognized. Raises
     `NoArfFeedbackError` if the message contains no feedback-report content.
     """
-    msg = message_from_bytes(raw_bytes)
+    message = message_from_bytes(raw_bytes)
     report_data = {
         "feedback_type": "abuse",
         "user_agent": "",
         "version": "",
-        "reporting_org": msg.get("From", ""),
-        "reporting_email": msg.get("From", ""),
+        "reporting_org": message.get("From", ""),
+        "reporting_email": message.get("From", ""),
         "source_ip_address": "",
         "arrival_at": None,
         "original_mail_from": "",
@@ -52,7 +52,7 @@ def parse_fbl(raw_bytes):
         "original_headers": "",
     }
 
-    for part in msg.walk():
+    for part in message.walk():
         match part.get_content_type():
             case "message/feedback-report":
                 if body := extract_part_text(part):

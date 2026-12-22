@@ -83,7 +83,7 @@ class TestGenerateRsaPrivateKey:
         )
 
 
-class TestDomainPropertiesNoDb:
+class TestDomainPropertiesWithoutDatabase:
     def test_sender_domain__appends_prefix(self):
         assert Domain(name="example.com").sender_domain == "mail.relay.example.com"
 

@@ -14,17 +14,17 @@ from services.email.dmarc.parser import (
 )
 
 
-def make_report_email(xml_bytes, filename="report.xml.gz"):
-    msg = EmailMessage()
-    msg["Subject"] = "DMARC Report"
-    msg["From"] = "reporter@example.com"
-    msg["To"] = "dmarc@example.com"
-    msg.set_content("DMARC aggregate report")
-    compressed = gzip.compress(xml_bytes)
-    msg.add_attachment(
-        compressed, maintype="application", subtype="gzip", filename=filename
+def create_report_email(xml_bytes, filename="report.xml.gz"):
+    message = EmailMessage()
+    message["Subject"] = "DMARC Report"
+    message["From"] = "reporter@example.com"
+    message["To"] = "dmarc@example.com"
+    message.set_content("DMARC aggregate report")
+    compressed_xml = gzip.compress(xml_bytes)
+    message.add_attachment(
+        compressed_xml, maintype="application", subtype="gzip", filename=filename
     )
-    return msg.as_bytes()
+    return message.as_bytes()
 
 
 SAMPLE_XML = b"""<?xml version="1.0"?>
@@ -77,11 +77,11 @@ SAMPLE_XML = b"""<?xml version="1.0"?>
 class TestParseDmarcXml:
     def test_parse_dmarc_xml__extracts_metadata(self):
         result = parse_dmarc_xml(SAMPLE_XML)
-        meta = result["metadata"]
-        assert meta["reporting_org"] == "google.com"
-        assert meta["report_id"] == "1234567890"
-        assert meta["begin_at"] is not None
-        assert meta["end_at"] is not None
+        metadata = result["metadata"]
+        assert metadata["reporting_org"] == "google.com"
+        assert metadata["report_id"] == "1234567890"
+        assert metadata["begin_at"] is not None
+        assert metadata["end_at"] is not None
 
     def test_parse_dmarc_xml__extracts_records(self):
         result = parse_dmarc_xml(SAMPLE_XML)
@@ -138,18 +138,18 @@ class TestParseDmarcRecord:
 
 class TestParseArf:
     def test_parse_arf__raises_on_no_feedback_report(self):
-        msg = EmailMessage()
-        msg["Subject"] = "Not a report"
-        msg.set_content("Just a regular email")
+        message = EmailMessage()
+        message["Subject"] = "Not a report"
+        message.set_content("Just a regular email")
         with pytest.raises(NoArfFeedbackError):
-            parse_arf(msg.as_bytes())
+            parse_arf(message.as_bytes())
 
     def test_parse_arf__extracts_feedback_fields(self):
-        msg = EmailMessage()
-        msg["Subject"] = "RUF Report"
-        msg["From"] = "reporter@example.com"
-        msg.set_content("This is a report")
-        msg.add_attachment(
+        message = EmailMessage()
+        message["Subject"] = "RUF Report"
+        message["From"] = "reporter@example.com"
+        message.set_content("This is a report")
+        message.add_attachment(
             b"Feedback-Type: auth-failure\n"
             b"Source-IP: 10.0.0.1\n"
             b"Original-Mail-From: sender@evil.com\n"
@@ -158,75 +158,75 @@ class TestParseArf:
             maintype="message",
             subtype="feedback-report",
         )
-        msg.add_attachment(
+        message.add_attachment(
             b"From: sender@evil.com\r\nTo: victim@example.com\r\n",
             maintype="text",
             subtype="rfc822-headers",
         )
-        result = parse_arf(msg.as_bytes())
+        result = parse_arf(message.as_bytes())
         assert result["source_ip_address"] == "10.0.0.1"
         assert result["original_mail_from"] == "sender@evil.com"
         assert result["delivery_result"] == "policy"
         assert "From: sender@evil.com" in result["original_headers"]
 
-    def test_parse_arf__parses_rfc3339_arrival_date(self):
-        msg = EmailMessage()
-        msg["Subject"] = "RUF Report"
-        msg["From"] = "reporter@example.com"
-        msg.set_content("This is a report")
-        msg.add_attachment(
+    def test_parse_arf__parses_rfc3339_arrival_at(self):
+        message = EmailMessage()
+        message["Subject"] = "RUF Report"
+        message["From"] = "reporter@example.com"
+        message.set_content("This is a report")
+        message.add_attachment(
             b"Feedback-Type: auth-failure\n"
             b"Source-IP: 10.0.0.1\n"
             b"Arrival-Date: 2026-01-15T10:30:00Z\n",
             maintype="message",
             subtype="feedback-report",
         )
-        result = parse_arf(msg.as_bytes())
+        result = parse_arf(message.as_bytes())
         assert result["arrival_at"] == dt.datetime(2026, 1, 15, 10, 30, tzinfo=dt.UTC)
 
-    def test_parse_arf__ignores_invalid_arrival_date(self):
-        msg = EmailMessage()
-        msg["Subject"] = "RUF Report"
-        msg["From"] = "reporter@example.com"
-        msg.set_content("This is a report")
-        msg.add_attachment(
+    def test_parse_arf__keeps_arrival_at_none_for_invalid_value(self):
+        message = EmailMessage()
+        message["Subject"] = "RUF Report"
+        message["From"] = "reporter@example.com"
+        message.set_content("This is a report")
+        message.add_attachment(
             b"Feedback-Type: auth-failure\n"
             b"Source-IP: 10.0.0.1\n"
             b"Arrival-Date: not-a-date\n",
             maintype="message",
             subtype="feedback-report",
         )
-        result = parse_arf(msg.as_bytes())
+        result = parse_arf(message.as_bytes())
         assert result["arrival_at"] is None
         assert result["source_ip_address"] == "10.0.0.1"
 
     def test_parse_arf__keeps_default_delivery_result_for_unknown_value(self):
-        msg = EmailMessage()
-        msg["Subject"] = "RUF Report"
-        msg["From"] = "reporter@example.com"
-        msg.set_content("This is a report")
-        msg.add_attachment(
+        message = EmailMessage()
+        message["Subject"] = "RUF Report"
+        message["From"] = "reporter@example.com"
+        message.set_content("This is a report")
+        message.add_attachment(
             b"Feedback-Type: auth-failure\n"
             b"Source-IP: 10.0.0.1\n"
             b"Delivery-Result: something-weird\n",
             maintype="message",
             subtype="feedback-report",
         )
-        result = parse_arf(msg.as_bytes())
+        result = parse_arf(message.as_bytes())
         assert result["delivery_result"] == "other"
 
     def test_parse_arf__skips_empty_and_unparseable_parts(self):
-        msg = EmailMessage()
-        msg["Subject"] = "RUF Report"
-        msg["From"] = "reporter@example.com"
-        msg.set_content("This is a report")
-        msg.add_attachment(b"", maintype="message", subtype="feedback-report")
-        msg.add_attachment(
+        message = EmailMessage()
+        message["Subject"] = "RUF Report"
+        message["From"] = "reporter@example.com"
+        message.set_content("This is a report")
+        message.add_attachment(b"", maintype="message", subtype="feedback-report")
+        message.add_attachment(
             b"not a header line\nSource-IP: 10.0.0.7\n",
             maintype="message",
             subtype="feedback-report",
         )
-        msg.add_attachment(b"", maintype="text", subtype="rfc822-headers")
-        result = parse_arf(msg.as_bytes())
+        message.add_attachment(b"", maintype="text", subtype="rfc822-headers")
+        result = parse_arf(message.as_bytes())
         assert result["source_ip_address"] == "10.0.0.7"
         assert result["original_headers"] == ""

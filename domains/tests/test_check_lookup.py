@@ -12,7 +12,7 @@ from conftest import StubResolver
 from domains.check.lookup import Answer, AsnRecord, Lookup, MxLookup, MxRecord
 
 
-def record(text, record_type):
+def create_record(text, record_type):
     return dns.rdata.from_text(dns.rdataclass.IN, record_type, text)
 
 
@@ -51,7 +51,7 @@ class TestRenderRecord:
     def test_render_record__joins_txt_strings(self):
         assert (
             Lookup.render_record(
-                record('"hello" "world"', dns.rdatatype.TXT), dns.rdatatype.TXT
+                create_record('"hello" "world"', dns.rdatatype.TXT), dns.rdatatype.TXT
             )
             == "helloworld"
         )
@@ -59,21 +59,23 @@ class TestRenderRecord:
     def test_render_record__prefixes_an_mx_with_its_preference(self):
         assert (
             Lookup.render_record(
-                record("10 mx.example.com.", dns.rdatatype.MX), dns.rdatatype.MX
+                create_record("10 mx.example.com.", dns.rdatatype.MX), dns.rdatatype.MX
             )
             == "10 mx.example.com"
         )
 
     def test_render_record__returns_a_plain_address(self):
         assert (
-            Lookup.render_record(record("192.0.2.1", dns.rdatatype.A), dns.rdatatype.A)
+            Lookup.render_record(
+                create_record("192.0.2.1", dns.rdatatype.A), dns.rdatatype.A
+            )
             == "192.0.2.1"
         )
 
     def test_render_record__returns_an_ipv6_address(self):
         assert (
             Lookup.render_record(
-                record("2001:db8::1", dns.rdatatype.AAAA), dns.rdatatype.AAAA
+                create_record("2001:db8::1", dns.rdatatype.AAAA), dns.rdatatype.AAAA
             )
             == "2001:db8::1"
         )
@@ -81,7 +83,8 @@ class TestRenderRecord:
     def test_render_record__falls_back_to_the_text_form(self):
         assert (
             Lookup.render_record(
-                record("target.example.com.", dns.rdatatype.CNAME), dns.rdatatype.CNAME
+                create_record("target.example.com.", dns.rdatatype.CNAME),
+                dns.rdatatype.CNAME,
             )
             == "target.example.com."
         )
@@ -199,7 +202,7 @@ class TestAccessors:
 
         mx = lookup.mx("example.com")
 
-        assert mx.null
+        assert mx.is_null
         assert mx.records == (MxRecord(0, ""),)
 
     def test_mx__returns_the_exchanges(self, lookup, dns_resolver):

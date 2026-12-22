@@ -18,7 +18,7 @@ from . import resolver
 from .forms import DomainCreateForm, DomainMtaStsForm
 from .models import Domain, DomainCheck, canonicalize_domain_name
 from .services import verify_domain_dns
-from .zonefile import build_zone_file
+from .zonefile import ZoneFile
 
 
 class DomainListView(OrganizationScopedView, ConditionalGetListMixin, generic.ListView):
@@ -131,7 +131,7 @@ class DomainZoneFileView(OrganizationScopedView, generic.View):
         )
         platform = request.get_host().split(":")[0]
         try:
-            content = build_zone_file(
+            content = ZoneFile.create(
                 domain,
                 group,
                 nameservers=[f"ns1.{platform}", f"ns2.{platform}"],
@@ -169,7 +169,7 @@ class DomainVerifyView(OrganizationScopedView, generic.View):
             (label, domain.checks_passing(fields), len(fields))
             for label, fields in self.TIERS
         ]
-        unfinished = next(
+        pending_tier = next(
             (
                 (label, passing, total)
                 for label, passing, total in tiers
@@ -177,7 +177,7 @@ class DomainVerifyView(OrganizationScopedView, generic.View):
             ),
             None,
         )
-        match unfinished:
+        match pending_tier:
             case None:
                 messages.success(request, _("Verification passed: every check passes."))
             case (label, 0, _):
@@ -225,9 +225,9 @@ class MtaStsPolicyView(generic.DetailView):
 
     def get_object(self, queryset=None):
         host = self.request.META.get("HTTP_HOST", "").split(":")[0].lower()
-        name = host.removeprefix("mta-sts.")
+        domain_name = host.removeprefix("mta-sts.")
         try:
-            return Domain.objects.root_for(name, include_managed=True)
+            return Domain.objects.root_for(domain_name, include_managed=True)
         except Domain.DoesNotExist:
             raise Http404
 
@@ -250,21 +250,20 @@ class MtaStsAuthorizeView(NoStoreCacheMixin, generic.View):
 
     def get(self, request, *args, **kwargs):
         host = request.GET.get("domain", "")
-        name = host.removeprefix("mta-sts.")
-        match name:
+        domain_name = host.removeprefix("mta-sts.")
+        match domain_name:
             case "":
                 domain = None
             case _:
                 try:
-                    domain = Domain.objects.get(name=name)
+                    domain = Domain.objects.get(name=domain_name)
                 except Domain.DoesNotExist:
                     domain = None
-        # A row below the platform domain bypasses the name validation, so
-        # only relay's own managed domains are valid hosts there.
+        # Rows below the platform domain bypass validation; only managed rows pass.
         platform = canonicalize_domain_name(settings.PLATFORM_DOMAIN)
         authorized = (
             domain is not None
             and host == f"mta-sts.{domain.name}"
-            and (domain.is_managed or not name.endswith(f".{platform}"))
+            and (domain.is_managed or not domain_name.endswith(f".{platform}"))
         )
         return HttpResponse(status=200 if authorized else 403)

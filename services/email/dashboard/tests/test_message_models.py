@@ -13,28 +13,28 @@ from services.email.mta.models import IncomingMessage, TlsReport
 
 def create_outgoing(user, org, status=None):
     domain = Domain.objects.filter(org=org).first()  # noqa: multiple domains per org
-    msg = OutgoingMessage.objects.create(
+    message = OutgoingMessage.objects.create(
         org=org,
         domain=domain,
         rcpt_to="bob@example.com",
         mail_from="alice@example.com",
     )
     if status is not None:
-        msg.status = status
-        msg.save(update_fields=["status"])
-    return msg
+        message.status = status
+        message.save(update_fields=["status"])
+    return message
 
 
-def descendants(model):
+def iter_descendants(model):
     """Yield every concrete descendant of `model`."""
-    for sub in model.__subclasses__():
-        yield sub
-        yield from descendants(sub)
+    for subclass in model.__subclasses__():
+        yield subclass
+        yield from iter_descendants(subclass)
 
 
 def create_incoming(org, status=None):
     domain = Domain.objects.filter(org=org).first()  # noqa: multiple domains per org
-    msg = IncomingMessage.objects.create(
+    message = IncomingMessage.objects.create(
         org=org,
         domain=domain,
         rcpt_to="bob@app.acme.com",
@@ -42,9 +42,9 @@ def create_incoming(org, status=None):
         receiving_domain="app.acme.com",
     )
     if status is not None:
-        msg.status = status
-        msg.save(update_fields=["status"])
-    return msg
+        message.status = status
+        message.save(update_fields=["status"])
+    return message
 
 
 class TestOutgoingMessageStatus:
@@ -87,104 +87,104 @@ class TestIncomingMessageStatus:
 class TestMessage:
     @pytest.mark.django_db
     def test_status_display__outgoing_sent(self, user, org):
-        msg = create_outgoing(user, org, OutgoingMessage.Status.SENT)
-        assert Message.objects.get(pk=msg.pk).status_display == "sent"
+        message = create_outgoing(user, org, OutgoingMessage.Status.SENT)
+        assert Message.objects.get(pk=message.pk).status_display == "sent"
 
     @pytest.mark.django_db
     def test_status_display__outgoing_pending(self, user, org):
-        msg = create_outgoing(user, org)
-        assert Message.objects.get(pk=msg.pk).status_display == "pending"
+        message = create_outgoing(user, org)
+        assert Message.objects.get(pk=message.pk).status_display == "pending"
 
     @pytest.mark.django_db
     def test_status_display__incoming_received(self, org):
-        msg = create_incoming(org)
-        assert Message.objects.get(pk=msg.pk).status_display == "received"
+        message = create_incoming(org)
+        assert Message.objects.get(pk=message.pk).status_display == "received"
 
     @pytest.mark.django_db
     def test_status_display__incoming_webhook_sent(self, org):
-        msg = create_incoming(org, IncomingMessage.Status.WEBHOOK_SENT)
-        assert Message.objects.get(pk=msg.pk).status_display == "webhook sent"
+        message = create_incoming(org, IncomingMessage.Status.WEBHOOK_SENT)
+        assert Message.objects.get(pk=message.pk).status_display == "webhook sent"
 
     @pytest.mark.django_db
     def test_status_badge_variant__outgoing_sent(self, user, org):
-        msg = create_outgoing(user, org, OutgoingMessage.Status.SENT)
-        assert Message.objects.get(pk=msg.pk).status_badge_variant == "success"
+        message = create_outgoing(user, org, OutgoingMessage.Status.SENT)
+        assert Message.objects.get(pk=message.pk).status_badge_variant == "success"
 
     @pytest.mark.django_db
     def test_status_badge_variant__outgoing_bounced(self, user, org):
-        msg = create_outgoing(user, org, OutgoingMessage.Status.BOUNCED)
-        assert Message.objects.get(pk=msg.pk).status_badge_variant == "destructive"
+        message = create_outgoing(user, org, OutgoingMessage.Status.BOUNCED)
+        assert Message.objects.get(pk=message.pk).status_badge_variant == "destructive"
 
     @pytest.mark.django_db
     def test_status_badge_variant__outgoing_pending(self, user, org):
-        msg = create_outgoing(user, org)
-        assert Message.objects.get(pk=msg.pk).status_badge_variant == "outline"
+        message = create_outgoing(user, org)
+        assert Message.objects.get(pk=message.pk).status_badge_variant == "outline"
 
     @pytest.mark.django_db
     def test_status_badge_variant__incoming_received(self, org):
-        msg = create_incoming(org)
-        assert Message.objects.get(pk=msg.pk).status_badge_variant == "success"
+        message = create_incoming(org)
+        assert Message.objects.get(pk=message.pk).status_badge_variant == "success"
 
     @pytest.mark.django_db
     def test_status_badge_variant__incoming_webhook_failed(self, org):
-        msg = create_incoming(org, IncomingMessage.Status.WEBHOOK_FAILED)
-        assert Message.objects.get(pk=msg.pk).status_badge_variant == "destructive"
+        message = create_incoming(org, IncomingMessage.Status.WEBHOOK_FAILED)
+        assert Message.objects.get(pk=message.pk).status_badge_variant == "destructive"
 
     @pytest.mark.django_db
     def test_status_badge_variant__incoming_webhook_sent(self, org):
-        msg = create_incoming(org, IncomingMessage.Status.WEBHOOK_SENT)
-        assert Message.objects.get(pk=msg.pk).status_badge_variant == "success"
+        message = create_incoming(org, IncomingMessage.Status.WEBHOOK_SENT)
+        assert Message.objects.get(pk=message.pk).status_badge_variant == "success"
 
     @pytest.mark.django_db
     def test_kind__outgoing(self, user, org):
-        msg = create_outgoing(user, org)
-        assert Message.objects.get(pk=msg.pk).kind == "outgoingmessage"
+        message = create_outgoing(user, org)
+        assert Message.objects.get(pk=message.pk).kind == "outgoingmessage"
 
     @pytest.mark.django_db
     def test_kind__incoming(self, org):
-        msg = create_incoming(org)
-        assert Message.objects.get(pk=msg.pk).kind == "incomingmessage"
+        message = create_incoming(org)
+        assert Message.objects.get(pk=message.pk).kind == "incomingmessage"
 
     @pytest.mark.django_db
     def test_kind_icon__outgoing(self, user, org):
-        msg = create_outgoing(user, org)
-        assert Message.objects.get(pk=msg.pk).kind_icon == "send"
+        message = create_outgoing(user, org)
+        assert Message.objects.get(pk=message.pk).kind_icon == "send"
 
     @pytest.mark.django_db
     def test_kind_icon__incoming(self, org):
-        msg = create_incoming(org)
-        assert Message.objects.get(pk=msg.pk).kind_icon == "inbox"
+        message = create_incoming(org)
+        assert Message.objects.get(pk=message.pk).kind_icon == "inbox"
 
     @pytest.mark.django_db
-    def test_domain_name__returns_domain_name(self, user, org):
-        msg = create_outgoing(user, org)
-        assert Message.objects.get(pk=msg.pk).domain_name == str(msg.domain)
+    def test_domain_name__outgoing_uses_domain(self, user, org):
+        message = create_outgoing(user, org)
+        assert Message.objects.get(pk=message.pk).domain_name == str(message.domain)
 
     @pytest.mark.django_db
     def test_domain_name__incoming_uses_receiving_domain(self, org):
-        msg = create_incoming(org)
-        assert msg.domain_name == "app.acme.com"
+        message = create_incoming(org)
+        assert message.domain_name == "app.acme.com"
 
     @pytest.mark.django_db
     def test_str__includes_from_to_and_kind(self, user, org):
-        msg = create_outgoing(user, org)
-        rendered = str(Message.objects.get(pk=msg.pk))
+        message = create_outgoing(user, org)
+        rendered = str(Message.objects.get(pk=message.pk))
         assert "alice@example.com" in rendered
         assert "bob@example.com" in rendered
         assert "outgoingmessage" in rendered
 
     @pytest.mark.django_db
     def test_get_absolute_url__outgoing(self, user, org):
-        msg = create_outgoing(user, org)
-        assert str(msg.pk) in Message.objects.get(pk=msg.pk).get_absolute_url()
+        message = create_outgoing(user, org)
+        assert str(message.pk) in Message.objects.get(pk=message.pk).get_absolute_url()
 
     @pytest.mark.django_db
     def test_get_absolute_url__incoming(self, org):
-        msg = create_incoming(org)
-        assert str(msg.pk) in Message.objects.get(pk=msg.pk).get_absolute_url()
+        message = create_incoming(org)
+        assert str(message.pk) in Message.objects.get(pk=message.pk).get_absolute_url()
 
     def test_url_name__resolves_for_every_subclass(self):
-        for model in descendants(Message):
+        for model in iter_descendants(Message):
             url = reverse(
                 f"{model._meta.app_label}:{model.url_name}",
                 kwargs={"org_slug": "x", "pk": str(uuid4())},
@@ -248,24 +248,24 @@ class TestMessageHeaders:
 
     @pytest.mark.django_db
     def test_parsed_headers__uses_stored_headers(self, user, org):
-        msg = create_outgoing(user, org)
-        msg.headers = [["From", "alice@example.com"], ["Subject", "Hello"]]
-        msg.save(update_fields=["headers"])
-        assert Message.objects.get(pk=msg.pk).parsed_headers == [
+        message = create_outgoing(user, org)
+        message.headers = [["From", "alice@example.com"], ["Subject", "Hello"]]
+        message.save(update_fields=["headers"])
+        assert Message.objects.get(pk=message.pk).parsed_headers == [
             ["From", "alice@example.com"],
             ["Subject", "Hello"],
         ]
 
     @pytest.mark.django_db
     def test_parsed_headers__falls_back_to_raw_body(self, user, org):
-        msg = create_outgoing(user, org)
-        msg.raw_body.save(
-            f"{msg.id}.eml",
+        message = create_outgoing(user, org)
+        message.raw_body.save(
+            f"{message.id}.eml",
             ContentFile(b"From: alice@example.com\r\nSubject: Hello\r\n\r\nBody"),
             save=False,
         )
-        msg.save(update_fields=["raw_body"])
-        assert Message.objects.get(pk=msg.pk).parsed_headers == [
+        message.save(update_fields=["raw_body"])
+        assert Message.objects.get(pk=message.pk).parsed_headers == [
             ["From", "alice@example.com"],
             ["Subject", "Hello"],
         ]
@@ -307,8 +307,8 @@ def create_dmarc_failure_report(org):
 class TestMessageTextBody:
     @pytest.mark.django_db
     def test_text_body__pruned_raw_body_returns_empty(self, user, org):
-        msg = create_outgoing(user, org)
-        assert Message.objects.get(pk=msg.pk).text_body == b""
+        message = create_outgoing(user, org)
+        assert Message.objects.get(pk=message.pk).text_body == b""
 
     @pytest.mark.django_db
     def test_text_body__multipart_returns_first_text_part(self, user, org):
@@ -329,10 +329,10 @@ class TestMessageTextBody:
             b"<b>html</b>\r\n"
             b"--BOUND--\r\n"
         )
-        msg = create_outgoing(user, org)
-        msg.raw_body.save(f"{msg.id}.eml", ContentFile(raw), save=False)
-        msg.save(update_fields=["raw_body"])
-        assert Message.objects.get(pk=msg.pk).text_body == b"plain text"
+        message = create_outgoing(user, org)
+        message.raw_body.save(f"{message.id}.eml", ContentFile(raw), save=False)
+        message.save(update_fields=["raw_body"])
+        assert Message.objects.get(pk=message.pk).text_body == b"plain text"
 
     @pytest.mark.django_db
     def test_text_body__skips_non_text_parts(self, user, org):
@@ -354,17 +354,17 @@ class TestMessageTextBody:
             b"hello\r\n"
             b"--BOUND--\r\n"
         )
-        msg = create_outgoing(user, org)
-        msg.raw_body.save(f"{msg.id}.eml", ContentFile(raw), save=False)
-        msg.save(update_fields=["raw_body"])
-        assert Message.objects.get(pk=msg.pk).text_body == b"hello"
+        message = create_outgoing(user, org)
+        message.raw_body.save(f"{message.id}.eml", ContentFile(raw), save=False)
+        message.save(update_fields=["raw_body"])
+        assert Message.objects.get(pk=message.pk).text_body == b"hello"
 
 
 class TestMessageHtmlBody:
     @pytest.mark.django_db
     def test_html_body__pruned_raw_body_returns_empty(self, user, org):
-        msg = create_outgoing(user, org)
-        assert Message.objects.get(pk=msg.pk).html_body == ""
+        message = create_outgoing(user, org)
+        assert Message.objects.get(pk=message.pk).html_body == ""
 
     @pytest.mark.django_db
     def test_html_body__unknown_charset_still_renders(self, user, org):
@@ -377,23 +377,23 @@ class TestMessageHtmlBody:
             b"\r\n"
             b"<p>h\xc3\xa9llo</p>"
         )
-        msg = create_outgoing(user, org)
-        msg.raw_body.save(f"{msg.id}.eml", ContentFile(raw), save=False)
-        msg.save(update_fields=["raw_body"])
-        assert Message.objects.get(pk=msg.pk).html_body == "<p>héllo</p>"
+        message = create_outgoing(user, org)
+        message.raw_body.save(f"{message.id}.eml", ContentFile(raw), save=False)
+        message.save(update_fields=["raw_body"])
+        assert Message.objects.get(pk=message.pk).html_body == "<p>héllo</p>"
 
 
 class TestMessageGetEmailUrl:
     @pytest.mark.django_db
     def test_get_email_url__incoming_message_falls_back_to_detail_view(self, org):
-        msg = create_incoming(org)
-        message = Message.objects.get(pk=msg.pk)
+        message = create_incoming(org)
+        message = Message.objects.get(pk=message.pk)
         assert message.get_email_url() == message.get_absolute_url()
 
     @pytest.mark.django_db
     def test_get_email_url__outgoing_message_falls_back_to_detail_view(self, user, org):
-        msg = create_outgoing(user, org)
-        message = Message.objects.get(pk=msg.pk)
+        message = create_outgoing(user, org)
+        message = Message.objects.get(pk=message.pk)
         assert message.get_email_url() == message.get_absolute_url()
 
     @pytest.mark.django_db

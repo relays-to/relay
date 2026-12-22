@@ -6,7 +6,7 @@ from abstract.views import ConditionalGetMixin, NoStoreCacheMixin
 from accounts.views import OrganizationScopedView
 from domains.models import Domain
 
-from .charts import build_dmarc_chart
+from .charts import create_dmarc_chart
 from .models import DmarcFailureReport, DmarcReport
 
 
@@ -20,12 +20,14 @@ class DmarcReportListView(OrganizationScopedView, NoStoreCacheMixin, generic.Lis
     parent = "accounts:org-home"
 
     def get_queryset(self):
-        qs = DmarcReport.objects.filter(org=self.org).select_related("domain")
+        queryset = DmarcReport.objects.filter(org=self.org).select_related("domain")
         if domain := self.request.GET.get("domain"):
-            qs = qs.filter(domain__name=domain)
-        if source_ip := self.request.GET.get("source_ip"):
-            qs = qs.filter(records__source_ip_address=source_ip).distinct()
-        return qs
+            queryset = queryset.filter(domain__name=domain)
+        if source_ip_address := self.request.GET.get("source_ip"):
+            queryset = queryset.filter(
+                records__source_ip_address=source_ip_address
+            ).distinct()
+        return queryset
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(**kwargs) | {
@@ -34,7 +36,7 @@ class DmarcReportListView(OrganizationScopedView, NoStoreCacheMixin, generic.Lis
                 "domain": self.request.GET.get("domain", ""),
                 "source_ip": self.request.GET.get("source_ip", ""),
             },
-            "chart": build_dmarc_chart(self.org),
+            "chart": create_dmarc_chart(self.org),
         }
 
 
@@ -52,8 +54,8 @@ class DmarcReportDetailView(
 
     def get_context_data(self, **kwargs):
         records = self.object.records.all()
-        if source_ip := self.request.GET.get("source_ip"):
-            records = records.filter(source_ip_address=source_ip)
+        if source_ip_address := self.request.GET.get("source_ip"):
+            records = records.filter(source_ip_address=source_ip_address)
         records = list(records)
         for record in records:
             add_sender_hostname(record, record.source_ip_address)
@@ -75,12 +77,14 @@ class DmarcFailureReportListView(
     parent = "accounts:org-home"
 
     def get_queryset(self):
-        qs = DmarcFailureReport.objects.filter(org=self.org).select_related("domain")
+        queryset = DmarcFailureReport.objects.filter(org=self.org).select_related(
+            "domain"
+        )
         if domain := self.request.GET.get("domain"):
-            qs = qs.filter(domain__name=domain)
-        if source_ip := self.request.GET.get("source_ip"):
-            qs = qs.filter(source_ip_address=source_ip)
-        return qs
+            queryset = queryset.filter(domain__name=domain)
+        if source_ip_address := self.request.GET.get("source_ip"):
+            queryset = queryset.filter(source_ip_address=source_ip_address)
+        return queryset
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(**kwargs) | {

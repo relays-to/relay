@@ -12,21 +12,23 @@ from services.email.proxy_protocol import (
 )
 
 
-def make_proxy_data(src_addr="203.0.113.7", dst_addr="188.245.198.157"):
+def create_proxy_data(
+    source_address="203.0.113.7", destination_address="188.245.198.157"
+):
     """Return a valid PROXY v2 header for a stream connection."""
     proxy_data = ProxyData(version=2)
     proxy_data.command = V2_CMD.PROXY
     proxy_data.family = AF.INET
     proxy_data.protocol = PROTO.STREAM
-    proxy_data.src_addr = src_addr
-    proxy_data.dst_addr = dst_addr
+    proxy_data.src_addr = source_address
+    proxy_data.dst_addr = destination_address
     return proxy_data
 
 
 class TestGetClientIp:
     def test_get_client_ip__prefers_proxy_source(self):
         session = SimpleNamespace(
-            proxy_data=make_proxy_data(), peer=("10.244.0.1", 1234)
+            proxy_data=create_proxy_data(), peer=("10.244.0.1", 1234)
         )
         assert get_client_ip(session) == "203.0.113.7"
 
@@ -37,7 +39,7 @@ class TestGetClientIp:
 
 class TestGetLocalIp:
     def test_get_local_ip__prefers_proxy_destination(self):
-        session = SimpleNamespace(proxy_data=make_proxy_data())
+        session = SimpleNamespace(proxy_data=create_proxy_data())
         assert get_local_ip(session) == "188.245.198.157"
 
     def test_get_local_ip__falls_back_to_socket_name(self):
@@ -58,7 +60,7 @@ class TestGetLocalIp:
 class TestProxyProtocolSMTP:
     def test_connection_made__restores_proxy_data_after_starttls(self):
         smtp = object.__new__(ProxyProtocolSMTP)
-        proxy_data = make_proxy_data()
+        proxy_data = create_proxy_data()
         smtp.session = SimpleNamespace(proxy_data=proxy_data)
 
         def connection_made(self, transport):
@@ -75,6 +77,8 @@ class TestProxyProtocolController:
         controller = object.__new__(ProxyProtocolController)
         controller.handler = object()
         controller.SMTP_kwargs = {"hostname": "mx.example.com"}
-        with patch("services.email.proxy_protocol.ProxyProtocolSMTP") as smtp:
-            assert controller.factory() is smtp.return_value
-        smtp.assert_called_once_with(controller.handler, hostname="mx.example.com")
+        with patch("services.email.proxy_protocol.ProxyProtocolSMTP") as smtp_class:
+            assert controller.factory() is smtp_class.return_value
+        smtp_class.assert_called_once_with(
+            controller.handler, hostname="mx.example.com"
+        )

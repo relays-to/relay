@@ -10,19 +10,19 @@ from services.email.msa.models import SuppressionEntry
 
 class TestHashAddress:
     def test_hash_address__same_email_same_hash(self):
-        h1 = SuppressionEntry.hash_address("user@example.com")
-        h2 = SuppressionEntry.hash_address("user@example.com")
-        assert h1 == h2
+        first_hash = SuppressionEntry.hash_address("user@example.com")
+        second_hash = SuppressionEntry.hash_address("user@example.com")
+        assert first_hash == second_hash
 
     def test_hash_address__case_insensitive(self):
-        h1 = SuppressionEntry.hash_address("User@Example.COM")
-        h2 = SuppressionEntry.hash_address("user@example.com")
-        assert h1 == h2
+        first_hash = SuppressionEntry.hash_address("User@Example.COM")
+        second_hash = SuppressionEntry.hash_address("user@example.com")
+        assert first_hash == second_hash
 
     def test_hash_address__different_emails_different_hashes(self):
-        h1 = SuppressionEntry.hash_address("alice@example.com")
-        h2 = SuppressionEntry.hash_address("bob@example.com")
-        assert h1 != h2
+        first_hash = SuppressionEntry.hash_address("alice@example.com")
+        second_hash = SuppressionEntry.hash_address("bob@example.com")
+        assert first_hash != second_hash
 
     def test_hash_address__empty_email_raises(self):
         with pytest.raises(ValidationError):
@@ -35,7 +35,7 @@ class TestHashAddress:
 
 class TestCreateOrUpdate:
     @pytest.mark.django_db
-    def test_creates_new_entry(self):
+    def test_create_or_update__creates_new_entry(self):
         org = Organization.objects.create(slug="o")
         entry, created = SuppressionEntry.objects.create_or_update(
             org=org, email="bob@example.com", reason=SuppressionEntry.Reason.MANUAL
@@ -46,7 +46,7 @@ class TestCreateOrUpdate:
         assert entry.address_hash == SuppressionEntry.hash_address("bob@example.com")
 
     @pytest.mark.django_db
-    def test_updates_existing_entry(self):
+    def test_create_or_update__updates_existing_entry(self):
         org = Organization.objects.create(slug="o")
         SuppressionEntry.objects.create_or_update(
             org=org, email="bob@example.com", reason=SuppressionEntry.Reason.MANUAL
@@ -58,23 +58,23 @@ class TestCreateOrUpdate:
         assert entry.reason == SuppressionEntry.Reason.BOUNCE
 
     @pytest.mark.django_db
-    def test_separate_orgs_get_separate_entries(self):
+    def test_create_or_update__separate_orgs_get_separate_entries(self):
         org1 = Organization.objects.create(slug="o1")
         org2 = Organization.objects.create(slug="o2")
-        e1, c1 = SuppressionEntry.objects.create_or_update(
+        first_entry, first_created = SuppressionEntry.objects.create_or_update(
             org=org1, email="bob@example.com", reason=SuppressionEntry.Reason.MANUAL
         )
-        e2, c2 = SuppressionEntry.objects.create_or_update(
+        second_entry, second_created = SuppressionEntry.objects.create_or_update(
             org=org2, email="bob@example.com", reason=SuppressionEntry.Reason.MANUAL
         )
-        assert c1
-        assert c2
-        assert e1 != e2
+        assert first_created
+        assert second_created
+        assert first_entry != second_entry
 
 
 class TestIsSuppressed:
     @pytest.mark.django_db
-    def test_manual_entry_suppresses_for_own_org(self):
+    def test_is_suppressed__manual_entry_own_org(self):
         org = Organization.objects.create(slug="o")
         SuppressionEntry.objects.create_or_update(
             org=org, email="bob@example.com", reason=SuppressionEntry.Reason.MANUAL
@@ -82,7 +82,7 @@ class TestIsSuppressed:
         assert SuppressionEntry.objects.is_suppressed(org, "bob@example.com")
 
     @pytest.mark.django_db
-    def test_manual_entry_does_not_suppress_for_other_org(self):
+    def test_is_suppressed__manual_entry_other_org(self):
         org1 = Organization.objects.create(slug="o1")
         org2 = Organization.objects.create(slug="o2")
         SuppressionEntry.objects.create_or_update(
@@ -91,7 +91,7 @@ class TestIsSuppressed:
         assert not SuppressionEntry.objects.is_suppressed(org2, "bob@example.com")
 
     @pytest.mark.django_db
-    def test_bounce_entry_suppresses_globally_within_30_days(self):
+    def test_is_suppressed__bounce_entry_within_30_days(self):
         org1 = Organization.objects.create(slug="o1")
         org2 = Organization.objects.create(slug="o2")
         SuppressionEntry.objects.create_or_update(
@@ -100,7 +100,7 @@ class TestIsSuppressed:
         assert SuppressionEntry.objects.is_suppressed(org2, "bob@example.com")
 
     @pytest.mark.django_db
-    def test_bounce_entry_does_not_suppress_after_30_days(self):
+    def test_is_suppressed__bounce_entry_after_30_days(self):
         org1 = Organization.objects.create(slug="o1")
         org2 = Organization.objects.create(slug="o2")
         entry, _ = SuppressionEntry.objects.create_or_update(
@@ -111,14 +111,14 @@ class TestIsSuppressed:
         assert not SuppressionEntry.objects.is_suppressed(org2, "bob@example.com")
 
     @pytest.mark.django_db
-    def test_not_suppressed_when_no_entries(self):
+    def test_is_suppressed__no_entries(self):
         org = Organization.objects.create(slug="o")
         assert not SuppressionEntry.objects.is_suppressed(org, "nobody@example.com")
 
 
 class TestEmailLookup:
     @pytest.mark.django_db
-    def test_filter_by_email_finds_entry(self):
+    def test_email_lookup__finds_entry(self):
         org = Organization.objects.create(slug="o")
         SuppressionEntry.objects.create_or_update(
             org=org, email="bob@example.com", reason=SuppressionEntry.Reason.MANUAL
@@ -129,7 +129,7 @@ class TestEmailLookup:
         assert found.count() == 1
 
     @pytest.mark.django_db
-    def test_filter_by_email_case_insensitive(self):
+    def test_email_lookup__case_insensitive(self):
         org = Organization.objects.create(slug="o")
         SuppressionEntry.objects.create_or_update(
             org=org, email="bob@example.com", reason=SuppressionEntry.Reason.MANUAL
@@ -140,7 +140,7 @@ class TestEmailLookup:
         assert found.count() == 1
 
     @pytest.mark.django_db
-    def test_filter_by_email_no_match(self):
+    def test_email_lookup__no_match(self):
         org = Organization.objects.create(slug="o")
         found = SuppressionEntry.objects.filter(
             org=org, address_hash__email="nobody@example.com"
@@ -155,7 +155,7 @@ class TestSuppressionEntryStr:
         entry, _ = SuppressionEntry.objects.create_or_update(
             org=org, email="bob@example.com", reason=SuppressionEntry.Reason.MANUAL
         )
-        s = str(entry)
-        assert "acme" in s
-        assert "manual" in s
-        assert SuppressionEntry.hash_address("bob@example.com").hex()[:12] in s
+        rendered = str(entry)
+        assert "acme" in rendered
+        assert "manual" in rendered
+        assert SuppressionEntry.hash_address("bob@example.com").hex()[:12] in rendered

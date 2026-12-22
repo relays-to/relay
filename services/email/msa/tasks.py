@@ -240,30 +240,32 @@ def send_outgoing_message(message):
     resolve_sender_domain(message)
     raw_bytes = message.raw_body.read()
     return_path = mint_bounce_address(message)
-    rcpt_domain = message.rcpt_to.split("@")[-1]
+    recipient_domain = message.rcpt_to.split("@")[-1]
     started_at = timezone.now()  # a start stamped before the block is kept
     try:
-        mx_hosts = fetch_mx_hosts(rcpt_domain)
+        mx_hosts = fetch_mx_hosts(recipient_domain)
     except MxLookupError as error:
         mx_hosts = []
-        no_hosts_reason = str(error)
+        mx_failure_reason = str(error)
     else:
-        no_hosts_reason = "" if mx_hosts else f"No MX records found for {rcpt_domain}"
+        mx_failure_reason = (
+            "" if mx_hosts else f"No MX records found for {recipient_domain}"
+        )
 
-    if no_hosts_reason and message.is_sandbox:
+    if mx_failure_reason and message.is_sandbox:
         with Transmission(
             message=message,
             status=Transmission.Status.SANDBOXED,
-            details=no_hosts_reason,
+            details=mx_failure_reason,
             started_at=started_at,
         ):
             message.status = OutgoingMessage.Status.SANDBOXED
             message.save(update_fields=["status"])
         return
-    if no_hosts_reason:
-        record_failed_attempt(message, started_at, no_hosts_reason)
+    if mx_failure_reason:
+        record_failed_attempt(message, started_at, mx_failure_reason)
         # A missing record or a timed-out resolver may answer on a later attempt.
-        raise TemporaryDeliveryError(no_hosts_reason)
+        raise TemporaryDeliveryError(mx_failure_reason)
     status, failure = deliver_via_mx_hosts(message, mx_hosts, raw_bytes, return_path)
     if failure and not message.is_sandbox:
         logger.error(
@@ -287,7 +289,7 @@ def deliver_via_mx_hosts(message, mx_hosts, raw_bytes, return_path):
 
     from .models import OutgoingMessage
 
-    rcpt_domain = message.rcpt_to.split("@")[-1]
+    recipient_domain = message.rcpt_to.split("@")[-1]
     attempt_status, outcome_status = (
         (Transmission.Status.SANDBOXED, OutgoingMessage.Status.SANDBOXED)
         if message.is_sandbox
@@ -301,7 +303,7 @@ def deliver_via_mx_hosts(message, mx_hosts, raw_bytes, return_path):
             # unexpected error never leaves the row without an outcome.
             transmission.status = attempt_status
             transmission.remote_host = mx_host
-            allowed, reason = MtaStsPolicy.get(rcpt_domain).allows(mx_host)
+            allowed, reason = MtaStsPolicy.get(recipient_domain).allows(mx_host)
             if not allowed:
                 logger.warning(
                     "MTA-STS blocked message %r via %r: %s",
@@ -542,12 +544,12 @@ def check_outgoing_spam(message_pk, client_ip):
         return
 
     raw_bytes = message.raw_body.read()
-    with SpamCheck(message=message) as timer:
+    with SpamCheck(message=message) as spam_check:
         spam = async_to_sync(check_message)(raw_bytes, client_ip=client_ip)
-        timer.score = spam.score
-        timer.scan_ms = spam.scan_ms
-        timer.antivirus_ms = spam.antivirus_ms
-        timer.profile_ms = spam.profile_ms
+        spam_check.score = spam.score
+        spam_check.scan_ms = spam.scan_ms
+        spam_check.antivirus_ms = spam.antivirus_ms
+        spam_check.profile_ms = spam.profile_ms
     is_spam = (
         spam.action == SpamAction.REJECT or spam.score >= settings.RSPAMD_HOLD_SCORE
     )
@@ -602,11 +604,11 @@ def parse_delivery_status(raw_bytes: bytes) -> DeliveryStatus:
     part, no per-recipient block, or an action outside RFC 3464's
     vocabulary.
     """
-    msg = message_from_bytes(raw_bytes)
+    message = message_from_bytes(raw_bytes)
     status_part = next(
         (
             part
-            for part in msg.walk()
+            for part in message.walk()
             if part.get_content_type() == "message/delivery-status"
         ),
         None,
@@ -639,8 +641,8 @@ def parse_delivery_status(raw_bytes: bytes) -> DeliveryStatus:
             code = int(status_class) * 100 if status_class in ("2", "4", "5") else None
         case smtp_code:
             code = int(smtp_code.group())
-    _, _, addr_text = final_recipient.partition(";")
-    local_part, at_sign, domain_part = parseaddr(addr_text.strip())[1].partition("@")
+    _, _, address_text = final_recipient.partition(";")
+    local_part, at_sign, domain_part = parseaddr(address_text.strip())[1].partition("@")
     return DeliveryStatus(
         action=DsnAction(action.strip().lower()),
         code=code,

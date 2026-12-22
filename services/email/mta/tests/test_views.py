@@ -16,9 +16,9 @@ from services.email.mta.models import (
 )
 
 
-def make_incoming(org, raw_body=b"From: a@b\r\nTo: c@d\r\nSubject: hi\r\n\r\nbody"):
+def create_incoming(org, raw_body=b"From: a@b\r\nTo: c@d\r\nSubject: hi\r\n\r\nbody"):
     domain = Domain.objects.filter(org=org).first()  # noqa: multiple domains per org
-    msg = IncomingMessage(
+    message = IncomingMessage(
         org=org,
         domain=domain,
         receiving_domain="example.com",
@@ -27,12 +27,12 @@ def make_incoming(org, raw_body=b"From: a@b\r\nTo: c@d\r\nSubject: hi\r\n\r\nbod
         subject="hi",
         message_id="<abc@example.com>",
     )
-    msg.raw_body.save(f"{msg.id}.eml", ContentFile(raw_body), save=False)
-    msg.save()
-    return msg
+    message.raw_body.save(f"{message.id}.eml", ContentFile(raw_body), save=False)
+    message.save()
+    return message
 
 
-def make_webhook(org, url, pattern="*@example.com"):
+def create_webhook(org, url, pattern="*@example.com"):
     domain = Domain.objects.create(name=f"hook-{org.slug}.com", org=org)
     return Webhook.objects.create(
         org=org,
@@ -83,19 +83,19 @@ def webhook_server():
 @pytest.mark.django_db
 class TestIncomingMessageDetailView:
     def test_get__ok_for_member(self, admin_client, org):
-        msg = make_incoming(org)
-        response = admin_client.get(f"/org/{org.slug}/email/incoming/{msg.id}")
+        message = create_incoming(org)
+        response = admin_client.get(f"/org/{org.slug}/email/incoming/{message.id}")
         assert response.status_code == 200
-        assert response.context["message"] == msg
+        assert response.context["message"] == message
 
     def test_get__not_found_for_other_org(self, admin_client, org, write_org):
-        msg = make_incoming(write_org)
-        response = admin_client.get(f"/org/{org.slug}/email/incoming/{msg.id}")
+        message = create_incoming(write_org)
+        response = admin_client.get(f"/org/{org.slug}/email/incoming/{message.id}")
         assert response.status_code == 404
 
     def test_get__not_modified_when_etag_matches(self, admin_client, org):
-        msg = make_incoming(org)
-        url = f"/org/{org.slug}/email/incoming/{msg.id}"
+        message = create_incoming(org)
+        url = f"/org/{org.slug}/email/incoming/{message.id}"
         etag = admin_client.get(url).headers["ETag"]
         response = admin_client.get(url, headers={"If-None-Match": etag})
         assert response.status_code == 304
@@ -113,19 +113,19 @@ class TestIncomingMessageDetailView:
             b"\r\n"
             b"Hello body"
         )
-        msg = make_incoming(org, raw_body=raw)
-        response = admin_client.get(f"/org/{org.slug}/email/incoming/{msg.id}")
+        message = create_incoming(org, raw_body=raw)
+        response = admin_client.get(f"/org/{org.slug}/email/incoming/{message.id}")
         assert response.status_code == 200
         assert "headers" in response.context
         assert "webhook_deliveries" in response.context
         assert any(h[0] == "Subject" for h in response.context["headers"])
 
     def test_get__renders_webhook_deliveries(self, admin_client, org):
-        msg = make_incoming(org)
-        webhook = make_webhook(org, url="https://example.com/hook")
+        message = create_incoming(org)
+        webhook = create_webhook(org, url="https://example.com/hook")
         now = timezone.now()
         WebhookDelivery.objects.create(
-            message=msg,
+            message=message,
             webhook=webhook,
             status=WebhookDelivery.Status.SENT,
             started_at=now,
@@ -133,7 +133,7 @@ class TestIncomingMessageDetailView:
             response_code=200,
         )
 
-        response = admin_client.get(f"/org/{org.slug}/email/incoming/{msg.id}")
+        response = admin_client.get(f"/org/{org.slug}/email/incoming/{message.id}")
 
         assert response.status_code == 200
         assert [
@@ -154,17 +154,17 @@ class TestIncomingMessageDetailView:
             b"plain text\r\n"
             b"--BOUND--\r\n"
         )
-        msg = make_incoming(org, raw_body=raw)
-        response = admin_client.get(f"/org/{org.slug}/email/incoming/{msg.id}")
+        message = create_incoming(org, raw_body=raw)
+        response = admin_client.get(f"/org/{org.slug}/email/incoming/{message.id}")
         assert response.status_code == 200
 
     def test_get__download_names_the_eml_like_the_stored_file(self, admin_client, org):
-        msg = make_incoming(org)
+        message = create_incoming(org)
 
-        response = admin_client.get(f"/org/{org.slug}/email/incoming/{msg.id}")
+        response = admin_client.get(f"/org/{org.slug}/email/incoming/{message.id}")
 
         assert response.status_code == 200
-        assert f'download="{msg.id}.eml"' in response.content.decode()
+        assert f'download="{message.id}.eml"' in response.content.decode()
 
 
 @pytest.mark.django_db
@@ -195,7 +195,7 @@ class TestWebhookListView:
     def test_get__copy_button_escapes_signing_secret(
         self, admin_client, org, webhook_server
     ):
-        webhook = make_webhook(org, url=f"{webhook_server}/x")
+        webhook = create_webhook(org, url=f"{webhook_server}/x")
         response = admin_client.get(f"/org/{org.slug}/email/webhooks/")
         assert response.status_code == 200
         content = response.content.decode()
@@ -203,8 +203,8 @@ class TestWebhookListView:
         assert 'aria-label="Copy signing secret"' in content
 
     def test_get__filters_by_org(self, admin_client, org, write_org, webhook_server):
-        make_webhook(org, url=f"{webhook_server}/a")
-        make_webhook(write_org, url=f"{webhook_server}/b")
+        create_webhook(org, url=f"{webhook_server}/a")
+        create_webhook(write_org, url=f"{webhook_server}/b")
         response = admin_client.get(f"/org/{org.slug}/email/webhooks/")
         assert response.status_code == 200
         webhooks = list(response.context["webhooks"])
@@ -300,7 +300,7 @@ class TestWebhookCreateView:
 @pytest.mark.django_db
 class TestWebhookDeleteView:
     def test_post__removes_webhook(self, admin_client, org, webhook_server):
-        webhook = make_webhook(org, url=f"{webhook_server}/x")
+        webhook = create_webhook(org, url=f"{webhook_server}/x")
         response = admin_client.post(
             f"/org/{org.slug}/email/webhooks/{webhook.pk}/delete"
         )
@@ -308,7 +308,7 @@ class TestWebhookDeleteView:
         assert not Webhook.objects.filter(pk=webhook.pk).exists()
 
     def test_post__redirects_to_list(self, admin_client, org, webhook_server):
-        webhook = make_webhook(org, url=f"{webhook_server}/x")
+        webhook = create_webhook(org, url=f"{webhook_server}/x")
         response = admin_client.post(
             f"/org/{org.slug}/email/webhooks/{webhook.pk}/delete"
         )
@@ -317,7 +317,7 @@ class TestWebhookDeleteView:
     def test_post__not_found_for_other_org(
         self, admin_client, org, write_org, webhook_server
     ):
-        webhook = make_webhook(write_org, url=f"{webhook_server}/x")
+        webhook = create_webhook(write_org, url=f"{webhook_server}/x")
         response = admin_client.post(
             f"/org/{org.slug}/email/webhooks/{webhook.pk}/delete"
         )
@@ -327,24 +327,24 @@ class TestWebhookDeleteView:
 @pytest.mark.django_db
 class TestWebhookTestView:
     def test_post__delivers_to_local_server(self, admin_client, org, webhook_server):
-        webhook = make_webhook(org, url=f"{webhook_server}/hook")
+        webhook = create_webhook(org, url=f"{webhook_server}/hook")
         response = admin_client.post(
             f"/org/{org.slug}/email/webhooks/{webhook.pk}/test"
         )
         assert response.status_code == 302
         assert _CaptureHandler.requests
-        req = _CaptureHandler.requests[0]
-        assert req["path"] == "/hook"
-        assert req["headers"]["webhook-id"].startswith("msg_")
-        assert "webhook-timestamp" in req["headers"]
-        assert req["headers"]["webhook-signature"].startswith("v1,")
+        request = _CaptureHandler.requests[0]
+        assert request["path"] == "/hook"
+        assert request["headers"]["webhook-id"].startswith("msg_")
+        assert "webhook-timestamp" in request["headers"]
+        assert request["headers"]["webhook-signature"].startswith("v1,")
         delivery = WebhookDelivery.objects.get(webhook=webhook)
         assert delivery.is_test is True
         assert delivery.status == WebhookDelivery.Status.SENT
 
     def test_post__records_failure(self, admin_client, org, webhook_server):
         _CaptureHandler.status_code = 500
-        webhook = make_webhook(org, url=f"{webhook_server}/hook")
+        webhook = create_webhook(org, url=f"{webhook_server}/hook")
         try:
             response = admin_client.post(
                 f"/org/{org.slug}/email/webhooks/{webhook.pk}/test"
@@ -358,7 +358,7 @@ class TestWebhookTestView:
     def test_post__not_found_for_other_org(
         self, admin_client, org, write_org, webhook_server
     ):
-        webhook = make_webhook(write_org, url=f"{webhook_server}/x")
+        webhook = create_webhook(write_org, url=f"{webhook_server}/x")
         response = admin_client.post(
             f"/org/{org.slug}/email/webhooks/{webhook.pk}/test"
         )

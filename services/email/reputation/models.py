@@ -211,8 +211,7 @@ class FblReport(OrganizationOwned):
                 message=message,
                 complained_message=complained_message,
             )
-            # Attached parent messages carry child statuses; save() would
-            # reject them, so move the email with a queryset update.
+            # Parent messages carry child statuses that save() rejects.
             Message.objects.filter(pk=message.pk).update(
                 org=complained_message.org,
                 domain=complained_message.domain,

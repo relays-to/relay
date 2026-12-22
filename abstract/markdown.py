@@ -12,9 +12,6 @@ from markdown.preprocessors import Preprocessor
 
 logger = logging.getLogger(__name__)
 
-MERMAID_FENCE = re.compile(r"^(```|~~~)mermaid[ \t]*$")
-FENCE_END = re.compile(r"^(```|~~~)[ \t]*$")
-
 
 class MermaidPreprocessor(Preprocessor):
     """
@@ -24,18 +21,21 @@ class MermaidPreprocessor(Preprocessor):
     highlight the diagram source as code.
     """
 
+    MERMAID_FENCE = re.compile(r"^(```|~~~)mermaid[ \t]*$")
+    FENCE_END = re.compile(r"^(```|~~~)[ \t]*$")
+
     def run(self, lines):
         output = []
         content: list[str] = []
         inside = False
         for line in lines:
             if not inside:
-                if MERMAID_FENCE.match(line):
+                if self.MERMAID_FENCE.match(line):
                     inside = True
                     content = []
                 else:
                     output.append(line)
-            elif FENCE_END.match(line):
+            elif self.FENCE_END.match(line):
                 inside = False
                 code = escape("\n".join(content).strip("\n"))
                 # Emit raw HTML on its own line. The html_block preprocessor
@@ -53,20 +53,20 @@ class MermaidPreprocessor(Preprocessor):
 class MermaidExtension(markdown.Extension):
     """Render fenced ```mermaid blocks as diagrams with the Mermaid runtime."""
 
-    def extendMarkdown(self, md):
-        md.preprocessors.register(MermaidPreprocessor(md), "mermaid", 31)
+    def extendMarkdown(self, parser):
+        parser.preprocessors.register(MermaidPreprocessor(parser), "mermaid", 31)
 
 
-def strip_frontmatter(text: str) -> str:
+def strip_frontmatter(document: str) -> str:
     """
     Return the Markdown document without its YAML frontmatter.
 
     Documents without a frontmatter block return unchanged.
     """
-    return frontmatter.parse(text)[1]
+    return frontmatter.parse(document)[1]
 
 
-def md_2_html(
+def render_markdown(
     document: str,
     baselevel: int = 1,
     *,
@@ -113,7 +113,7 @@ def md_2_html(
     return mark_safe(html)  # noqa: S308
 
 
-def md_toc(document: str, depth=None) -> str:
+def render_table_of_contents(document: str, depth=None) -> str:
     """
     Return a table of contents for the given Markdown document.
 
@@ -124,10 +124,10 @@ def md_toc(document: str, depth=None) -> str:
                Default: 6.
 
     """
-    md = markdown.Markdown(
+    parser = markdown.Markdown(
         extensions=["toc"],
         extension_configs={"toc": {"toc_depth": depth or 6}},
     )
-    md.convert(document)
+    parser.convert(document)
     # The table of contents repeats the headings of a repository document.
-    return mark_safe(md.toc)  # noqa: S308
+    return mark_safe(parser.toc)  # noqa: S308

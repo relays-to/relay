@@ -38,7 +38,7 @@ class TestGetReleaseEtag:
 
 class TestConditionalGetMixin:
     def test_get__scopes_an_overridden_etag(self, settings, rf):
-        """A view that overrides get_etag still carries the release."""
+        """Scope an overridden ETag to the release."""
 
         class TestView(ConditionalGetMixin, generic.View):
             object = SimpleNamespace(pk=1, modified_at=dt.datetime.now(dt.UTC))
@@ -46,7 +46,7 @@ class TestConditionalGetMixin:
             def get_object(self):
                 return self.object
 
-            def get_etag(self, obj):
+            def get_etag(self, page_object):
                 return '"override"'
 
             def get_context_data(self, **kwargs):

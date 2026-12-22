@@ -11,13 +11,13 @@
 
 set -euo pipefail
 
-STEPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STEPS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../config.sh
-source "$(dirname "$STEPS_DIR")/config.sh"
+source "$(dirname "$STEPS_DIRECTORY")/config.sh"
 # shellcheck source=../hcloud.sh
-source "$DEPLOY_DIR/hcloud.sh"
+source "$DEPLOY_DIRECTORY/hcloud.sh"
 # shellcheck source=../dns.sh
-source "$DEPLOY_DIR/dns.sh"
+source "$DEPLOY_DIRECTORY/dns.sh"
 
 nameservers=()
 NAMESERVERS="$(fetch_zone_nameservers)"

@@ -49,7 +49,7 @@ def filter_styles(
         kept.append(css_text[position:start])
         if start >= len(css_text):
             break
-        stop = find_stop(css_text, start, {";", "{", "}"})
+        stop = search_stop(css_text, start, {";", "{", "}"})
         prelude = css_text[start:stop]
         if stop >= len(css_text):
             kept.append(prelude)
@@ -63,7 +63,7 @@ def filter_styles(
                 kept.append(f"{prelude}}}")
                 position = stop + 1
             case _:
-                end = find_block_end(css_text, stop)
+                end = search_block_end(css_text, stop)
                 kept.append(
                     rewrite_block(
                         prelude, css_text[stop + 1 : end], restrictions, scheme
@@ -75,14 +75,14 @@ def filter_styles(
 
 def rewrite_statement(prelude: str, restrictions: Restrictions) -> str:
     """Return a semicolon-terminated statement, or an empty string to drop it."""
-    return "" if at_rule_name(prelude) in restrictions.at_rules else f"{prelude};"
+    return "" if get_at_rule_name(prelude) in restrictions.at_rules else f"{prelude};"
 
 
 def rewrite_block(
     prelude: str, body: str, restrictions: Restrictions, scheme: str | None = None
 ) -> str:
     """Return one rule or at-rule block, or an empty string to drop it."""
-    name = at_rule_name(prelude)
+    name = get_at_rule_name(prelude)
     match name:
         case "" if any(
             re.search(pattern, prelude, re.IGNORECASE)
@@ -164,7 +164,7 @@ def force_color_scheme(query: str, scheme: str) -> str:
 
 def filter_declarations(text: str, restrictions: Restrictions) -> str:
     """Return a declaration list without the declarations a client drops."""
-    if find_stop(text, 0, "{") < len(text):
+    if search_stop(text, 0, "{") < len(text):
         # A nested rule sits between the declarations; leave the block alone.
         return text
     declarations = [
@@ -191,7 +191,7 @@ def rewrite_declaration(text: str, restrictions: Restrictions) -> str:
     return f"{property_name}: {core}{suffix}"
 
 
-def at_rule_name(prelude: str) -> str:
+def get_at_rule_name(prelude: str) -> str:
     """Return the lowercase at-rule name of a prelude, or an empty string."""
     match = AT_RULE_NAME.match(prelude.strip())
     return f"@{match.group(1).lower()}" if match else ""
@@ -219,7 +219,7 @@ def skip_string(text: str, index: int) -> int:
     return index
 
 
-def find_stop(text: str, index: int, stops: set[str] | frozenset[str]) -> int:
+def search_stop(text: str, index: int, stops: set[str] | frozenset[str]) -> int:
     """Return the index of the first stop character outside strings, comments, and groups."""
     depth = 0
     while index < len(text):
@@ -242,7 +242,7 @@ def find_stop(text: str, index: int, stops: set[str] | frozenset[str]) -> int:
     return len(text)
 
 
-def find_block_end(text: str, index: int) -> int:
+def search_block_end(text: str, index: int) -> int:
     """Return the index of the brace that closes the block opening at index."""
     depth = 0
     while index < len(text):
@@ -269,7 +269,7 @@ def split_top_level(text: str, separator: str) -> list[str]:
     """Split text on a separator that sits outside strings, comments, and groups."""
     parts = []
     start = 0
-    while (index := find_stop(text, start, {separator})) < len(text):
+    while (index := search_stop(text, start, {separator})) < len(text):
         parts.append(text[start:index])
         start = index + 1
     parts.append(text[start:])

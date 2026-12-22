@@ -9,9 +9,9 @@
 
 set -euo pipefail
 
-STEPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STEPS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../config.sh
-source "$(dirname "$STEPS_DIR")/config.sh"
+source "$(dirname "$STEPS_DIRECTORY")/config.sh"
 
 bucket_exists() {
     aws --endpoint-url "$S3_ENDPOINT_URL" s3api head-bucket --bucket "$S3_BUCKET" >/dev/null 2>&1

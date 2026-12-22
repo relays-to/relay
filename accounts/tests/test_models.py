@@ -9,9 +9,6 @@ from django_letter.notifications.models import NotificationPreference
 
 from accounts.models import Membership, Organization, UserPreference
 
-default_notification = Notification("test-notifiable", "Test notification")
-opt_in_notification = Notification("test-opt-in", "Test opt-in", default=False)
-
 
 class TestOrganization:
     @pytest.mark.parametrize(
@@ -81,10 +78,12 @@ class TestMembership:
     def test_str__includes_user_org_and_role(self):
         user = User.objects.create_user(username="alice", email="a@example.com")
         org = Organization.objects.create(slug="acme")
-        m = Membership.objects.create(org=org, user=user, role=Membership.Role.ADMIN)
-        assert "alice" in str(m)
-        assert "acme" in str(m)
-        assert "admin" in str(m)
+        membership = Membership.objects.create(
+            org=org, user=user, role=Membership.Role.ADMIN
+        )
+        assert "alice" in str(membership)
+        assert "acme" in str(membership)
+        assert "admin" in str(membership)
 
     def test_unique_constraint__one_membership_per_org(self):
         user = User.objects.create_user(username="alice", email="a@example.com")
@@ -96,6 +95,9 @@ class TestMembership:
 
 @pytest.mark.django_db
 class TestMembershipQuerySet:
+    DEFAULT_NOTIFICATION = Notification("test-notifiable", "Test notification")
+    OPT_IN_NOTIFICATION = Notification("test-opt-in", "Test opt-in", default=False)
+
     def test_for_notification__yields_every_reachable_member(
         self, org, user, other_user
     ):
@@ -104,7 +106,7 @@ class TestMembershipQuerySet:
         assert [
             membership.user.email
             for membership in Membership.objects.filter(org=org).for_notification(
-                default_notification
+                self.DEFAULT_NOTIFICATION
             )
         ] == ["alice@example.com", "bob@example.com"]
 
@@ -116,14 +118,14 @@ class TestMembershipQuerySet:
             email_hash=NotificationPreference._meta.get_field("email_hash").hash_email(
                 user.email
             ),
-            slug=default_notification.slug,
+            slug=self.DEFAULT_NOTIFICATION.slug,
             enabled=False,
         )
 
         assert [
             membership.user.email
             for membership in Membership.objects.filter(org=org).for_notification(
-                default_notification
+                self.DEFAULT_NOTIFICATION
             )
         ] == ["bob@example.com"]
 
@@ -135,14 +137,14 @@ class TestMembershipQuerySet:
             email_hash=NotificationPreference._meta.get_field("email_hash").hash_email(
                 user.email
             ),
-            slug=opt_in_notification.slug,
+            slug=self.OPT_IN_NOTIFICATION.slug,
             enabled=True,
         )
 
         assert [
             membership.user.email
             for membership in Membership.objects.filter(org=org).for_notification(
-                opt_in_notification
+                self.OPT_IN_NOTIFICATION
             )
         ] == ["alice@example.com"]
 
@@ -159,7 +161,7 @@ class TestMembershipQuerySet:
         assert [
             membership.user.email
             for membership in Membership.objects.filter(org=org).for_notification(
-                default_notification
+                self.DEFAULT_NOTIFICATION
             )
         ] == ["alice@example.com"]
 

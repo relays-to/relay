@@ -42,12 +42,10 @@ def get_client_ip(session: Session) -> str:
 def get_local_ip(session: Session, transport=None) -> str:
     """Return the local IPv4 or IPv6 address that accepted the connection."""
     proxy_data = getattr(session, "proxy_data", None)
-    sockname = transport.get_extra_info("sockname") if transport else None
+    socket_address = transport.get_extra_info("sockname") if transport else None
     if proxy_data and proxy_data.dst_addr:
-        local_ip = str(proxy_data.dst_addr)
-    else:
-        local_ip = sockname[0] if sockname else ""
-    return local_ip
+        return str(proxy_data.dst_addr)
+    return socket_address[0] if socket_address else ""
 
 
 def proxy_protocol_timeout_seconds(timeout: dt.timedelta | None) -> float | None:

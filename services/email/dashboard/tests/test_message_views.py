@@ -26,11 +26,11 @@ STYLED_BODY = (
 )
 
 
-def tab_order(content):
+def get_tab_order(content):
     return re.findall(r'id="(message-tab-[a-z]+)"', content)
 
 
-def panel_visibility(content):
+def get_panel_visibility(content):
     return {
         panel_id: "hidden" in attributes
         for panel_id, attributes in re.findall(
@@ -39,7 +39,7 @@ def panel_visibility(content):
     }
 
 
-def make_inline_body():
+def create_inline_body():
     message = EmailMessage()
     message.set_content(
         '<img src="cid:logo@relay"><img src="data:image/gif;base64,aGVsbG8=">',
@@ -49,7 +49,7 @@ def make_inline_body():
     return message.as_bytes()
 
 
-def make_certificate(issuer_certificate=None):
+def create_certificate(issuer_certificate=None):
     return Certificate.objects.create(
         fingerprint=uuid4().hex,
         subject=f"CN={uuid4().hex[:12]}",
@@ -57,7 +57,7 @@ def make_certificate(issuer_certificate=None):
     )
 
 
-def make_incoming(org, tls_certificate=None):
+def create_incoming(org, tls_certificate=None):
     domain = Domain.objects.filter(org=org).first()  # noqa: multiple domains per org
     message = IncomingMessage.objects.create(
         org=org,
@@ -77,16 +77,16 @@ def make_incoming(org, tls_certificate=None):
     return message
 
 
-def make_transmission(org, tls_certificate=None):
+def create_transmission(org, tls_certificate=None):
     domain = Domain.objects.filter(org=org).first()  # noqa: multiple domains per org
-    msg = OutgoingMessage.objects.create(
+    message = OutgoingMessage.objects.create(
         org=org,
         domain=domain,
         mail_from="alice@example.com",
         rcpt_to="bob@example.com",
     )
     return Transmission.objects.create(
-        message=msg,
+        message=message,
         status=Transmission.Status.SENT,
         tls_mode=Transmission.TlsMode.STARTTLS,
         tls_certificate=tls_certificate,
@@ -98,8 +98,8 @@ def make_transmission(org, tls_certificate=None):
 @pytest.mark.django_db
 class TestCertificateDetailView:
     def test_get__ok_for_message_certificate(self, admin_client, org):
-        certificate = make_certificate()
-        make_incoming(org, tls_certificate=certificate)
+        certificate = create_certificate()
+        create_incoming(org, tls_certificate=certificate)
         response = admin_client.get(
             f"/org/{org.slug}/email/certificates/{certificate.fingerprint}"
         )
@@ -107,8 +107,8 @@ class TestCertificateDetailView:
         assert response.context["certificate"] == certificate
 
     def test_get__ok_for_transmission_certificate(self, admin_client, org):
-        certificate = make_certificate()
-        make_transmission(org, tls_certificate=certificate)
+        certificate = create_certificate()
+        create_transmission(org, tls_certificate=certificate)
         response = admin_client.get(
             f"/org/{org.slug}/email/certificates/{certificate.fingerprint}"
         )
@@ -116,9 +116,9 @@ class TestCertificateDetailView:
         assert response.context["certificate"] == certificate
 
     def test_get__ok_for_chain_ancestor(self, admin_client, org):
-        root = make_certificate()
-        leaf = make_certificate(issuer_certificate=root)
-        make_incoming(org, tls_certificate=leaf)
+        root = create_certificate()
+        leaf = create_certificate(issuer_certificate=root)
+        create_incoming(org, tls_certificate=leaf)
         response = admin_client.get(
             f"/org/{org.slug}/email/certificates/{root.fingerprint}"
         )
@@ -128,8 +128,8 @@ class TestCertificateDetailView:
     def test_get__not_found_for_other_org_message_certificate(
         self, admin_client, org, write_org
     ):
-        certificate = make_certificate()
-        make_incoming(write_org, tls_certificate=certificate)
+        certificate = create_certificate()
+        create_incoming(write_org, tls_certificate=certificate)
         response = admin_client.get(
             f"/org/{org.slug}/email/certificates/{certificate.fingerprint}"
         )
@@ -138,8 +138,8 @@ class TestCertificateDetailView:
     def test_get__not_found_for_other_org_transmission_certificate(
         self, admin_client, org, write_org
     ):
-        certificate = make_certificate()
-        make_transmission(write_org, tls_certificate=certificate)
+        certificate = create_certificate()
+        create_transmission(write_org, tls_certificate=certificate)
         response = admin_client.get(
             f"/org/{org.slug}/email/certificates/{certificate.fingerprint}"
         )
@@ -164,7 +164,7 @@ class TestMessageListDirectionChart:
         assert response.context["chart"]["rows"][-1]["outgoing_sent"] == 1
 
     def test_get__mirrors_incoming_counts_below_the_axis(self, admin_client, org):
-        make_incoming(org)
+        create_incoming(org)
 
         response = admin_client.get(f"/org/{org.slug}/email/messages/")
 
@@ -172,7 +172,7 @@ class TestMessageListDirectionChart:
         assert response.context["chart"]["rows"][-1]["incoming_received"] == -1
 
     def test_get__chart_counts_only_the_filtered_messages(self, admin_client, org):
-        make_incoming(org)
+        create_incoming(org)
 
         response = admin_client.get(
             f"/org/{org.slug}/email/messages/?email=nobody@example.com"
@@ -185,7 +185,7 @@ class TestMessageListDirectionChart:
 @pytest.mark.django_db
 class TestMessageListCount:
     def test_get__shows_the_count_inside_the_search_input(self, admin_client, org):
-        make_incoming(org)
+        create_incoming(org)
 
         response = admin_client.get(f"/org/{org.slug}/email/messages/")
 
@@ -200,7 +200,7 @@ class TestMessageListCount:
 @pytest.mark.django_db
 class TestMessageDetailAddressLinks:
     def test_get__links_the_sender_to_the_filtered_list(self, admin_client, org):
-        message = make_incoming(org)
+        message = create_incoming(org)
 
         response = admin_client.get(f"/org/{org.slug}/email/incoming/{message.id}")
 
@@ -219,7 +219,7 @@ class TestMessageDetailAddressLinks:
 @pytest.mark.django_db
 class TestMessageDetailBreadcrumbs:
     def test_get__ends_with_the_subject(self, admin_client, org):
-        message = make_incoming(org)
+        message = create_incoming(org)
         message.subject = "Quarterly invoice"
         message.save(update_fields=["subject"])
 
@@ -235,7 +235,7 @@ class TestMessageDetailBreadcrumbs:
     def test_get__falls_back_to_the_object_string_without_a_subject(
         self, admin_client, org
     ):
-        message = make_incoming(org)
+        message = create_incoming(org)
 
         response = admin_client.get(f"/org/{org.slug}/email/incoming/{message.id}")
 
@@ -246,7 +246,7 @@ class TestMessageDetailBreadcrumbs:
 @pytest.mark.django_db
 class TestMessageDetailStatusCard:
     def test_get__shows_the_status_and_the_delivery_summary(self, admin_client, org):
-        message = make_incoming(org)
+        message = create_incoming(org)
 
         response = admin_client.get(f"/org/{org.slug}/email/incoming/{message.id}")
 
@@ -258,7 +258,7 @@ class TestMessageDetailStatusCard:
         assert human_duration(response.context["delivery_duration"]) in content
 
     def test_get__shows_the_scan_verdicts(self, admin_client, org):
-        message = make_incoming(org)
+        message = create_incoming(org)
         message.spam_action = "reject"
         message.spam_score = 10.0
         message.virus_action = "infected"
@@ -282,7 +282,7 @@ class TestMessageDetailStatusCard:
         assert '#tabler-virus"' in content
 
     def test_get__marks_a_clean_scan(self, admin_client, org):
-        message = make_incoming(org)
+        message = create_incoming(org)
         message.spam_action = "no action"
         message.virus_action = "clean"
         message.save(update_fields=["spam_action", "virus_action"])
@@ -295,7 +295,7 @@ class TestMessageDetailStatusCard:
         assert '#tabler-virus-off"' in content
 
     def test_get__renders_tabs_with_the_html_body(self, admin_client, org):
-        message = make_incoming(org)
+        message = create_incoming(org)
         message.raw_body = SimpleUploadedFile("multipart.eml", MULTIPART_BODY)
         message.save(update_fields=["raw_body"])
 
@@ -310,7 +310,7 @@ class TestMessageDetailStatusCard:
         assert response.context["has_html_body"] is True
 
     def test_get__renders_the_preview_command(self, admin_client, org):
-        message = make_incoming(org)
+        message = create_incoming(org)
         message.raw_body = SimpleUploadedFile("multipart.eml", MULTIPART_BODY)
         message.save(update_fields=["raw_body"])
 
@@ -337,7 +337,7 @@ class TestMessageDetailStatusCard:
         assert 'data-checked="true"' in content
 
     def test_get__serves_the_html_body_to_the_frame(self, admin_client, org):
-        message = make_incoming(org)
+        message = create_incoming(org)
         message.raw_body = SimpleUploadedFile("multipart.eml", MULTIPART_BODY)
         message.save(update_fields=["raw_body"])
 
@@ -357,15 +357,15 @@ class TestMessageDetailStatusCard:
         assert response.headers["Cache-Control"] == "no-store"
 
     def test_get__serves_the_frame_without_a_raw_body(self, admin_client, org):
-        message = make_incoming(org)
+        message = create_incoming(org)
 
         response = admin_client.get(message.get_body_url())
 
         assert response.status_code == 200
         assert '<style id="relay-preview">' in response.content.decode()
 
-    def test_get__blocks_remote_images_for_a_client_that_does(self, admin_client, org):
-        message = make_incoming(org)
+    def test_get__blocks_remote_images_for_outlook(self, admin_client, org):
+        message = create_incoming(org)
         message.raw_body = SimpleUploadedFile("multipart.eml", MULTIPART_BODY)
         message.save(update_fields=["raw_body"])
 
@@ -378,8 +378,8 @@ class TestMessageDetailStatusCard:
             not in response.headers["Content-Security-Policy"]
         )
 
-    def test_get__loads_remote_images_for_a_client_that_does(self, admin_client, org):
-        message = make_incoming(org)
+    def test_get__loads_remote_images_for_gmail_and_apple_mail(self, admin_client, org):
+        message = create_incoming(org)
         message.raw_body = SimpleUploadedFile("multipart.eml", MULTIPART_BODY)
         message.save(update_fields=["raw_body"])
 
@@ -393,8 +393,8 @@ class TestMessageDetailStatusCard:
             )
 
     def test_get__resolves_a_cid_reference_for_every_client(self, admin_client, org):
-        message = make_incoming(org)
-        message.raw_body = SimpleUploadedFile("related.eml", make_inline_body())
+        message = create_incoming(org)
+        message.raw_body = SimpleUploadedFile("related.eml", create_inline_body())
         message.save(update_fields=["raw_body"])
 
         for client in ("gmail", "apple-mail", "outlook"):
@@ -411,8 +411,8 @@ class TestMessageDetailStatusCard:
     def test_get__keeps_a_data_image_only_for_a_client_that_shows_it(
         self, admin_client, org, preview_client, shows_data_image
     ):
-        message = make_incoming(org)
-        message.raw_body = SimpleUploadedFile("related.eml", make_inline_body())
+        message = create_incoming(org)
+        message.raw_body = SimpleUploadedFile("related.eml", create_inline_body())
         message.save(update_fields=["raw_body"])
 
         response = admin_client.get(f"{message.get_body_url()}?client={preview_client}")
@@ -422,7 +422,7 @@ class TestMessageDetailStatusCard:
         assert ("data:image/gif;base64,aGVsbG8=" in content) is shows_data_image
 
     def test_get__emulates_the_client_the_preview_asks_for(self, admin_client, org):
-        message = make_incoming(org)
+        message = create_incoming(org)
         message.raw_body = SimpleUploadedFile("styled.eml", STYLED_BODY)
         message.save(update_fields=["raw_body"])
 
@@ -432,7 +432,7 @@ class TestMessageDetailStatusCard:
         assert "position" not in response.content.decode()
 
     def test_get__resolves_the_dark_theme_the_preview_asks_for(self, admin_client, org):
-        message = make_incoming(org)
+        message = create_incoming(org)
         message.raw_body = SimpleUploadedFile("styled.eml", STYLED_BODY)
         message.save(update_fields=["raw_body"])
 
@@ -444,7 +444,7 @@ class TestMessageDetailStatusCard:
         assert "color-scheme:dark!important" in response.content.decode()
 
     def test_get__inverts_the_dark_theme_a_client_inverts(self, admin_client, org):
-        message = make_incoming(org)
+        message = create_incoming(org)
         message.raw_body = SimpleUploadedFile("styled.eml", STYLED_BODY)
         message.save(update_fields=["raw_body"])
 
@@ -454,7 +454,7 @@ class TestMessageDetailStatusCard:
         assert "hue-rotate(180deg)" in response.content.decode()
 
     def test_get__hides_the_body_of_another_org(self, admin_client, write_org):
-        message = make_incoming(write_org)
+        message = create_incoming(write_org)
 
         response = admin_client.get(
             f"/org/{write_org.slug}/email/messages/{message.id}/body"
@@ -465,26 +465,26 @@ class TestMessageDetailStatusCard:
     def test_get__leads_with_the_html_body_and_ends_with_the_headers(
         self, admin_client, org
     ):
-        message = make_incoming(org)
+        message = create_incoming(org)
         message.raw_body = SimpleUploadedFile("multipart.eml", MULTIPART_BODY)
         message.save(update_fields=["raw_body"])
 
         response = admin_client.get(f"/org/{org.slug}/email/incoming/{message.id}")
 
         content = response.content.decode()
-        assert tab_order(content) == [
+        assert get_tab_order(content) == [
             "message-tab-html",
             "message-tab-text",
             "message-tab-headers",
         ]
-        assert panel_visibility(content) == {
+        assert get_panel_visibility(content) == {
             "message-panel-html": False,
             "message-panel-text": True,
             "message-panel-headers": True,
         }
 
     def test_get__omits_the_html_tab_without_an_html_part(self, admin_client, org):
-        message = make_incoming(org)
+        message = create_incoming(org)
 
         response = admin_client.get(f"/org/{org.slug}/email/incoming/{message.id}")
 
@@ -493,8 +493,8 @@ class TestMessageDetailStatusCard:
         assert 'id="message-tab-html"' not in content
         assert 'id="preview-options-trigger"' not in content
         assert response.context["has_html_body"] is False
-        assert tab_order(content) == ["message-tab-text", "message-tab-headers"]
-        assert panel_visibility(content) == {
+        assert get_tab_order(content) == ["message-tab-text", "message-tab-headers"]
+        assert get_panel_visibility(content) == {
             "message-panel-text": False,
             "message-panel-headers": True,
         }
@@ -518,11 +518,11 @@ class TestMessageDetailStatusCard:
 @pytest.mark.django_db
 class TestMessageDetailOrgScoping:
     def test_get__incoming_not_found_for_other_org(self, admin_client, org, write_org):
-        msg = make_incoming(write_org)
-        response = admin_client.get(f"/org/{org.slug}/email/incoming/{msg.id}")
+        message = create_incoming(write_org)
+        response = admin_client.get(f"/org/{org.slug}/email/incoming/{message.id}")
         assert response.status_code == 404
 
     def test_get__outgoing_not_found_for_other_org(self, admin_client, org, write_org):
-        msg = make_transmission(write_org).message
-        response = admin_client.get(f"/org/{org.slug}/email/messages/{msg.id}")
+        message = create_transmission(write_org).message
+        response = admin_client.get(f"/org/{org.slug}/email/messages/{message.id}")
         assert response.status_code == 404

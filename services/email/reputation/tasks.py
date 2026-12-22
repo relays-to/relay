@@ -10,7 +10,7 @@ from services.email.msa.tasks import resolve_bounce_owner
 from services.email.mta.models import IncomingMessage
 
 from . import evaluation
-from .digest import build_org_digest, weekly_digest_notification
+from .digest import create_org_digest
 from .emails import WeeklyDigestEmail
 from .models import FblReport
 
@@ -111,7 +111,7 @@ def send_org_weekly_digest(org_id):
     if org.suspended_at:
         logger.info("Dropped the weekly digest for suspended organization %r", org)
         return
-    digest = build_org_digest(org)
+    digest = create_org_digest(org)
     if not digest["stats"]["total_sent"]:
         logger.info("Dropped the weekly digest for quiet organization %r", org)
         return
@@ -119,7 +119,7 @@ def send_org_weekly_digest(org_id):
     with mailer:
         for membership in (
             Membership.objects.filter(org=org)
-            .for_notification(weekly_digest_notification)
+            .for_notification(WeeklyDigestEmail.notification)
             .select_related("user")
         ):
             try:

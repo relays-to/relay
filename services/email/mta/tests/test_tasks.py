@@ -31,7 +31,7 @@ from services.email.mta.models import (
     WebhookDelivery,
 )
 from services.email.mta.tasks import (
-    WEBHOOK_RETRY_DELAYS,
+    WEBHOOK_RETRY_DELAYS_SECS,
     WebhookDeliveryError,
     WebhookEvent,
     WebhookJSONEncoder,
@@ -52,7 +52,7 @@ from services.email.spam.client import (
 
 
 class TestWebhookEventFromTest:
-    def test_from_test_event__returns_test_payload(self):
+    def test_from_message__returns_test_payload(self):
         event = WebhookEvent.from_message(None, is_test=True)
         assert event.type == "email.test"
         assert event.message_id == ""
@@ -64,23 +64,23 @@ class TestWebhookEventFromTest:
         assert event.receiving_domain == ""
         assert event.body_url is None
 
-    def test_from_test_event__sets_received_at(self):
+    def test_from_message__sets_received_at(self):
         before = int(time.time())
         event = WebhookEvent.from_message(None, is_test=True)
         after = int(time.time())
-        ts = (
+        received_at_ts = (
             dt.datetime.strptime(event.received_at, "%Y-%m-%dT%H:%M:%SZ")
             .replace(tzinfo=dt.UTC)
             .timestamp()
         )
-        assert before <= ts <= after
+        assert before <= received_at_ts <= after
 
 
 @pytest.mark.django_db
 class TestWebhookEventFromMessage:
     def test_from_message__populates_all_fields(self, org):
         domain = Domain.objects.filter(org=org).first()  # noqa: multiple domains per org
-        msg = IncomingMessage(
+        message = IncomingMessage(
             org=org,
             domain=domain,
             receiving_domain="example.com",
@@ -89,19 +89,19 @@ class TestWebhookEventFromMessage:
             subject="Hello",
             message_id="<abc@example.com>",
         )
-        msg.raw_body.save("test.eml", ContentFile(b"raw bytes"), save=False)
-        msg.save()
+        message.raw_body.save("test.eml", ContentFile(b"raw bytes"), save=False)
+        message.save()
         Transmission.objects.create(
-            message=msg,
+            message=message,
             status=Transmission.Status.RECEIVED,
             tls_mode=Transmission.TlsMode.TLS,
             started_at=timezone.now(),
             finished_at=timezone.now(),
         )
 
-        event = WebhookEvent.from_message(msg)
+        event = WebhookEvent.from_message(message)
         assert event.type == "email.received"
-        assert event.message_id == str(msg.id)
+        assert event.message_id == str(message.id)
         assert event.sender == "alice@example.com"
         assert event.recipient == "bob@example.com"
         assert event.subject == "Hello"
@@ -113,7 +113,7 @@ class TestWebhookEventFromMessage:
 
     def test_from_message__body_url_is_none_when_no_raw_body(self, org):
         domain = Domain.objects.filter(org=org).first()  # noqa: multiple domains per org
-        msg = IncomingMessage.objects.create(
+        message = IncomingMessage.objects.create(
             org=org,
             domain=domain,
             receiving_domain="example.com",
@@ -122,7 +122,7 @@ class TestWebhookEventFromMessage:
             subject="Hello",
             message_id="<abc@example.com>",
         )
-        event = WebhookEvent.from_message(msg)
+        event = WebhookEvent.from_message(message)
         assert event.body_url is None
 
 
@@ -150,15 +150,15 @@ class TestWebhookJSONEncoder:
 
 
 class TestRetrySchedule:
-    def test_retry_delays__starts_immediately(self):
-        assert WEBHOOK_RETRY_DELAYS[0] == 0
+    def test_webhook_retry_delays_secs__starts_immediately(self):
+        assert WEBHOOK_RETRY_DELAYS_SECS[0] == 0
 
-    def test_retry_delays__monotonically_increasing(self):
-        for earlier, later in itertools.pairwise(WEBHOOK_RETRY_DELAYS):
+    def test_webhook_retry_delays_secs__monotonically_increasing(self):
+        for earlier, later in itertools.pairwise(WEBHOOK_RETRY_DELAYS_SECS):
             assert later > earlier
 
-    def test_retry_delays__ends_after_24h(self):
-        assert WEBHOOK_RETRY_DELAYS[-1] == 24 * 60 * 60
+    def test_webhook_retry_delays_secs__ends_after_24h(self):
+        assert WEBHOOK_RETRY_DELAYS_SECS[-1] == 24 * 60 * 60
 
 
 POSTMASTER_RAW_BODY = (
@@ -178,13 +178,13 @@ def base_url(settings):
     return "https://relay.example"
 
 
-def make_forward_email(message, **kwargs):
-    """Build a forward the way a sending caller does, language included."""
+def create_forward_email(message, **kwargs):
+    """Create a forward the way a sending caller does, language included."""
     kwargs.setdefault("language", translation.get_language())
     return PostmasterForwardEmail(message, **kwargs)
 
 
-def make_postmaster_message(
+def create_postmaster_message(
     org, raw_body=POSTMASTER_RAW_BODY, mail_from="bounce@example.org"
 ):
     message = IncomingMessage(
@@ -226,7 +226,7 @@ class TestForwardPostmasterMessage:
         self, org, other_user
     ):
         Membership.objects.create(org=org, user=other_user, role=Membership.Role.WRITE)
-        message = make_postmaster_message(org)
+        message = create_postmaster_message(org)
 
         forward_postmaster_message.func(message_pk=str(message.pk))
 
@@ -239,7 +239,7 @@ class TestForwardPostmasterMessage:
     def test_forward_postmaster_message__skips_members_without_email(self, org):
         carol = User.objects.create_user(username="carol", email="")
         Membership.objects.create(org=org, user=carol, role=Membership.Role.WRITE)
-        message = make_postmaster_message(org)
+        message = create_postmaster_message(org)
 
         forward_postmaster_message.func(message_pk=str(message.pk))
 
@@ -248,7 +248,7 @@ class TestForwardPostmasterMessage:
         ]
 
     def test_forward_postmaster_message__sends_from_the_receiving_domain(self, org):
-        message = make_postmaster_message(org)
+        message = create_postmaster_message(org)
 
         forward_postmaster_message.func(message_pk=str(message.pk))
 
@@ -257,8 +257,8 @@ class TestForwardPostmasterMessage:
     def test_forward_postmaster_message__attributes_the_copy_to_the_org_domain(
         self, org
     ):
-        """The organization's own domain is what bills the copy."""
-        message = make_postmaster_message(org)
+        """Attribute the copy to the organization's own domain."""
+        message = create_postmaster_message(org)
 
         forward_postmaster_message.func(message_pk=str(message.pk))
 
@@ -267,7 +267,7 @@ class TestForwardPostmasterMessage:
         assert copy.status == OutgoingMessage.Status.PENDING
 
     def test_forward_postmaster_message__prefixes_original_subject(self, org):
-        message = make_postmaster_message(org)
+        message = create_postmaster_message(org)
 
         forward_postmaster_message.func(message_pk=str(message.pk))
 
@@ -276,7 +276,7 @@ class TestForwardPostmasterMessage:
         )
 
     def test_forward_postmaster_message__body_names_recipient(self, org):
-        message = make_postmaster_message(org)
+        message = create_postmaster_message(org)
 
         forward_postmaster_message.func(message_pk=str(message.pk))
 
@@ -289,7 +289,7 @@ class TestForwardPostmasterMessage:
     def test_forward_postmaster_message__body_links_to_stored_message(
         self, org, base_url
     ):
-        message = make_postmaster_message(org)
+        message = create_postmaster_message(org)
 
         forward_postmaster_message.func(message_pk=str(message.pk))
 
@@ -297,7 +297,7 @@ class TestForwardPostmasterMessage:
         assert f"{base_url}{message.get_absolute_url()}" in body
 
     def test_forward_postmaster_message__stores_html_and_plain_parts(self, org):
-        message = make_postmaster_message(org)
+        message = create_postmaster_message(org)
 
         forward_postmaster_message.func(message_pk=str(message.pk))
 
@@ -311,7 +311,7 @@ class TestForwardPostmasterMessage:
         assert static("img/word-brand.svg") in parts["text/html"]
 
     def test_forward_postmaster_message__replies_to_original_author(self, org):
-        message = make_postmaster_message(org)
+        message = create_postmaster_message(org)
 
         forward_postmaster_message.func(message_pk=str(message.pk))
 
@@ -320,14 +320,14 @@ class TestForwardPostmasterMessage:
     def test_forward_postmaster_message__replies_to_envelope_sender_without_from_header(
         self, org
     ):
-        message = make_postmaster_message(org, raw_body=RAW_BODY_WITHOUT_SENDER)
+        message = create_postmaster_message(org, raw_body=RAW_BODY_WITHOUT_SENDER)
 
         forward_postmaster_message.func(message_pk=str(message.pk))
 
         assert forwarded_copy(message)["Reply-To"] == "bounce@example.org"
 
     def test_forward_postmaster_message__omits_reply_to_without_sender(self, org):
-        message = make_postmaster_message(
+        message = create_postmaster_message(
             org, raw_body=RAW_BODY_WITHOUT_SENDER, mail_from=""
         )
 
@@ -336,7 +336,7 @@ class TestForwardPostmasterMessage:
         assert forwarded_copy(message)["Reply-To"] is None
 
     def test_forward_postmaster_message__signs_and_stamps_the_copy(self, org):
-        message = make_postmaster_message(org)
+        message = create_postmaster_message(org)
 
         forward_postmaster_message.func(message_pk=str(message.pk))
 
@@ -346,7 +346,7 @@ class TestForwardPostmasterMessage:
         assert ["Feedback-ID", f"{sender_domain}:{org.pk}:tx:relay"] in copy.headers
 
     def test_forward_postmaster_message__records_the_submission(self, org):
-        message = make_postmaster_message(org)
+        message = create_postmaster_message(org)
 
         forward_postmaster_message.func(message_pk=str(message.pk))
 
@@ -357,7 +357,7 @@ class TestForwardPostmasterMessage:
         self, org, other_user, queued_tasks
     ):
         Membership.objects.create(org=org, user=other_user, role=Membership.Role.WRITE)
-        message = make_postmaster_message(org)
+        message = create_postmaster_message(org)
 
         forward_postmaster_message.func(message_pk=str(message.pk))
 
@@ -376,8 +376,8 @@ class TestForwardPostmasterMessage:
 @pytest.mark.django_db
 class TestPostmasterForwardEmail:
     def test_render__html_alternative_names_sender_subject_and_recipient(self, org):
-        message = make_postmaster_message(org)
-        email = make_forward_email(message, to=["alice@example.com"])
+        message = create_postmaster_message(org)
+        email = create_forward_email(message, to=["alice@example.com"])
 
         email.render()
 
@@ -388,8 +388,8 @@ class TestPostmasterForwardEmail:
         assert ">postmaster@example.com<" in html
 
     def test_render__links_to_stored_message_in_html_and_body(self, org, base_url):
-        message = make_postmaster_message(org)
-        email = make_forward_email(message, to=["alice@example.com"])
+        message = create_postmaster_message(org)
+        email = create_forward_email(message, to=["alice@example.com"])
 
         email.render()
 
@@ -398,8 +398,8 @@ class TestPostmasterForwardEmail:
         assert detail_url in email.body
 
     def test_render__carries_the_legal_footer(self, org, base_url):
-        message = make_postmaster_message(org)
-        email = make_forward_email(message, to=["alice@example.com"])
+        message = create_postmaster_message(org)
+        email = create_forward_email(message, to=["alice@example.com"])
 
         email.render()
 
@@ -420,7 +420,7 @@ class TestPostmasterForwardEmail:
         assert not IncomingMessage.objects.exists()
 
     def test_render_preview__uses_given_message(self, org):
-        message = make_postmaster_message(org)
+        message = create_postmaster_message(org)
 
         email = PostmasterForwardEmail.render_preview(message=message)
 
@@ -429,7 +429,7 @@ class TestPostmasterForwardEmail:
         assert "Delivery delayed" not in email.html
 
     def test_render_preview__language_argument_wins(self, org):
-        message = make_postmaster_message(org)
+        message = create_postmaster_message(org)
 
         email = PostmasterForwardEmail.render_preview(message=message, language="de")
 
@@ -437,9 +437,9 @@ class TestPostmasterForwardEmail:
         assert '<html lang="de">' in email.html
 
     def test_init__base_url_argument_wins(self, org):
-        message = make_postmaster_message(org)
+        message = create_postmaster_message(org)
 
-        email = make_forward_email(
+        email = create_forward_email(
             message, to=["alice@example.com"], base_url="https://mail.example.org"
         )
         email.render()
@@ -450,41 +450,41 @@ class TestPostmasterForwardEmail:
         )
 
     def test_init__has_no_language_default(self, org):
-        """The sending caller resolves the language, not the class."""
-        message = make_postmaster_message(org)
+        """Resolve the language in the sending caller, not in the class."""
+        message = create_postmaster_message(org)
 
         with pytest.raises(EmailImproperlyConfigured):
             PostmasterForwardEmail(message, to=["alice@example.com"])
 
     def test_init__decodes_encoded_from_header(self, org):
-        message = make_postmaster_message(org, raw_body=RAW_BODY_WITH_ENCODED_SENDER)
+        message = create_postmaster_message(org, raw_body=RAW_BODY_WITH_ENCODED_SENDER)
 
-        email = make_forward_email(message, to=["alice@example.com"])
+        email = create_forward_email(message, to=["alice@example.com"])
 
         assert email.reply_to == ["Jörg Müller <joerg@example.org>"]
 
 
-def make_incoming_message(
-    org, status=IncomingMessage.Status.RECEIVED, rcpt_to="inbox@example.com"
+def create_incoming_message(
+    org, status=IncomingMessage.Status.RECEIVED, recipient="inbox@example.com"
 ):
     domain = Domain.objects.get(org=org)
-    msg = IncomingMessage(
+    message = IncomingMessage(
         org=org,
         domain=domain,
         receiving_domain="example.com",
         mail_from="spam@acme.com",
-        rcpt_to=rcpt_to,
+        rcpt_to=recipient,
         status=status,
     )
-    msg.raw_body.save("test.eml", ContentFile(b"spam body"), save=False)
-    msg.save()
-    return msg
+    message.raw_body.save("test.eml", ContentFile(b"spam body"), save=False)
+    message.save()
+    return message
 
 
 @pytest.mark.django_db(transaction=True)
 class TestCheckIncomingSpam:
     def test_check_incoming_spam__records_failed_scan(self, org):
-        msg = make_incoming_message(org)
+        message = create_incoming_message(org)
         with (
             patch(
                 "services.email.mta.tasks.check_message",
@@ -492,14 +492,14 @@ class TestCheckIncomingSpam:
             ),
             pytest.raises(ScannerUnavailableError),
         ):
-            check_incoming_spam.func(message_pk=str(msg.pk), client_ip="")
+            check_incoming_spam.func(message_pk=str(message.pk), client_ip="")
 
-        check = SpamCheck.objects.get(message=msg)
+        check = SpamCheck.objects.get(message=message)
         assert check.score is None
         assert check.finished_at is not None
 
     def test_check_incoming_spam__quarantines_spam(self, org):
-        msg = make_incoming_message(org, rcpt_to="postmaster@example.com")
+        message = create_incoming_message(org, recipient="postmaster@example.com")
         with (
             patch(
                 "services.email.mta.tasks.check_message",
@@ -510,16 +510,16 @@ class TestCheckIncomingSpam:
                 "services.email.mta.tasks.forward_postmaster_message"
             ) as mock_forward,
         ):
-            check_incoming_spam.func(message_pk=str(msg.pk), client_ip="")
+            check_incoming_spam.func(message_pk=str(message.pk), client_ip="")
 
-        msg.refresh_from_db()
-        assert msg.status == IncomingMessage.Status.QUARANTINED
-        assert msg.spam_score == 20.0
+        message.refresh_from_db()
+        assert message.status == IncomingMessage.Status.QUARANTINED
+        assert message.spam_score == 20.0
         mock_webhook.enqueue.assert_not_called()
         mock_forward.enqueue.assert_not_called()
 
     def test_check_incoming_spam__dispatches_webhook_for_clean_message(self, org):
-        msg = make_incoming_message(org)
+        message = create_incoming_message(org)
         with (
             patch(
                 "services.email.mta.tasks.check_message",
@@ -530,15 +530,15 @@ class TestCheckIncomingSpam:
                 "services.email.mta.tasks.forward_postmaster_message"
             ) as mock_forward,
         ):
-            check_incoming_spam.func(message_pk=str(msg.pk), client_ip="")
+            check_incoming_spam.func(message_pk=str(message.pk), client_ip="")
 
-        msg.refresh_from_db()
-        assert msg.status == IncomingMessage.Status.RECEIVED
-        mock_webhook.enqueue.assert_called_once_with(message_id=str(msg.pk))
+        message.refresh_from_db()
+        assert message.status == IncomingMessage.Status.RECEIVED
+        mock_webhook.enqueue.assert_called_once_with(message_id=str(message.pk))
         mock_forward.enqueue.assert_not_called()
 
     def test_check_incoming_spam__forwards_postmaster_message(self, org):
-        msg = make_incoming_message(org, rcpt_to="postmaster@example.com")
+        message = create_incoming_message(org, recipient="postmaster@example.com")
         with (
             patch(
                 "services.email.mta.tasks.check_message",
@@ -549,12 +549,14 @@ class TestCheckIncomingSpam:
                 "services.email.mta.tasks.forward_postmaster_message"
             ) as mock_forward,
         ):
-            check_incoming_spam.func(message_pk=str(msg.pk), client_ip="")
+            check_incoming_spam.func(message_pk=str(message.pk), client_ip="")
 
-        mock_forward.enqueue.assert_called_once_with(message_pk=str(msg.pk))
+        mock_forward.enqueue.assert_called_once_with(message_pk=str(message.pk))
 
     def test_check_incoming_spam__forwards_postmaster_extension(self, org):
-        msg = make_incoming_message(org, rcpt_to="postmaster+bounces@example.com")
+        message = create_incoming_message(
+            org, recipient="postmaster+bounces@example.com"
+        )
         with (
             patch(
                 "services.email.mta.tasks.check_message",
@@ -565,12 +567,12 @@ class TestCheckIncomingSpam:
                 "services.email.mta.tasks.forward_postmaster_message"
             ) as mock_forward,
         ):
-            check_incoming_spam.func(message_pk=str(msg.pk), client_ip="")
+            check_incoming_spam.func(message_pk=str(message.pk), client_ip="")
 
-        mock_forward.enqueue.assert_called_once_with(message_pk=str(msg.pk))
+        mock_forward.enqueue.assert_called_once_with(message_pk=str(message.pk))
 
     def test_check_incoming_spam__forwards_uppercase_postmaster_recipient(self, org):
-        msg = make_incoming_message(org, rcpt_to="POSTMASTER@example.com")
+        message = create_incoming_message(org, recipient="POSTMASTER@example.com")
         with (
             patch(
                 "services.email.mta.tasks.check_message",
@@ -581,15 +583,15 @@ class TestCheckIncomingSpam:
                 "services.email.mta.tasks.forward_postmaster_message"
             ) as mock_forward,
         ):
-            check_incoming_spam.func(message_pk=str(msg.pk), client_ip="")
+            check_incoming_spam.func(message_pk=str(message.pk), client_ip="")
 
-        mock_forward.enqueue.assert_called_once_with(message_pk=str(msg.pk))
+        mock_forward.enqueue.assert_called_once_with(message_pk=str(message.pk))
 
     def test_check_incoming_spam__skips_handling_for_dmarc_quarantine(self, org):
-        msg = make_incoming_message(
+        message = create_incoming_message(
             org,
             status=IncomingMessage.Status.QUARANTINED,
-            rcpt_to="postmaster@example.com",
+            recipient="postmaster@example.com",
         )
         with (
             patch(
@@ -601,15 +603,15 @@ class TestCheckIncomingSpam:
                 "services.email.mta.tasks.forward_postmaster_message"
             ) as mock_forward,
         ):
-            check_incoming_spam.func(message_pk=str(msg.pk), client_ip="")
+            check_incoming_spam.func(message_pk=str(message.pk), client_ip="")
 
-        msg.refresh_from_db()
-        assert msg.status == IncomingMessage.Status.QUARANTINED
+        message.refresh_from_db()
+        assert message.status == IncomingMessage.Status.QUARANTINED
         mock_webhook.enqueue.assert_not_called()
         mock_forward.enqueue.assert_not_called()
 
 
-def make_webhook(org, address_pattern="*", is_active=True):
+def create_webhook(org, address_pattern="*", is_active=True):
     return Webhook.objects.create(
         org=org,
         url="https://example.com/hook",
@@ -620,36 +622,38 @@ def make_webhook(org, address_pattern="*", is_active=True):
     )
 
 
-def make_delivery_context():
+def create_delivery_context():
     return SimpleNamespace(task_result=SimpleNamespace(id=str(uuid.uuid7())))
 
 
-def make_webhook_retry_context(attempt, message_id=None):
+def create_webhook_retry_context(attempt, message_id=None):
     kwargs = {"message_id": message_id} if message_id else {}
     return SimpleNamespace(attempt=attempt, task_result=SimpleNamespace(kwargs=kwargs))
 
 
 class TestWebhookRetry:
     def test_webhook_retry__returns_delay_for_next_attempt(self):
-        delay = webhook_retry(make_webhook_retry_context(attempt=0))
+        delay = webhook_retry(create_webhook_retry_context(attempt=0))
         assert delay is not None
         assert (
-            WEBHOOK_RETRY_DELAYS[1]
+            WEBHOOK_RETRY_DELAYS_SECS[1]
             <= delay.total_seconds()
-            < WEBHOOK_RETRY_DELAYS[1] + 30
+            < WEBHOOK_RETRY_DELAYS_SECS[1] + 30
         )
 
     @pytest.mark.django_db(transaction=True)
     def test_webhook_retry__ignores_missing_message_id(self):
-        context = make_webhook_retry_context(attempt=len(WEBHOOK_RETRY_DELAYS) - 1)
+        context = create_webhook_retry_context(
+            attempt=len(WEBHOOK_RETRY_DELAYS_SECS) - 1
+        )
         assert webhook_retry(context) is None
 
     @pytest.mark.django_db(transaction=True)
     def test_webhook_retry__marks_message_failed_after_final_attempt(self, org):
-        message = make_incoming_message(org)
+        message = create_incoming_message(org)
 
-        context = make_webhook_retry_context(
-            attempt=len(WEBHOOK_RETRY_DELAYS) - 1, message_id=str(message.pk)
+        context = create_webhook_retry_context(
+            attempt=len(WEBHOOK_RETRY_DELAYS_SECS) - 1, message_id=str(message.pk)
         )
 
         assert webhook_retry(context) is None
@@ -659,16 +663,18 @@ class TestWebhookRetry:
 
 @pytest.mark.django_db(transaction=True)
 class TestMarkFailedIfPending:
-    def test_marks_received_message_as_failed(self, org):
-        message = make_incoming_message(org)
+    def test_mark_failed_if_pending__marks_received_message_as_failed(self, org):
+        message = create_incoming_message(org)
 
         mark_failed_if_pending(str(message.pk))
 
         message.refresh_from_db()
         assert message.status == IncomingMessage.Status.WEBHOOK_FAILED
 
-    def test_leaves_quarantined_message_untouched(self, org):
-        message = make_incoming_message(org, status=IncomingMessage.Status.QUARANTINED)
+    def test_mark_failed_if_pending__leaves_quarantined_message_untouched(self, org):
+        message = create_incoming_message(
+            org, status=IncomingMessage.Status.QUARANTINED
+        )
 
         mark_failed_if_pending(str(message.pk))
 
@@ -678,17 +684,17 @@ class TestMarkFailedIfPending:
 
 @pytest.mark.django_db(transaction=True)
 class TestDispatchWebhook:
-    def test_drops_message_without_matching_webhook(self, org):
-        message = make_incoming_message(org)
+    def test_dispatch_webhook__drops_message_without_matching_webhook(self, org):
+        message = create_incoming_message(org)
 
         dispatch_webhook.func(message_id=str(message.pk))
 
         message.refresh_from_db()
         assert message.status == IncomingMessage.Status.DROPPED
 
-    def test_enqueues_delivery_for_matching_webhook(self, org):
-        message = make_incoming_message(org)
-        webhook = make_webhook(org)
+    def test_dispatch_webhook__enqueues_delivery_for_matching_webhook(self, org):
+        message = create_incoming_message(org)
+        webhook = create_webhook(org)
 
         with patch("services.email.mta.tasks.deliver_webhook") as mock_deliver:
             dispatch_webhook.func(message_id=str(message.pk))
@@ -699,9 +705,9 @@ class TestDispatchWebhook:
         message.refresh_from_db()
         assert message.status == IncomingMessage.Status.RECEIVED
 
-    def test_drops_message_without_active_billing(self, org):
-        message = make_incoming_message(org)
-        make_webhook(org)
+    def test_dispatch_webhook__drops_message_without_active_billing(self, org):
+        message = create_incoming_message(org)
+        create_webhook(org)
         org.billing_is_active = False
         org.save(update_fields=["billing_is_active"])
 
@@ -715,13 +721,13 @@ class TestDispatchWebhook:
 
 @pytest.mark.django_db(transaction=True)
 class TestDeliverWebhook:
-    def test_inactive_webhook_marks_message_failed(self, org):
-        message = make_incoming_message(org)
-        webhook = make_webhook(org, is_active=False)
+    def test_deliver_webhook__inactive_webhook_marks_message_failed(self, org):
+        message = create_incoming_message(org)
+        webhook = create_webhook(org, is_active=False)
 
         with patch("services.email.mta.tasks.httpx.post") as mock_post:
             deliver_webhook.func(
-                make_delivery_context(),
+                create_delivery_context(),
                 message_id=str(message.pk),
                 webhook_id=str(webhook.pk),
             )
@@ -730,14 +736,16 @@ class TestDeliverWebhook:
         message.refresh_from_db()
         assert message.status == IncomingMessage.Status.WEBHOOK_FAILED
 
-    def test_success_records_sent_delivery_and_marks_message(self, org):
-        message = make_incoming_message(org)
-        webhook = make_webhook(org)
+    def test_deliver_webhook__success_records_sent_delivery_and_marks_message(
+        self, org
+    ):
+        message = create_incoming_message(org)
+        webhook = create_webhook(org)
         response = Mock(is_success=True, status_code=200, text="ok")
 
         with patch("services.email.mta.tasks.httpx.post", return_value=response):
             deliver_webhook.func(
-                make_delivery_context(),
+                create_delivery_context(),
                 message_id=str(message.pk),
                 webhook_id=str(webhook.pk),
             )
@@ -750,14 +758,16 @@ class TestDeliverWebhook:
         webhook.refresh_from_db()
         assert webhook.last_used_at is not None
 
-    def test_gone_deactivates_webhook_and_marks_message_failed(self, org):
-        message = make_incoming_message(org)
-        webhook = make_webhook(org)
+    def test_deliver_webhook__gone_deactivates_webhook_and_marks_message_failed(
+        self, org
+    ):
+        message = create_incoming_message(org)
+        webhook = create_webhook(org)
         response = Mock(is_success=False, status_code=410, text="gone")
 
         with patch("services.email.mta.tasks.httpx.post", return_value=response):
             deliver_webhook.func(
-                make_delivery_context(),
+                create_delivery_context(),
                 message_id=str(message.pk),
                 webhook_id=str(webhook.pk),
             )
@@ -770,9 +780,9 @@ class TestDeliverWebhook:
         webhook.refresh_from_db()
         assert webhook.is_active is False
 
-    def test_server_error_raises_webhook_delivery_error(self, org):
-        message = make_incoming_message(org)
-        webhook = make_webhook(org)
+    def test_deliver_webhook__server_error_raises_webhook_delivery_error(self, org):
+        message = create_incoming_message(org)
+        webhook = create_webhook(org)
         response = Mock(is_success=False, status_code=500, text="boom")
 
         with (
@@ -780,7 +790,7 @@ class TestDeliverWebhook:
             pytest.raises(WebhookDeliveryError),
         ):
             deliver_webhook.func(
-                make_delivery_context(),
+                create_delivery_context(),
                 message_id=str(message.pk),
                 webhook_id=str(webhook.pk),
             )
@@ -791,10 +801,10 @@ class TestDeliverWebhook:
         message.refresh_from_db()
         assert message.status == IncomingMessage.Status.RECEIVED
 
-    def test_retry_reuses_the_webhook_id(self, org):
-        message = make_incoming_message(org)
-        webhook = make_webhook(org)
-        context = make_delivery_context()
+    def test_deliver_webhook__retry_reuses_the_webhook_id(self, org):
+        message = create_incoming_message(org)
+        webhook = create_webhook(org)
+        context = create_delivery_context()
         response = Mock(is_success=False, status_code=500, text="boom")
 
         with patch(
@@ -816,17 +826,19 @@ class TestDeliverWebhook:
 
 @pytest.mark.django_db(transaction=True)
 class TestDeliverToWebhook:
-    def test_connection_error_records_failed_delivery(self, org):
-        message = make_incoming_message(org)
-        webhook = make_webhook(org)
+    def test_deliver_to_webhook__connection_error_records_failed_delivery(self, org):
+        message = create_incoming_message(org)
+        webhook = create_webhook(org)
 
         with patch(
             "services.email.mta.tasks.httpx.post",
             side_effect=httpx.ConnectError("connection refused"),
         ):
-            ok, status_code = deliver_to_webhook(message, webhook, msg_id="msg_test")
+            delivered, status_code = deliver_to_webhook(
+                message, webhook, message_id="msg_test"
+            )
 
-        assert ok is False
+        assert delivered is False
         assert status_code == 0
         delivery = WebhookDelivery.objects.get(message=message)
         assert delivery.status == WebhookDelivery.Status.FAILED
@@ -861,7 +873,7 @@ TLS_RPT_REPORT = {
 }
 
 
-def make_tls_report_email():
+def create_tls_report_email():
     email = EmailMessage()
     email["From"] = "tlsreports@acme.com"
     email["To"] = "tls-rpt@example.com"
@@ -878,8 +890,8 @@ def make_tls_report_email():
 
 @pytest.mark.django_db(transaction=True)
 class TestParseTlsReport:
-    def test_stores_report_metadata_and_failures(self, org):
-        message = make_incoming_message(org)
+    def test_parse_tls_report__stores_report_metadata_and_failures(self, org):
+        message = create_incoming_message(org)
         report = TlsReport(
             org=org,
             domain=message.domain,
@@ -890,7 +902,9 @@ class TestParseTlsReport:
             message_id="<tls@example.com>",
             report_id="",
         )
-        report.raw_body.save("tls.eml", ContentFile(make_tls_report_email().as_bytes()))
+        report.raw_body.save(
+            "tls.eml", ContentFile(create_tls_report_email().as_bytes())
+        )
         report.save()
 
         parse_tls_report.func(report_pk=str(report.pk))
@@ -913,8 +927,8 @@ class TestParseTlsReport:
         assert failure.count == 2
         assert failure.additional_info == "https://acme.com/why"
 
-    def test_logs_malformed_report(self, org, caplog):
-        message = make_incoming_message(org)
+    def test_parse_tls_report__logs_malformed_report(self, org, caplog):
+        message = create_incoming_message(org)
         report = TlsReport(
             org=org,
             domain=message.domain,

@@ -16,7 +16,7 @@ from accounts.views import OrganizationScopedView
 from domains.models import Domain
 from services.email.message.views import MessageDetailView
 
-from .charts import build_suppression_chart
+from .charts import SuppressionChart
 from .emails import TestEmail
 from .forms import SuppressionEntryForm
 from .handlers import submit_relay_message
@@ -81,7 +81,7 @@ class TestEmailView(OrganizationScopedView, generic.View):
         mail_from = f"{settings.POSTMASTER_LOCAL_PART}@{domain.name}"
         message_pk = uuid.uuid7()
         try:
-            email = TestEmail.to_user(
+            test_email = TestEmail.to_user(
                 request.user,
                 domain=domain,
                 message_pk=message_pk,
@@ -100,7 +100,7 @@ class TestEmailView(OrganizationScopedView, generic.View):
         submit_relay_message(
             org=self.org,
             domain=domain,
-            email=email,
+            email=test_email,
             mail_from=mail_from,
             rcpt_to=request.user.email,
             started_at=started_at,
@@ -204,7 +204,7 @@ class SuppressionListView(SuppressionScopedView, NoStoreCacheMixin, generic.List
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(**kwargs) | {
-            "suppression_chart": build_suppression_chart(self.org),
+            "suppression_chart": SuppressionChart.create(self.org),
         }
 
 
@@ -230,10 +230,10 @@ class SuppressionRemoveView(SuppressionScopedView, generic.DeleteView):
     http_method_names = ["post"]
 
     def get_object(self, queryset=None):
-        qs = (queryset or self.get_queryset()).filter(
+        matching_queryset = (queryset or self.get_queryset()).filter(
             address_hash__email=self.request.POST.get("email", "")
         )
-        return get_object_or_404(qs)
+        return get_object_or_404(matching_queryset)
 
     def form_valid(self, form):
         messages.success(self.request, _("Removed address from suppression list."))

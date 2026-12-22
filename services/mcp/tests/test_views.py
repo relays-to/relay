@@ -9,14 +9,14 @@ from abstract.open_graph import signer
 
 @pytest.mark.django_db
 class TestAuthorizationView:
-    def make_client(self, name="Claude"):
+    def create_client(self, name="Claude"):
         return Client.objects.create(
             name=name,
             redirect_uris="https://example.com/callback",
         )
 
     def test_get__uses_a_signed_client_name_share_card(self, admin_client):
-        client = self.make_client()
+        client = self.create_client()
 
         response = admin_client.get(
             reverse("idp:oidc:authorization"),

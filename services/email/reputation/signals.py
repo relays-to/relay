@@ -15,7 +15,7 @@ def check_reputation_on_bounce(sender, instance, **kwargs):
     """
     Enqueue an org evaluation after commit when a transmission bounces.
 
-    A bounced transmission is a permanent rejection; the message did not
+    A bounced transmission is a permanent rejection. The message did not
     reach the recipient and counts against the sending reputation.
     """
     if instance.status == Transmission.Status.BOUNCED:

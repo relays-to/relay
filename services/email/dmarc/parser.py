@@ -5,7 +5,7 @@ from email import message_from_bytes
 
 from defusedxml import ElementTree
 
-from abstract.email_utils import extract_part_text
+from abstract.email_message import extract_part_text
 
 ARF_FIELD_MAP = {
     "source-ip": "source_ip_address",
@@ -25,15 +25,15 @@ class InvalidSourceIPAddressError(ValueError):
     """The DMARC record has no valid source IP address."""
 
 
-def parse_dmarc_xml(data):
+def parse_dmarc_xml(xml_bytes):
     """Convert a DMARC aggregate report XML into a dict."""
-    root = ElementTree.fromstring(data)
+    root = ElementTree.fromstring(xml_bytes)
 
     metadata_element = root.find("report_metadata")
     metadata = {
-        "reporting_org": text(metadata_element, "org_name"),
-        "reporting_email": text(metadata_element, "email"),
-        "report_id": text(metadata_element, "report_id"),
+        "reporting_org": extract_text(metadata_element, "org_name"),
+        "reporting_email": extract_text(metadata_element, "email"),
+        "report_id": extract_text(metadata_element, "report_id"),
         "begin_at": parse_timestamp(metadata_element, "date_range/begin"),
         "end_at": parse_timestamp(metadata_element, "date_range/end"),
     }
@@ -54,12 +54,12 @@ def parse_dmarc_record(record_element):
     or invalid.
     """
     row = record_element.find("row")
-    source_ip_address = text(row, "source_ip")
+    source_ip_address = extract_text(row, "source_ip")
     try:
         ipaddress.ip_address(source_ip_address)
     except ValueError as error:
         raise InvalidSourceIPAddressError(source_ip_address) from error
-    policy_eval = row.find("policy_evaluated") if row is not None else None
+    policy_evaluated = row.find("policy_evaluated") if row is not None else None
     identifiers = record_element.find("identifiers")
     auth_results = record_element.find("auth_results")
     dkim_result_element = (
@@ -68,20 +68,20 @@ def parse_dmarc_record(record_element):
     spf_result_element = auth_results.find("spf") if auth_results is not None else None
     return {
         "source_ip_address": source_ip_address,
-        "count": int(text(row, "count") or "0"),
-        "disposition": text(policy_eval, "disposition") or "none",
-        "dkim_alignment": text(policy_eval, "dkim") or "fail",
-        "spf_alignment": text(policy_eval, "spf") or "fail",
-        "header_from": text(identifiers, "header_from"),
-        "envelope_from": text(identifiers, "envelope_from"),
-        "dkim_domain": text(dkim_result_element, "domain"),
-        "dkim_result": text(dkim_result_element, "result") or "none",
-        "spf_domain": text(spf_result_element, "domain"),
-        "spf_result": text(spf_result_element, "result") or "none",
+        "count": int(extract_text(row, "count") or "0"),
+        "disposition": extract_text(policy_evaluated, "disposition") or "none",
+        "dkim_alignment": extract_text(policy_evaluated, "dkim") or "fail",
+        "spf_alignment": extract_text(policy_evaluated, "spf") or "fail",
+        "header_from": extract_text(identifiers, "header_from"),
+        "envelope_from": extract_text(identifiers, "envelope_from"),
+        "dkim_domain": extract_text(dkim_result_element, "domain"),
+        "dkim_result": extract_text(dkim_result_element, "result") or "none",
+        "spf_domain": extract_text(spf_result_element, "domain"),
+        "spf_result": extract_text(spf_result_element, "result") or "none",
     }
 
 
-def text(parent, path):
+def extract_text(parent, path):
     """Return stripped text from an XML element at the given XPath, or empty string."""
     element = parent.find(path) if parent is not None else None
     return element.text.strip() if element is not None and element.text else ""
@@ -89,16 +89,16 @@ def text(parent, path):
 
 def parse_timestamp(parent, path):
     """Convert a Unix timestamp from an XML element into an aware datetime."""
-    value = text(parent, path)
+    value = extract_text(parent, path)
     return dt.datetime.fromtimestamp(int(value), tz=dt.UTC) if value else None
 
 
 def parse_arf(raw_bytes):
     """Return the parsed ARF (Abuse Reporting Format) DMARC RUF report as a dict."""
-    msg = message_from_bytes(raw_bytes)
+    message = message_from_bytes(raw_bytes)
     report_data = {
-        "reporting_org": msg.get("From", ""),
-        "reporting_email": msg.get("From", ""),
+        "reporting_org": message.get("From", ""),
+        "reporting_email": message.get("From", ""),
         "source_ip_address": "",
         "arrival_at": None,
         "original_mail_from": "",
@@ -108,7 +108,7 @@ def parse_arf(raw_bytes):
         "original_headers": "",
     }
 
-    for part in msg.walk():
+    for part in message.walk():
         match part.get_content_type():
             case "message/feedback-report":
                 if body := extract_part_text(part):
@@ -126,14 +126,14 @@ def update_arf_report(report_data, body):
     """Map the feedback-report body fields onto the report dict."""
     for line in body.splitlines():
         if ":" in line:
-            key, value = (s.strip() for s in line.split(":", 1))
+            key, value = (part.strip() for part in line.split(":", 1))
             match key.lower():
-                case key_lower if key_lower in ARF_FIELD_MAP:
-                    report_data[ARF_FIELD_MAP[key_lower]] = value
+                case field_name if field_name in ARF_FIELD_MAP:
+                    report_data[ARF_FIELD_MAP[field_name]] = value
                 case "arrival-date":
                     with contextlib.suppress(ValueError):
                         report_data["arrival_at"] = dt.datetime.fromisoformat(value)
                 case "delivery-result":
-                    result = value.lower().replace(" ", "-")
-                    if result in VALID_DELIVERY_RESULTS:
-                        report_data["delivery_result"] = result
+                    delivery_result = value.lower().replace(" ", "-")
+                    if delivery_result in VALID_DELIVERY_RESULTS:
+                        report_data["delivery_result"] = delivery_result

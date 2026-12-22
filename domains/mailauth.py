@@ -12,9 +12,6 @@ import dns.resolver
 
 logger = logging.getLogger(__name__)
 
-RECEIVED_IP_PATTERN = re.compile(r"\[(\d+\.\d+\.\d+\.\d+)\]|\[([0-9a-fA-F:]+)\]")
-EMAIL_DOMAIN_PATTERN = re.compile(r"@([\w.-]+)")
-
 
 class Alignment(StrEnum):
     PASS = "pass"  # noqa: S105
@@ -70,7 +67,7 @@ class DmarcPolicy:
         return cls.from_records(records)
 
     @staticmethod
-    def text(record) -> str:
+    def get_text(record) -> str:
         """Return a TXT record as plain text."""
         if isinstance(record, str):
             return record
@@ -81,32 +78,38 @@ class DmarcPolicy:
 
     @classmethod
     def from_records(cls, records):
-        found = [
+        matching_records = [
             text
             for record in records
-            if (text := cls.text(record)).lower().startswith("v=dmarc1")
+            if (text := cls.get_text(record)).lower().startswith("v=dmarc1")
         ]
-        fields = {}
-        for part in found[0].split(";") if found else ():
+        tags = {}
+        for part in matching_records[0].split(";") if matching_records else ():
             part = part.strip()
             if "=" in part:
-                key, value = (s.strip() for s in part.split("=", 1))
-                if key in {"p", "sp", "adkim", "aspf", "rua", "ruf"}:
-                    fields[key] = value
-                elif key == "pct":
+                tag_name, tag_value = (
+                    component.strip() for component in part.split("=", 1)
+                )
+                if tag_name in {"p", "sp", "adkim", "aspf", "rua", "ruf"}:
+                    tags[tag_name] = tag_value
+                elif tag_name == "pct":
                     with suppress(ValueError):
-                        fields[key] = int(value)
-        return cls(**fields, is_published=bool(found), record_count=len(found))
+                        tags[tag_name] = int(tag_value)
+        return cls(
+            **tags,
+            is_published=bool(matching_records),
+            record_count=len(matching_records),
+        )
 
     @property
     def rua_address(self):
-        return self.extract_mailto(self.rua)
+        return self.extract_mailto_address(self.rua)
 
     @property
     def ruf_address(self):
-        return self.extract_mailto(self.ruf)
+        return self.extract_mailto_address(self.ruf)
 
-    def disposition(self, dkim_authenticated: bool, spf_authenticated: bool):
+    def calculate_disposition(self, dkim_authenticated: bool, spf_authenticated: bool):
         """Return the policy disposition for mechanisms that passed and aligned."""
         if dkim_authenticated or spf_authenticated:
             return Disposition.NONE
@@ -119,7 +122,7 @@ class DmarcPolicy:
                 return Disposition.NONE
 
     @staticmethod
-    def extract_mailto(value):
+    def extract_mailto_address(value):
         if not value:
             return ""
         for part in value.split(","):
@@ -131,6 +134,9 @@ class DmarcPolicy:
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class DmarcEvaluation:
+    RECEIVED_IP_PATTERN = re.compile(r"\[(\d+\.\d+\.\d+\.\d+)\]|\[([0-9a-fA-F:]+)\]")
+    EMAIL_DOMAIN_PATTERN = re.compile(r"@([\w.-]+)")
+
     source_ip_address: str | None
     header_from: str
     envelope_from: str
@@ -173,10 +179,10 @@ class DmarcEvaluation:
         address, so forged Received headers cannot authenticate a sender.
         Callers without a session address fall back to the Received headers.
         """
-        msg = message_from_bytes(raw_bytes)
-        header_from_domain = cls.extract_domain(msg.get("From", ""))
+        message = message_from_bytes(raw_bytes)
+        header_from_domain = cls.extract_domain(message.get("From", ""))
         envelope_from_domain = cls.extract_domain(mail_from)
-        source_ip = client_ip or cls.extract_source_ip(msg)
+        source_ip = client_ip or cls.extract_source_ip(message)
         policy = DmarcPolicy.lookup(header_from_domain)
         dkim_result, dkim_domain = cls.verify_dkim(raw_bytes)
         spf_result, spf_domain = cls.check_spf(source_ip, envelope_from_domain)
@@ -200,7 +206,7 @@ class DmarcEvaluation:
             spf_domain=spf_domain,
             spf_result=spf_result,
             spf_alignment=spf_alignment,
-            disposition=policy.disposition(
+            disposition=policy.calculate_disposition(
                 cls.is_authenticated(dkim_result, dkim_alignment),
                 cls.is_authenticated(spf_result, spf_alignment),
             ),
@@ -208,20 +214,20 @@ class DmarcEvaluation:
             dmarc_policy_temperror=policy.temperror,
         )
 
-    @staticmethod
-    def extract_domain(email_or_header):
-        if match := EMAIL_DOMAIN_PATTERN.search(email_or_header):
+    @classmethod
+    def extract_domain(cls, email_or_header):
+        if match := cls.EMAIL_DOMAIN_PATTERN.search(email_or_header):
             return match.group(1).lower()
         return email_or_header.lower().strip()
 
-    @staticmethod
-    def extract_source_ip(msg):
-        for header in msg.get_all("Received", []):
-            if match := RECEIVED_IP_PATTERN.search(header):
-                ip_str = match.group(1) or match.group(2)
+    @classmethod
+    def extract_source_ip(cls, message):
+        for header in message.get_all("Received", []):
+            if match := cls.RECEIVED_IP_PATTERN.search(header):
+                ip_address = match.group(1) or match.group(2)
                 with suppress(ValueError):
-                    ipaddress.ip_address(ip_str)
-                    return ip_str
+                    ipaddress.ip_address(ip_address)
+                    return ip_address
         return None
 
     @staticmethod
@@ -232,15 +238,15 @@ class DmarcEvaluation:
             logger.warning("DKIM verification failed", exc_info=True)
             return AuthResult.PERMERROR, ""
         if verified:
-            msg = message_from_bytes(raw_bytes)
-            for key, value in msg.items():
+            message = message_from_bytes(raw_bytes)
+            for key, value in message.items():
                 if key.lower() == "dkim-signature":
-                    params = dict(
-                        s.strip().split("=", 1)
-                        for s in value.split(";")
-                        if "=" in s.strip()
+                    parameters = dict(
+                        part.strip().split("=", 1)
+                        for part in value.split(";")
+                        if "=" in part.strip()
                     )
-                    return AuthResult.PASS, params.get("d", "")
+                    return AuthResult.PASS, parameters.get("d", "")
             return AuthResult.PASS, ""
         return AuthResult.FAIL, ""
 
@@ -264,39 +270,44 @@ class DmarcEvaluation:
                 exc_info=True,
             )
             return AuthResult.NONE, domain
-        return DmarcEvaluation.spf_result_from_records(records, source_ip, domain)
+        return DmarcEvaluation.calculate_spf_result(records, source_ip, domain)
 
     @staticmethod
-    def spf_result_from_records(records, source_ip, domain):
+    def calculate_spf_result(records, source_ip, domain):
         """Return the SPF result for the domain's TXT records."""
         for record in records:
-            text = "".join(
-                s.decode() if isinstance(s, bytes) else s for s in record.strings
+            record_text = "".join(
+                string.decode() if isinstance(string, bytes) else string
+                for string in record.strings
             )
-            if text.startswith("v=spf1"):
-                for mech in text.split():
-                    if mech == "a" or mech == "mx" or mech == f"ip4:{source_ip}":
+            if record_text.startswith("v=spf1"):
+                for mechanism in record_text.split():
+                    if (
+                        mechanism == "a"
+                        or mechanism == "mx"
+                        or mechanism == f"ip4:{source_ip}"
+                    ):
                         return AuthResult.PASS, domain
-                    if mech in ("~all", "-all"):
+                    if mechanism in ("~all", "-all"):
                         return AuthResult.FAIL, domain
-                    if mech in ("+all", "?all"):
+                    if mechanism in ("+all", "?all"):
                         return AuthResult.NEUTRAL, domain
                 return AuthResult.NEUTRAL, domain
         return AuthResult.NONE, domain
 
     @staticmethod
-    def check_alignment(auth_domain, header_from_domain, policy):
-        if auth_domain and header_from_domain:
+    def check_alignment(authenticated_domain, header_from_domain, policy):
+        if authenticated_domain and header_from_domain:
             mode = policy if isinstance(policy, str) else "r"
-            auth = auth_domain.lower()
+            authenticated = authenticated_domain.lower()
             header = header_from_domain.lower()
             match mode:
                 case "s":
-                    return auth == header
+                    return authenticated == header
                 case _:
                     return (
-                        auth == header
-                        or auth.endswith(f".{header}")
-                        or header.endswith(f".{auth}")
+                        authenticated == header
+                        or authenticated.endswith(f".{header}")
+                        or header.endswith(f".{authenticated}")
                     )
         return False

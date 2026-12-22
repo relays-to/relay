@@ -3,7 +3,7 @@ from email.message import EmailMessage
 
 import pytest
 
-from abstract.email_utils import MissingAttachmentError
+from abstract.email_message import MissingAttachmentError
 from domains.models import Domain
 from services.email.dmarc.models import DmarcFailureReport, DmarcRecord, DmarcReport
 
@@ -47,23 +47,23 @@ SAMPLE_XML = b"""<?xml version="1.0"?>
 </feedback>"""
 
 
-def make_dmarc_email(xml_bytes):
-    msg = EmailMessage()
-    msg["Subject"] = "DMARC Report"
-    msg["From"] = "reporter@example.com"
-    msg["To"] = "dmarc@example.com"
-    msg.set_content("Report body")
-    compressed = gzip.compress(xml_bytes)
-    msg.add_attachment(
-        compressed, maintype="application", subtype="gzip", filename="report.xml.gz"
+def create_dmarc_email(xml_bytes):
+    message = EmailMessage()
+    message["Subject"] = "DMARC Report"
+    message["From"] = "reporter@example.com"
+    message["To"] = "dmarc@example.com"
+    message.set_content("Report body")
+    compressed_xml = gzip.compress(xml_bytes)
+    message.add_attachment(
+        compressed_xml, maintype="application", subtype="gzip", filename="report.xml.gz"
     )
-    return msg.as_bytes()
+    return message.as_bytes()
 
 
 class TestDmarcReportParseFromEmail:
     def test_parse_from_email__returns_report_and_records(self):
-        raw = make_dmarc_email(SAMPLE_XML)
-        report, records = DmarcReport.parse_from_email(raw)
+        raw_bytes = create_dmarc_email(SAMPLE_XML)
+        report, records = DmarcReport.parse_from_email(raw_bytes)
         assert report.reporting_org == "google.com"
         assert report.report_id == "12345"
         assert len(records) == 1
@@ -71,11 +71,11 @@ class TestDmarcReportParseFromEmail:
         assert records[0].count == 3
 
     def test_parse_from_email__raises_on_no_attachment(self):
-        msg = EmailMessage()
-        msg["Subject"] = "No attachment"
-        msg.set_content("body")
+        message = EmailMessage()
+        message["Subject"] = "No attachment"
+        message.set_content("body")
         with pytest.raises(MissingAttachmentError):
-            DmarcReport.parse_from_email(msg.as_bytes())
+            DmarcReport.parse_from_email(message.as_bytes())
 
 
 @pytest.mark.django_db
@@ -93,7 +93,7 @@ class TestDmarcReportStr:
 
 
 class TestDmarcRecordStr:
-    def test_str__shows_ip_count_disposition(self):
+    def test_str__shows_source_ip_address_count_and_disposition(self):
         record = DmarcRecord(
             source_ip_address="192.168.1.1",
             count=5,
@@ -137,31 +137,31 @@ class TestDmarcFailureReportRelaySender:
 
 
 class TestDmarcRecordDisposition:
-    def test_disposition_none__uses_success_tone(self):
+    def test_disposition_variant__none_uses_success_tone(self):
         record = DmarcRecord(disposition=DmarcReport.Disposition.NONE)
         assert record.disposition_variant == "success"
         assert record.disposition_icon == "shield-check"
 
-    def test_disposition_quarantine__uses_warning_tone(self):
+    def test_disposition_variant__quarantine_uses_warning_tone(self):
         record = DmarcRecord(disposition=DmarcReport.Disposition.QUARANTINE)
         assert record.disposition_variant == "warning"
         assert record.disposition_icon == "shield-exclamation"
 
-    def test_disposition_reject__uses_destructive_tone(self):
+    def test_disposition_variant__reject_uses_destructive_tone(self):
         record = DmarcRecord(disposition=DmarcReport.Disposition.REJECT)
         assert record.disposition_variant == "destructive"
         assert record.disposition_icon == "shield-x"
 
 
 class TestDmarcRecordDispositionLabel:
-    def test_disposition_none__reads_as_no_action(self):
+    def test_disposition_label__none_reads_as_no_action(self):
         record = DmarcRecord(disposition=DmarcReport.Disposition.NONE)
         assert str(record.disposition_label) == "no action"
 
-    def test_disposition_quarantine__reads_as_quarantined(self):
+    def test_disposition_label__quarantine_reads_as_quarantined(self):
         record = DmarcRecord(disposition=DmarcReport.Disposition.QUARANTINE)
         assert str(record.disposition_label) == "quarantined"
 
-    def test_disposition_reject__reads_as_rejected(self):
+    def test_disposition_label__reject_reads_as_rejected(self):
         record = DmarcRecord(disposition=DmarcReport.Disposition.REJECT)
         assert str(record.disposition_label) == "rejected"

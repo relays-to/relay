@@ -5,7 +5,9 @@ from services.email.mta.models import Webhook
 
 
 @pytest.mark.django_db
-def test_domain_rename__synchronizes_webhook_address_pattern(org):
+def test_synchronize_webhook_address_patterns__domain_rename_synchronizes_pattern(
+    org,
+):
     domain = Domain.objects.create(name="example.com", org=org)
     webhooks = [
         Webhook.objects.create(
@@ -26,7 +28,9 @@ def test_domain_rename__synchronizes_webhook_address_pattern(org):
 
 
 @pytest.mark.django_db
-def test_other_domain_update__keeps_webhook_address_pattern(org):
+def test_synchronize_webhook_address_patterns__other_domain_update_keeps_pattern(
+    org,
+):
     domain = Domain.objects.create(name="example.com", org=org)
     webhook = Webhook.objects.create(
         org=org,

@@ -4,10 +4,10 @@ import { fileURLToPath } from "node:url"
 
 import { chromeLauncher } from "@web/test-runner-chrome"
 
-const rootDir = path.dirname(fileURLToPath(import.meta.url))
-const nodeModules = path.join(rootDir, "node_modules")
+const rootDirectory = path.dirname(fileURLToPath(import.meta.url))
+const nodeModules = path.join(rootDirectory, "node_modules")
 
-const importMapPath = path.join(rootDir, "staticfiles/esm/importmap.json")
+const importMapPath = path.join(rootDirectory, "staticfiles/esm/importmap.json")
 if (!fs.existsSync(importMapPath)) {
   throw new Error(
     "staticfiles/esm/importmap.json is missing. Run pnpm run build first.",
@@ -17,14 +17,14 @@ if (!fs.existsSync(importMapPath)) {
 const generatedImportMap = JSON.parse(fs.readFileSync(importMapPath, "utf8"))
 
 function toUrlPath(filePath) {
-  return `/${path.relative(rootDir, filePath).split(path.sep).join("/")}`
+  return `/${path.relative(rootDirectory, filePath).split(path.sep).join("/")}`
 }
 
 const imports = Object.fromEntries(
   Object.entries(generatedImportMap.imports).map(([specifier, url]) => [
     specifier,
     url.startsWith("./")
-      ? toUrlPath(path.join(rootDir, "staticfiles/esm", url.slice(2)))
+      ? toUrlPath(path.join(rootDirectory, "staticfiles/esm", url.slice(2)))
       : url,
   ]),
 )
@@ -48,10 +48,10 @@ const importMapPlugin = {
 }
 
 export default {
-  rootDir,
+  rootDir: rootDirectory,
   files: ["tests/js/**/*.test.js"],
   plugins: [importMapPlugin],
-  testFramework: { path: path.join(rootDir, "tests/js/qunit.js") },
+  testFramework: { path: path.join(rootDirectory, "tests/js/qunit.js") },
   testRunnerHtml: (testFrameworkImport) => `<!doctype html>
 <html lang="en">
   <head>

@@ -30,10 +30,10 @@ from services.email.msa.models import (
 )
 
 
-def make_email(mail_from, rcpt_to):
+def create_email(mail_from, recipient):
     message = EmailMessage()
     message["From"] = mail_from
-    message["To"] = rcpt_to
+    message["To"] = recipient
     message["Subject"] = "Test"
     message.set_content("Hello")
     return message
@@ -46,7 +46,7 @@ FEEDBACK_ID_HEADER = b"Feedback-ID: mail.relay.example.com:9:tx:relay\r\n"
 
 class TestFeedbackID:
     def test_add__prepends_the_relay_header(self):
-        original = make_email("alice@example.com", "bob@example.com").as_bytes()
+        original = create_email("alice@example.com", "bob@example.com").as_bytes()
 
         result = FeedbackID.add(original, ORG, SENDER_DOMAIN)
 
@@ -54,12 +54,12 @@ class TestFeedbackID:
 
     def test_add__stays_the_same_for_every_message(self):
         first = FeedbackID.add(
-            make_email("alice@example.com", "bob@example.com").as_bytes(),
+            create_email("alice@example.com", "bob@example.com").as_bytes(),
             ORG,
             SENDER_DOMAIN,
         )
         second = FeedbackID.add(
-            make_email("carol@example.com", "dave@example.com").as_bytes(),
+            create_email("carol@example.com", "dave@example.com").as_bytes(),
             ORG,
             SENDER_DOMAIN,
         )
@@ -68,7 +68,7 @@ class TestFeedbackID:
         assert second.startswith(FEEDBACK_ID_HEADER)
 
     def test_add__replaces_customer_header(self):
-        message = make_email("alice@example.com", "bob@example.com")
+        message = create_email("alice@example.com", "bob@example.com")
         message["Feedback-ID"] = "customer-id"
         original = message.as_bytes()
 
@@ -152,64 +152,70 @@ class TestFeedbackID:
         assert result.endswith(b"To: bob@example.com\r\n\r\nHello")
 
 
-def make_send_after_raw(*values: str) -> bytes:
+def create_send_after_raw(*values: str) -> bytes:
     headers = "".join(f"X-Send-After: {value}\r\n" for value in values)
     return f"{headers}\r\nHello".encode()
 
 
 class TestSendAfterHeaderParse:
     def test_parse__returns_none_without_the_header(self):
-        raw = make_email("alice@example.com", "bob@example.com").as_bytes()
+        raw_bytes = create_email("alice@example.com", "bob@example.com").as_bytes()
 
-        assert SendAfterHeader.parse(raw) is None
+        assert SendAfterHeader.parse(raw_bytes) is None
 
     def test_parse__reads_an_rfc_5322_date(self):
-        raw = make_send_after_raw("Tue, 01 Dec 2026 12:00:00 +0100")
+        raw_bytes = create_send_after_raw("Tue, 01 Dec 2026 12:00:00 +0100")
 
-        assert SendAfterHeader.parse(raw) == dt.datetime(2026, 12, 1, 11, tzinfo=dt.UTC)
+        assert SendAfterHeader.parse(raw_bytes) == dt.datetime(
+            2026, 12, 1, 11, tzinfo=dt.UTC
+        )
 
     def test_parse__reads_an_iso_8601_date(self):
-        raw = make_send_after_raw("2026-12-01T12:00:00+01:00")
+        raw_bytes = create_send_after_raw("2026-12-01T12:00:00+01:00")
 
-        assert SendAfterHeader.parse(raw) == dt.datetime(2026, 12, 1, 11, tzinfo=dt.UTC)
+        assert SendAfterHeader.parse(raw_bytes) == dt.datetime(
+            2026, 12, 1, 11, tzinfo=dt.UTC
+        )
 
     def test_parse__rejects_a_date_without_a_timezone(self):
-        raw = make_send_after_raw("2026-12-01T12:00:00")
+        raw_bytes = create_send_after_raw("2026-12-01T12:00:00")
 
         with pytest.raises(SendAfterFormatError, match="has no timezone"):
-            SendAfterHeader.parse(raw)
+            SendAfterHeader.parse(raw_bytes)
 
     def test_parse__treats_the_unknown_offset_as_utc(self):
-        raw = make_send_after_raw("Tue, 01 Dec 2026 12:00:00 -0000")
+        raw_bytes = create_send_after_raw("Tue, 01 Dec 2026 12:00:00 -0000")
 
-        assert SendAfterHeader.parse(raw) == dt.datetime(2026, 12, 1, 12, tzinfo=dt.UTC)
+        assert SendAfterHeader.parse(raw_bytes) == dt.datetime(
+            2026, 12, 1, 12, tzinfo=dt.UTC
+        )
 
     def test_parse__rejects_an_unparseable_date(self):
-        raw = make_send_after_raw("not a date")
+        raw_bytes = create_send_after_raw("not a date")
 
         with pytest.raises(SendAfterFormatError, match="not a valid timestamp"):
-            SendAfterHeader.parse(raw)
+            SendAfterHeader.parse(raw_bytes)
 
     def test_parse__rejects_a_repeated_header(self):
-        raw = make_send_after_raw(
+        raw_bytes = create_send_after_raw(
             "2026-12-01T12:00:00+00:00", "2026-12-02T12:00:00+00:00"
         )
 
         with pytest.raises(SendAfterFormatError, match="must appear once"):
-            SendAfterHeader.parse(raw)
+            SendAfterHeader.parse(raw_bytes)
 
     def test_parse__rejects_more_than_seven_days_ahead(self):
         scheduled_at = dt.datetime.now(dt.UTC) + dt.timedelta(days=8)
-        raw = make_send_after_raw(scheduled_at.isoformat())
+        raw_bytes = create_send_after_raw(scheduled_at.isoformat())
 
         with pytest.raises(SendAfterFormatError, match="more than 7 days ahead"):
-            SendAfterHeader.parse(raw)
+            SendAfterHeader.parse(raw_bytes)
 
     def test_parse__rejects_a_date_the_utc_conversion_cannot_hold(self):
-        raw = make_send_after_raw("9999-12-31T23:59:59-05:00")
+        raw_bytes = create_send_after_raw("9999-12-31T23:59:59-05:00")
 
         with pytest.raises(SendAfterFormatError, match="out of range"):
-            SendAfterHeader.parse(raw)
+            SendAfterHeader.parse(raw_bytes)
 
 
 class TestHandleData:
@@ -239,7 +245,7 @@ class TestHandleData:
         session = SimpleNamespace(
             credential=credential, peer=("127.0.0.1", 2525), ssl=True
         )
-        message = make_email(f"alice@{domain.name}", user.email)
+        message = create_email(f"alice@{domain.name}", user.email)
         envelope = SimpleNamespace(
             mail_from=f"alice@{domain.name}",
             rcpt_tos=[user.email],
@@ -273,7 +279,7 @@ class TestHandleData:
         session = SimpleNamespace(
             credential=credential, peer=("127.0.0.1", 2525), ssl=True
         )
-        raw = (
+        raw_bytes = (
             f"From: alice@{domain.name}\r\n"
             f"To: {user.email}\r\n"
             "Subject: Test\r\n"
@@ -284,7 +290,7 @@ class TestHandleData:
         envelope = SimpleNamespace(
             mail_from=f"alice@{domain.name}",
             rcpt_tos=[user.email],
-            content=raw,
+            content=raw_bytes,
         )
 
         with patch("services.email.msa.handlers.check_outgoing_spam") as spam_task:
@@ -305,7 +311,7 @@ class TestHandleData:
         session = SimpleNamespace(
             credential=credential, peer=("127.0.0.1", 2525), ssl=True
         )
-        message = make_email(f"alice@{domain.name}", user.email)
+        message = create_email(f"alice@{domain.name}", user.email)
         message["Feedback-ID"] = "customer-id"
         envelope = SimpleNamespace(
             mail_from=f"alice@{domain.name}",
@@ -318,10 +324,10 @@ class TestHandleData:
 
         outgoing = await OutgoingMessage.objects.aget(org=org)
         assert result == "250 OK"
-        raw = outgoing.raw_body.read()
-        stored = message_from_bytes(raw)
-        assert b"customer-id" not in raw
-        assert raw.count(b"Feedback-ID") == 1
+        raw_bytes = outgoing.raw_body.read()
+        stored = message_from_bytes(raw_bytes)
+        assert b"customer-id" not in raw_bytes
+        assert raw_bytes.count(b"Feedback-ID") == 1
         assert stored.get_all("Feedback-ID") == [
             f"{domain.sender_domain}:{org.pk}:tx:relay"
         ]
@@ -339,7 +345,7 @@ class TestHandleData:
         domain = await Domain.objects.aget(org=org, is_managed=True)
         credential, _ = MsaCredential.objects.create_with_key(org=org)
         session = SimpleNamespace(credential=credential, peer=None)
-        message = make_email(f"alice@{domain.name}", user.email)
+        message = create_email(f"alice@{domain.name}", user.email)
         envelope = SimpleNamespace(
             mail_from=f"alice@{domain.name}",
             rcpt_tos=[user.email],
@@ -413,7 +419,7 @@ class TestProcessMessage:
     ):
 
         credential, _ = MsaCredential.objects.create_with_key(org=org)
-        message = make_email("noatsign", user.email)
+        message = create_email("noatsign", user.email)
 
         result = await process_message(
             "noatsign",
@@ -442,7 +448,7 @@ class TestProcessMessage:
         )
         credential, _ = MsaCredential.objects.create_with_key(org=org)
         mail_from = "alice@app.example.com"
-        message = make_email(mail_from, user.email)
+        message = create_email(mail_from, user.email)
 
         result = await process_message(
             mail_from,
@@ -466,7 +472,7 @@ class TestProcessMessage:
 
         domain = Domain.objects.create(name="other.example.com", org=write_org)
         credential, _ = MsaCredential.objects.create_with_key(org=org)
-        message = make_email(f"alice@{domain.name}", user.email)
+        message = create_email(f"alice@{domain.name}", user.email)
 
         result = await process_message(
             f"alice@{domain.name}",
@@ -496,7 +502,7 @@ class TestProcessMessage:
         )
         credential, _ = MsaCredential.objects.create_with_key(org=write_org)
         mail_from = f"alice@{child.name}"
-        message = make_email(mail_from, other_user.email)
+        message = create_email(mail_from, other_user.email)
 
         result = await process_message(
             mail_from,
@@ -520,7 +526,7 @@ class TestProcessMessage:
         org.billing_is_active = False
         domain = Domain.objects.get(org=org, is_managed=True)
         credential, _ = MsaCredential.objects.create_with_key(org=org)
-        message = make_email(f"alice@{domain.name}", "external@example.com")
+        message = create_email(f"alice@{domain.name}", "external@example.com")
 
         result = await process_message(
             f"alice@{domain.name}",
@@ -545,7 +551,7 @@ class TestProcessMessage:
         await org.asave(update_fields=["suspended_at", "modified_at"])
         domain = Domain.objects.get(org=org, is_managed=True)
         credential, _ = MsaCredential.objects.create_with_key(org=org)
-        message = make_email(f"alice@{domain.name}", user.email)
+        message = create_email(f"alice@{domain.name}", user.email)
 
         result = await process_message(
             f"alice@{domain.name}",
@@ -568,14 +574,14 @@ class TestProcessMessage:
 
         domain = Domain.objects.get(org=org, is_managed=True)
         credential, _ = MsaCredential.objects.create_with_key(org=org)
-        rcpt_to = user.email.upper()
+        recipient = user.email.upper()
         mail_from = f"alice@{domain.name.upper()}"
-        message = make_email(mail_from, rcpt_to)
+        message = create_email(mail_from, recipient)
 
         with patch("services.email.msa.handlers.check_outgoing_spam") as spam_task:
             result = await process_message(
                 mail_from,
-                rcpt_to,
+                recipient,
                 message.as_bytes(),
                 credential,
                 True,
@@ -600,7 +606,7 @@ class TestProcessMessage:
         org.billing_is_active = True
         domain = Domain.objects.get(org=org, is_managed=True)
         credential, _ = MsaCredential.objects.create_with_key(org=org)
-        message = make_email(f"alice@{domain.name}", "external@example.com")
+        message = create_email(f"alice@{domain.name}", "external@example.com")
 
         with patch("services.email.msa.handlers.check_outgoing_spam"):
             result = await process_message(
@@ -624,14 +630,14 @@ class TestProcessMessage:
 
         domain = Domain.objects.get(org=org, is_managed=True)
         credential, _ = MsaCredential.objects.create_with_key(org=org)
-        rcpt_to = "suppressed@example.com"
-        SuppressionEntry.objects.create_or_update(org=org, email=rcpt_to)
-        message = make_email(f"alice@{domain.name}", rcpt_to)
+        recipient = "suppressed@example.com"
+        SuppressionEntry.objects.create_or_update(org=org, email=recipient)
+        message = create_email(f"alice@{domain.name}", recipient)
 
         with patch("services.email.msa.handlers.check_outgoing_spam") as spam_task:
             result = await process_message(
                 f"alice@{domain.name}",
-                rcpt_to,
+                recipient,
                 message.as_bytes(),
                 credential,
                 False,
@@ -655,15 +661,15 @@ class TestProcessMessage:
 
         domain = Domain.objects.get(org=org, is_managed=True)
         credential, _ = MsaCredential.objects.create_with_key(org=org)
-        rcpt_to = "suppressed@example.com"
-        SuppressionEntry.objects.create_or_update(org=org, email=rcpt_to)
-        message = make_email(f"alice@{domain.name}", rcpt_to)
+        recipient = "suppressed@example.com"
+        SuppressionEntry.objects.create_or_update(org=org, email=recipient)
+        message = create_email(f"alice@{domain.name}", recipient)
         message["Feedback-ID"] = "customer-id"
 
         with patch("services.email.msa.handlers.check_outgoing_spam"):
             result = await process_message(
                 f"alice@{domain.name}",
-                rcpt_to,
+                recipient,
                 message.as_bytes(),
                 credential,
                 False,
@@ -673,9 +679,9 @@ class TestProcessMessage:
 
         outgoing = await OutgoingMessage.objects.aget(org=org)
         assert result == "250 OK"
-        raw = outgoing.raw_body.read()
-        assert b"customer-id" not in raw
-        assert b"Feedback-ID" not in raw
+        raw_bytes = outgoing.raw_body.read()
+        assert b"customer-id" not in raw_bytes
+        assert b"Feedback-ID" not in raw_bytes
         assert not any(name == "Feedback-ID" for name, _ in outgoing.headers)
 
     async def test_process_message__sandbox_credential_stamps_and_signs_message(
@@ -690,7 +696,7 @@ class TestProcessMessage:
             type=MsaCredential.Type.SANDBOX,
         )
         mail_from = f"alice@{domain.name}"
-        message = make_email(mail_from, user.email)
+        message = create_email(mail_from, user.email)
         message["Feedback-ID"] = "customer-id"
 
         with patch("services.email.msa.handlers.check_outgoing_spam"):
@@ -721,13 +727,13 @@ class TestProcessMessage:
         domain = await Domain.objects.aget(org=org, is_managed=True)
         credential, _ = MsaCredential.objects.create_with_key(org=org)
         mail_from = f"alice@{domain.name}"
-        raw = make_email(mail_from, user.email).as_bytes()
+        raw_bytes = create_email(mail_from, user.email).as_bytes()
 
         with patch("services.email.msa.handlers.check_outgoing_spam"):
             result = await process_message(
                 mail_from,
                 user.email,
-                raw,
+                raw_bytes,
                 credential,
                 False,
                 "",
@@ -752,7 +758,7 @@ class TestProcessMessage:
         credential, _ = MsaCredential.objects.create_with_key(org=org)
         mail_from = f"alice@{domain.name}"
         scheduled_at = timezone.now() + dt.timedelta(hours=1)
-        message = make_email(mail_from, user.email)
+        message = create_email(mail_from, user.email)
         message["X-Send-After"] = scheduled_at.isoformat()
 
         with patch("services.email.msa.handlers.check_outgoing_spam"):
@@ -781,7 +787,7 @@ class TestProcessMessage:
         domain = await Domain.objects.aget(org=org, is_managed=True)
         credential, _ = MsaCredential.objects.create_with_key(org=org)
         mail_from = f"alice@{domain.name}"
-        message = make_email(mail_from, user.email)
+        message = create_email(mail_from, user.email)
         message["X-Send-After"] = "not a date"
 
         result = await process_message(
@@ -807,7 +813,7 @@ class TestStoreOutgoingMessage:
     ):
 
         domain = Domain.objects.get(org=org, is_managed=True)
-        raw_bytes = make_email("alice@example.com", "bob@example.com").as_bytes()
+        raw_bytes = create_email("alice@example.com", "bob@example.com").as_bytes()
 
         with (
             patch("services.email.msa.handlers.check_outgoing_spam") as spam_task,
@@ -839,7 +845,7 @@ class TestStoreOutgoingMessage:
     ):
 
         domain = Domain.objects.get(org=org, is_managed=True)
-        raw_bytes = make_email("alice@example.com", "bob@example.com").as_bytes()
+        raw_bytes = create_email("alice@example.com", "bob@example.com").as_bytes()
 
         with (
             patch("services.email.msa.handlers.check_outgoing_spam") as spam_task,
@@ -869,7 +875,7 @@ class TestStoreOutgoingMessage:
     ):
 
         domain = Domain.objects.get(org=org, is_managed=True)
-        raw_bytes = make_email("postmaster@example.com", "bob@example.com").as_bytes()
+        raw_bytes = create_email("postmaster@example.com", "bob@example.com").as_bytes()
 
         with (
             patch("services.email.msa.handlers.check_outgoing_spam") as spam_task,
@@ -898,7 +904,7 @@ class TestStoreOutgoingMessage:
     def test_store_outgoing_message__derives_subject_and_message_id(self, org):
 
         domain = Domain.objects.get(org=org, is_managed=True)
-        message = make_email("alice@example.com", "bob@example.com")
+        message = create_email("alice@example.com", "bob@example.com")
         message["Message-ID"] = "<store-test@example.com>"
 
         stored = store_outgoing_message(
@@ -941,9 +947,11 @@ class TestAuthenticate:
 
     async def test_authenticate__returns_none_for_held_credential(self, user, org):
 
-        cred, raw_key = MsaCredential.objects.create_with_key(org=org, name="test")
-        cred.hold = True
-        cred.save(update_fields=["hold"])
+        credential, raw_key = MsaCredential.objects.create_with_key(
+            org=org, name="test"
+        )
+        credential.hold = True
+        credential.save(update_fields=["hold"])
         result = await authenticate(org.slug, raw_key)
         assert result is None
 
@@ -979,20 +987,28 @@ class TestImplicitTLSHandler:
 
 
 class TestHandleException:
-    async def test__tls_setup_exception_muted(self, caplog):
+    async def test_handle_exception__mutes_tls_setup_exception(self, caplog):
         caplog.set_level(logging.DEBUG, logger="services.email.msa.handlers")
         result = await SMTPHandler().handle_exception(TLSSetupException())
 
         assert result == "500 Error: (TLSSetupException) "
-        records = [r for r in caplog.records if r.name == "services.email.msa.handlers"]
+        records = [
+            record
+            for record in caplog.records
+            if record.name == "services.email.msa.handlers"
+        ]
         assert len(records) == 1
         assert records[0].levelno == logging.DEBUG
 
-    async def test__other_exception_logged(self, caplog):
+    async def test_handle_exception__logs_other_exception(self, caplog):
         caplog.set_level(logging.WARNING, logger="services.email.msa.handlers")
         result = await SMTPHandler().handle_exception(ValueError("boom"))
 
         assert result == "500 Error: (ValueError) boom"
-        records = [r for r in caplog.records if r.name == "services.email.msa.handlers"]
+        records = [
+            record
+            for record in caplog.records
+            if record.name == "services.email.msa.handlers"
+        ]
         assert len(records) == 1
         assert records[0].levelno == logging.ERROR

@@ -17,7 +17,11 @@ urlpatterns = [
                     views.DomainCheckMonitorView.as_view(),
                     name="monitor",
                 ),
-                path("og.png", views.DomainCheckOgImageView.as_view(), name="og-image"),
+                path(
+                    "og.png",
+                    views.DomainCheckOpenGraphImageView.as_view(),
+                    name="og-image",
+                ),
             ]
         ),
     ),

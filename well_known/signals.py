@@ -16,6 +16,6 @@ def queue_domain_check_submission(sender, instance, raw, **kwargs):
     ):
         transaction.on_commit(
             lambda: tasks.submit_domain_check.enqueue(name=instance.name),
-            # The check is already stored; a failed enqueue must not fail it.
+            # The check is already stored, and a failed enqueue must not fail it.
             robust=True,
         )

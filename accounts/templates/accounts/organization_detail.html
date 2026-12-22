@@ -65,26 +65,26 @@
     {% endif %}
 
     <div class="item-group">
-      {% for m in memberships %}
+      {% for membership in memberships %}
         <article class="item" data-variant="outline">
           <section>
             <h3 class="flex items-center gap-2">
               <span class="avatar" data-size="sm">
-                <img src="{% gravatar_url m.user 56 %}" alt="@{{ m.user.username }}">
-                <span>{{ m.user.username|slice:":2"|upper }}</span>
+                <img src="{% gravatar_url membership.user 56 %}" alt="@{{ membership.user.username }}">
+                <span>{{ membership.user.username|slice:":2"|upper }}</span>
               </span>
-              {{ m.user.username }}
-              <span class="badge" data-size="sm">{{ m.get_role_display }}</span>
+              {{ membership.user.username }}
+              <span class="badge" data-size="sm">{{ membership.get_role_display }}</span>
             </h3>
-            <p>{{ m.created_at|naturaltime|capfirst }}</p>
+            <p>{{ membership.created_at|naturaltime|capfirst }}</p>
           </section>
           {% if is_admin %}
             <aside>
-              <form method="post" action="{% url 'accounts:member-delete' organization.slug m.pk %}">
+              <form method="post" action="{% url 'accounts:member-delete' organization.slug membership.pk %}">
                 {% csrf_token %}
                 <div role="group" class="button-group">
                   <a
-                    href="{% url 'accounts:member-update' organization.slug m.pk %}"
+                    href="{% url 'accounts:member-update' organization.slug membership.pk %}"
                     class="btn"
                     data-variant="secondary"
                     data-size="sm"

@@ -15,12 +15,6 @@ from django_letter.notifications.models import NotificationPreference
 
 from abstract.models import TimeStamped
 
-organization_slug_validator = RegexValidator(
-    regex=r"^[a-z0-9]+(?:-[a-z0-9]+)*$",
-    message=_("Enter lowercase letters, digits, and single hyphens."),
-    code="invalid",
-)
-
 
 class OrganizationQuerySet(models.QuerySet):
     def create_personal(self, user: AbstractBaseUser) -> Organization:
@@ -38,11 +32,17 @@ class OrganizationQuerySet(models.QuerySet):
 
 
 class Organization(TimeStamped):
+    SLUG_VALIDATOR = RegexValidator(
+        regex=r"^[a-z0-9]+(?:-[a-z0-9]+)*$",
+        message=_("Enter lowercase letters, digits, and single hyphens."),
+        code="invalid",
+    )
+
     slug = models.SlugField(
         _("slug"),
         max_length=63,
         unique=True,
-        validators=[organization_slug_validator],
+        validators=[SLUG_VALIDATOR],
         help_text=_(
             "DNS-safe identifier, at most 63 lowercase letters, digits, and hyphens."
         ),

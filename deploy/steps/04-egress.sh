@@ -10,16 +10,16 @@
 
 set -euo pipefail
 
-STEPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STEPS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../config.sh
-source "$(dirname "$STEPS_DIR")/config.sh"
+source "$(dirname "$STEPS_DIRECTORY")/config.sh"
 # shellcheck source=../hcloud.sh
-source "$DEPLOY_DIR/hcloud.sh"
+source "$DEPLOY_DIRECTORY/hcloud.sh"
 
 egress_addresses_exist() {
     local index
     for ((index = 1; index <= SMTP_FLOATING_IP_COUNT; index++)); do
-        floating_ip_exists "$(smtp_floating_ip_name "$index")" || return 1
+        floating_ip_exists "$(format_smtp_floating_ip_name "$index")" || return 1
     done
 }
 
@@ -35,7 +35,7 @@ if egress_addresses_exist; then
 fi
 
 for ((index = 1; index <= SMTP_FLOATING_IP_COUNT; index++)); do
-    name="$(smtp_floating_ip_name "$index")"
+    name="$(format_smtp_floating_ip_name "$index")"
     if floating_ip_exists "$name"; then
         note "Floating IP $name already exists"
     else
@@ -56,6 +56,6 @@ fail "created the floating IPs but hcloud reports ${#smtp_addresses[@]} of $SMTP
 # The state keeps the addresses the way env.list reads them, the same as the
 # server and records steps write it.
 note "Egress pool: ${smtp_addresses[*]}"
-SMTP_FLOATING_IP_ADDRESSES="$(comma_list "${smtp_addresses[@]}")"
+SMTP_FLOATING_IP_ADDRESSES="$(join_with_commas "${smtp_addresses[@]}")"
 save_state "SMTP_FLOATING_IP_ADDRESSES=$SMTP_FLOATING_IP_ADDRESSES"
 record_step egress "created ${#smtp_addresses[@]} egress addresses: ${smtp_addresses[*]}"

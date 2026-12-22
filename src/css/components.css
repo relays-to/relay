@@ -1,5 +1,5 @@
 /* Soft-tinted status badge variants. Basecoat only ships primary,
-   secondary, outline, destructive, ghost, and link variants; these two
+   secondary, outline, destructive, ghost, and link variants. These two
    follow the destructive pattern so status badges can share the chart
    traffic-light tones. */
 .badge[data-variant="success"] {

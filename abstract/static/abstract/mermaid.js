@@ -6,7 +6,7 @@ function isDark() {
   return darkScheme.matches
 }
 
-function raw(name) {
+function readStyleVariable(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 }
 
@@ -33,18 +33,20 @@ function resolve(cssColor) {
   return `rgb(${red} ${green} ${blue} / ${alpha / 255})`
 }
 
-function themeVariables() {
+function createThemeVariables() {
   const dark = isDark()
-  const primary = raw(dark ? "--color-primary-text" : "--color-primary")
+  const primary = readStyleVariable(dark ? "--color-primary-text" : "--color-primary")
   const background = resolve(dark ? "oklch(0.145 0 0)" : "white")
   const fill = resolve(
     `color-mix(in srgb, ${primary} ${dark ? 24 : 8}%, ${background})`,
   )
-  const border = resolve(`color-mix(in srgb, ${primary} 55%, ${raw("--color-border")})`)
-  const foreground = resolve(raw("--color-foreground"))
-  const muted = resolve(raw("--color-muted"))
-  const mutedBorder = resolve(raw("--color-border"))
-  const mutedForeground = resolve(raw("--color-muted-foreground"))
+  const border = resolve(
+    `color-mix(in srgb, ${primary} 55%, ${readStyleVariable("--color-border")})`,
+  )
+  const foreground = resolve(readStyleVariable("--color-foreground"))
+  const muted = resolve(readStyleVariable("--color-muted"))
+  const mutedBorder = resolve(readStyleVariable("--color-border"))
+  const mutedForeground = resolve(readStyleVariable("--color-muted-foreground"))
   return {
     background: "transparent",
     fontSize: "15px",
@@ -61,7 +63,7 @@ function themeVariables() {
     secondaryColor: muted,
     secondaryTextColor: foreground,
     secondaryBorderColor: mutedBorder,
-    tertiaryColor: resolve(raw("--color-secondary")),
+    tertiaryColor: resolve(readStyleVariable("--color-secondary")),
     tertiaryTextColor: foreground,
     clusterBkg: resolve(`color-mix(in srgb, ${primary} 5%, ${background})`),
     clusterBorder: resolve(`color-mix(in srgb, ${primary} 25%, ${mutedBorder})`),
@@ -77,14 +79,14 @@ function themeVariables() {
     noteBkgColor: muted,
     noteTextColor: foreground,
     noteBorderColor: mutedBorder,
-    doneTaskBkgColor: resolve(raw("--color-chart-green")),
-    doneTaskBorderColor: resolve(raw("--color-chart-green")),
-    activeTaskBkgColor: resolve(raw("--color-chart-yellow")),
-    activeTaskBorderColor: resolve(raw("--color-chart-yellow")),
-    critBkgColor: resolve(raw("--color-chart-red")),
-    critBorderColor: resolve(raw("--color-chart-red")),
-    taskBkgColor: resolve(raw("--color-chart-gray")),
-    taskBorderColor: resolve(raw("--color-chart-gray")),
+    doneTaskBkgColor: resolve(readStyleVariable("--color-chart-green")),
+    doneTaskBorderColor: resolve(readStyleVariable("--color-chart-green")),
+    activeTaskBkgColor: resolve(readStyleVariable("--color-chart-yellow")),
+    activeTaskBorderColor: resolve(readStyleVariable("--color-chart-yellow")),
+    critBkgColor: resolve(readStyleVariable("--color-chart-red")),
+    critBorderColor: resolve(readStyleVariable("--color-chart-red")),
+    taskBkgColor: resolve(readStyleVariable("--color-chart-gray")),
+    taskBorderColor: resolve(readStyleVariable("--color-chart-gray")),
     gridColor: mutedBorder,
     todayLineColor: mutedBorder,
   }
@@ -102,7 +104,7 @@ async function render() {
     startOnLoad: false,
     securityLevel: "strict",
     theme: "base",
-    themeVariables: themeVariables(),
+    themeVariables: createThemeVariables(),
     flowchart: { curve: "basis", padding: 14 },
     sequence: { useMaxWidth: true, diagramMarginX: 16, diagramMarginY: 12 },
     gantt: { useMaxWidth: true },

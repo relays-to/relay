@@ -11,7 +11,7 @@ register = template.Library()
 
 
 class StructuredData:
-    """Build the JSON-LD graph and canonical URL for a page."""
+    """Create the JSON-LD graph and canonical URL for a page."""
 
     SITE_NAME = "relay"
     SITE_DESCRIPTION = (

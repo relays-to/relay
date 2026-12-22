@@ -22,13 +22,13 @@ def test_sentry_logging_integration__captures_stdlib_logs(monkeypatch):
     monkeypatch.setenv("TEST", "false")
     monkeypatch.setenv("DEBUG", "false")
 
-    with mock.patch.object(sentry_sdk, "init") as init:
+    with mock.patch.object(sentry_sdk, "init") as sentry_init:
         importlib.reload(root.settings)
 
-    init.assert_called_once()
+    sentry_init.assert_called_once()
     logging_integration = next(
         integration
-        for integration in init.call_args.kwargs["integrations"]
+        for integration in sentry_init.call_args.kwargs["integrations"]
         if isinstance(integration, LoggingIntegration)
     )
     assert logging_integration._logs_handler.level == logging.INFO
@@ -36,15 +36,15 @@ def test_sentry_logging_integration__captures_stdlib_logs(monkeypatch):
 
 
 def test_sentry__restricts_data_collection(monkeypatch):
-    """Keep collecting no more personal data than send_default_pii=False did."""
+    """Match the data collection of send_default_pii=False."""
     monkeypatch.setenv("SENTRY_DSN", "https://key@o1.ingest.sentry.io/2")
     monkeypatch.setenv("TEST", "false")
     monkeypatch.setenv("DEBUG", "false")
 
-    with mock.patch.object(sentry_sdk, "init") as init:
+    with mock.patch.object(sentry_sdk, "init") as sentry_init:
         importlib.reload(root.settings)
 
-    data_collection = init.call_args.kwargs["data_collection"]
+    data_collection = sentry_init.call_args.kwargs["data_collection"]
     assert data_collection["user_info"] is False
     assert data_collection["http_bodies"] == []
     assert data_collection["database_query_data"] is False

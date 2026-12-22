@@ -5,14 +5,14 @@ from captains_log.content import CaptainsLogContent
 from captains_log.views import CaptainsLogDetailView
 
 
-class TestListArticles:
-    def test_list_articles__returns_newest_first(self):
+class TestGetArticles:
+    def test_get_articles__returns_newest_first(self):
         articles = list(CaptainsLogContent.get_articles())
         dates = [metadata["date"] for _, metadata in articles]
         assert dates == sorted(dates, reverse=True)
         assert articles[0][1]["date"] == max(dates)
 
-    def test_list_articles__orders_two_logs_newest_first(self, tmp_path, monkeypatch):
+    def test_get_articles__orders_two_logs_newest_first(self, tmp_path, monkeypatch):
         (tmp_path / "2026-09.md").write_text(
             "---\nname: September 2026\ndate: 2026-09-01\n---\n",
             encoding="utf-8",
@@ -32,7 +32,7 @@ class TestListArticles:
 
         assert [slug for slug, _ in articles] == ["2026-10", "2026-09"]
 
-    def test_list_articles__each_has_title_date_and_description(self):
+    def test_get_articles__each_has_title_date_and_description(self):
         for slug, metadata in CaptainsLogContent.get_articles():
             assert metadata["name"]
             assert metadata.get("date")

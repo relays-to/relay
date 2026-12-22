@@ -6,17 +6,14 @@ from django.conf import settings
 from django.template import engines
 
 from abstract.content import MarkdownContent
-from abstract.utils import md_2_html
-
-CAPTAINS_LOG_DIR = pathlib.Path(settings.BASE_DIR) / "product" / "updates"
-SLUGS = frozenset(path.stem for path in CAPTAINS_LOG_DIR.glob("*.md"))
+from abstract.markdown import render_markdown
 
 
 class CaptainsLogContent(MarkdownContent):
     """Index the product updates in `product/updates`, newest first."""
 
-    docs_dir = CAPTAINS_LOG_DIR
-    slugs = SLUGS
+    docs_dir = pathlib.Path(settings.BASE_DIR) / "product" / "updates"
+    slugs = frozenset(path.stem for path in docs_dir.glob("*.md"))
 
     @classmethod
     def get_articles(cls):
@@ -32,4 +29,4 @@ class CaptainsLogContent(MarkdownContent):
         """Return the update body as HTML, rendering its template tags first."""
         source = cls.get_article(slug).content
         body = engines["django"].from_string(source).render({})
-        return md_2_html(body, line_breaks=False)
+        return render_markdown(body, line_breaks=False)

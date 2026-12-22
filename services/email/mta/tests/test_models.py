@@ -124,40 +124,40 @@ class TestSign:
 
     @pytest.mark.django_db
     def test_sign__is_deterministic_for_same_inputs(self, webhook):
-        sig1 = webhook.sign("msg_abc", 1234567890, b'{"foo":"bar"}')
-        sig2 = webhook.sign("msg_abc", 1234567890, b'{"foo":"bar"}')
-        assert sig1 == sig2
+        first_signature = webhook.sign("msg_abc", 1234567890, b'{"foo":"bar"}')
+        second_signature = webhook.sign("msg_abc", 1234567890, b'{"foo":"bar"}')
+        assert first_signature == second_signature
 
     @pytest.mark.django_db
     def test_sign__differs_for_different_payloads(self, webhook):
-        sig1 = webhook.sign("msg_abc", 1234567890, b'{"foo":"bar"}')
-        sig2 = webhook.sign("msg_abc", 1234567890, b'{"foo":"baz"}')
-        assert sig1 != sig2
+        first_signature = webhook.sign("msg_abc", 1234567890, b'{"foo":"bar"}')
+        second_signature = webhook.sign("msg_abc", 1234567890, b'{"foo":"baz"}')
+        assert first_signature != second_signature
 
     @pytest.mark.django_db
-    def test_sign__differs_for_different_msg_ids(self, webhook):
-        sig1 = webhook.sign("msg_abc", 1234567890, b'{"foo":"bar"}')
-        sig2 = webhook.sign("msg_def", 1234567890, b'{"foo":"bar"}')
-        assert sig1 != sig2
+    def test_sign__differs_for_different_message_ids(self, webhook):
+        first_signature = webhook.sign("msg_abc", 1234567890, b'{"foo":"bar"}')
+        second_signature = webhook.sign("msg_def", 1234567890, b'{"foo":"bar"}')
+        assert first_signature != second_signature
 
     @pytest.mark.django_db
     def test_sign__differs_for_different_timestamps(self, webhook):
-        sig1 = webhook.sign("msg_abc", 1234567890, b'{"foo":"bar"}')
-        sig2 = webhook.sign("msg_abc", 1234567891, b'{"foo":"bar"}')
-        assert sig1 != sig2
+        first_signature = webhook.sign("msg_abc", 1234567890, b'{"foo":"bar"}')
+        second_signature = webhook.sign("msg_abc", 1234567891, b'{"foo":"bar"}')
+        assert first_signature != second_signature
 
     @pytest.mark.django_db
     def test_sign__verifiable_with_signing_secret(self, webhook):
-        """The signature must verify the Standard Webhooks signature scheme."""
-        msg_id = "msg_abc"
+        """Verify the signature with the Standard Webhooks signature scheme."""
+        message_id = "msg_abc"
         timestamp = 1234567890
         payload = b'{"foo":"bar"}'
-        signature = webhook.sign(msg_id, timestamp, payload)
-        signed_content = f"{msg_id}.{timestamp}.".encode() + payload
+        signature = webhook.sign(message_id, timestamp, payload)
+        signed_content = f"{message_id}.{timestamp}.".encode() + payload
         secret = base64.b64decode(webhook.signing_secret.removeprefix("whsec_"))
         expected = hmac.new(secret, signed_content, hashlib.sha256).digest()
-        sig_bytes = base64.b64decode(signature.removeprefix("v1,"))
-        assert hmac.compare_digest(sig_bytes, expected)
+        signature_bytes = base64.b64decode(signature.removeprefix("v1,"))
+        assert hmac.compare_digest(signature_bytes, expected)
 
 
 class TestWebhookDeliveryRepr:

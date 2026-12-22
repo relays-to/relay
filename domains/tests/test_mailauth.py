@@ -18,53 +18,67 @@ from domains.mailauth import (
 )
 
 
-class TestDmarcPolicyDisposition:
-    def test_disposition__returns_none_when_dkim_authenticated(self):
+class TestDmarcPolicyCalculateDisposition:
+    def test_calculate_disposition__returns_none_when_dkim_authenticated(self):
         policy = DmarcPolicy(p="reject")
         assert (
-            policy.disposition(dkim_authenticated=True, spf_authenticated=False)
+            policy.calculate_disposition(
+                dkim_authenticated=True, spf_authenticated=False
+            )
             == Disposition.NONE
         )
 
-    def test_disposition__returns_none_when_spf_authenticated(self):
+    def test_calculate_disposition__returns_none_when_spf_authenticated(self):
         policy = DmarcPolicy(p="reject")
         assert (
-            policy.disposition(dkim_authenticated=False, spf_authenticated=True)
+            policy.calculate_disposition(
+                dkim_authenticated=False, spf_authenticated=True
+            )
             == Disposition.NONE
         )
 
-    def test_disposition__returns_none_when_both_authenticated(self):
+    def test_calculate_disposition__returns_none_when_both_authenticated(self):
         policy = DmarcPolicy(p="reject")
         assert (
-            policy.disposition(dkim_authenticated=True, spf_authenticated=True)
+            policy.calculate_disposition(
+                dkim_authenticated=True, spf_authenticated=True
+            )
             == Disposition.NONE
         )
 
-    def test_disposition__returns_quarantine_when_neither_authenticated(self):
+    def test_calculate_disposition__returns_quarantine_when_neither_authenticated(self):
         policy = DmarcPolicy(p="quarantine")
         assert (
-            policy.disposition(dkim_authenticated=False, spf_authenticated=False)
+            policy.calculate_disposition(
+                dkim_authenticated=False, spf_authenticated=False
+            )
             == Disposition.QUARANTINE
         )
 
-    def test_disposition__returns_reject_when_neither_authenticated(self):
+    def test_calculate_disposition__returns_reject_when_neither_authenticated(self):
         policy = DmarcPolicy(p="reject")
         assert (
-            policy.disposition(dkim_authenticated=False, spf_authenticated=False)
+            policy.calculate_disposition(
+                dkim_authenticated=False, spf_authenticated=False
+            )
             == Disposition.REJECT
         )
 
-    def test_disposition__returns_none_for_unknown_policy(self):
+    def test_calculate_disposition__returns_none_for_unknown_policy(self):
         policy = DmarcPolicy(p="invalid_value")
         assert (
-            policy.disposition(dkim_authenticated=False, spf_authenticated=False)
+            policy.calculate_disposition(
+                dkim_authenticated=False, spf_authenticated=False
+            )
             == Disposition.NONE
         )
 
-    def test_disposition__returns_none_for_default_policy(self):
+    def test_calculate_disposition__returns_none_for_default_policy(self):
         policy = DmarcPolicy()
         assert (
-            policy.disposition(dkim_authenticated=False, spf_authenticated=False)
+            policy.calculate_disposition(
+                dkim_authenticated=False, spf_authenticated=False
+            )
             == Disposition.NONE
         )
 
@@ -110,7 +124,7 @@ class TestDmarcPolicyLookup:
         assert policy.temperror is False
 
     def test_lookup__is_not_published_for_overlong_label(self):
-        # dnspython rejects the malformed qname before any network I/O,
+        # dnspython rejects the malformed query name before any network I/O,
         # so the real resolver is safe to use here.
         policy = DmarcPolicy.lookup("a" * 300 + ".example")
 
@@ -263,7 +277,7 @@ SPOOFED_EMAIL = (
 )
 
 
-def make_dkim_signature_header(dns_resolver, raw_bytes, domain_name):
+def create_dkim_signature_header(dns_resolver, raw_bytes, domain_name):
     """
     Return a DKIM-Signature header line for raw bytes.
 
@@ -275,13 +289,13 @@ def make_dkim_signature_header(dns_resolver, raw_bytes, domain_name):
         format=serialization.PrivateFormat.PKCS8,
         encryption_algorithm=serialization.NoEncryption(),
     )
-    public_key_b64 = base64.b64encode(
+    public_key_base64 = base64.b64encode(
         private_key.public_key().public_bytes(
             encoding=serialization.Encoding.DER,
             format=serialization.PublicFormat.SubjectPublicKeyInfo,
         )
     ).decode("ascii")
-    record = f"v=DKIM1; k=rsa; t=s; h=sha256; p={public_key_b64};"
+    record = f"v=DKIM1; k=rsa; t=s; h=sha256; p={public_key_base64};"
     chunks = [record[index : index + 255] for index in range(0, len(record), 255)]
     dns_resolver.add(
         f"sel1._domainkey.{domain_name}",
@@ -407,7 +421,7 @@ class TestDmarcEvaluationFromBytes:
         dns_resolver.add("example.org", "TXT", '"v=spf1 -all"')
         dns_resolver.add("_dmarc.example.org", "TXT", '"v=DMARC1; p=reject"')
         raw = (
-            make_dkim_signature_header(dns_resolver, RAW_EMAIL, "example.org")
+            create_dkim_signature_header(dns_resolver, RAW_EMAIL, "example.org")
             + RAW_EMAIL
         )
 

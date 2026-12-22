@@ -34,7 +34,7 @@ class MxLookup:
         return tuple(record.exchange for record in self.records if record.exchange)
 
     @property
-    def null(self) -> bool:
+    def is_null(self) -> bool:
         return any(
             record.preference == 0 and not record.exchange for record in self.records
         )
@@ -93,17 +93,19 @@ class Lookup:
         tries: int,
         lifetime: dt.timedelta | None = None,
     ) -> dns.resolver.Answer:
-        deadline = (
+        deadline_at = (
             None if lifetime is None else time.monotonic() + lifetime.total_seconds()
         )
         for attempt in range(tries):
-            remaining = (
-                resolver.lifetime if deadline is None else deadline - time.monotonic()
+            remaining_seconds = (
+                resolver.lifetime
+                if deadline_at is None
+                else deadline_at - time.monotonic()
             )
-            if remaining <= 0:
+            if remaining_seconds <= 0:
                 raise dns.exception.Timeout()
             try:
-                return resolver.resolve(name, record_type, lifetime=remaining)
+                return resolver.resolve(name, record_type, lifetime=remaining_seconds)
             except self.TRANSIENT_ERRORS:
                 if attempt == tries - 1:
                     raise
@@ -182,15 +184,18 @@ class Lookup:
 
     def authoritative_nameservers(self, name: str):
         candidate = dns.name.from_text(name)
-        deadline = time.monotonic() + self.AUTHORITATIVE_TIMEOUT.total_seconds()
-        while len(candidate) > 1 and (remaining := deadline - time.monotonic()) > 0:
+        deadline_at = time.monotonic() + self.AUTHORITATIVE_TIMEOUT.total_seconds()
+        while (
+            len(candidate) > 1
+            and (remaining_seconds := deadline_at - time.monotonic()) > 0
+        ):
             try:
                 answer = self.resolve(
                     self._resolver,
                     str(candidate),
                     dns.rdatatype.NS,
                     self.DNS_RETRIES,
-                    dt.timedelta(seconds=remaining / (len(candidate) - 1)),
+                    dt.timedelta(seconds=remaining_seconds / (len(candidate) - 1)),
                 )
             except dns.exception.DNSException:
                 pass
@@ -204,23 +209,23 @@ class Lookup:
     ) -> dt.timedelta | None:
         """Read the TTL the zone publishes, not the decayed one from a cache."""
         if nameservers := self.authoritative_nameservers(name):
-            deadline = time.monotonic() + self.AUTHORITATIVE_TIMEOUT.total_seconds()
+            deadline_at = time.monotonic() + self.AUTHORITATIVE_TIMEOUT.total_seconds()
             addresses = (
                 address
                 for nameserver in list(nameservers)[: self.AUTHORITATIVE_TRIES]
-                if (remaining := deadline - time.monotonic()) > 0
+                if (remaining_seconds := deadline_at - time.monotonic()) > 0
                 for address in self.query(
                     str(nameserver.target),
                     dns.rdatatype.A,
-                    dt.timedelta(seconds=remaining),
+                    dt.timedelta(seconds=remaining_seconds),
                 ).records
-                if (ip := ipaddress.ip_address(address)).is_global
-                and not ip.is_multicast
+                if (parsed_address := ipaddress.ip_address(address)).is_global
+                and not parsed_address.is_multicast
             )
             authority = dns.resolver.Resolver(configure=False)
             authority.timeout = self.AUTHORITATIVE_TRY_TIMEOUT.total_seconds()
             for address in addresses:
-                if (remaining := deadline - time.monotonic()) <= 0:
+                if (remaining_seconds := deadline_at - time.monotonic()) <= 0:
                     break
                 authority.nameservers = [address]
                 try:
@@ -229,7 +234,7 @@ class Lookup:
                         name,
                         record_type,
                         self.AUTHORITATIVE_TRIES,
-                        dt.timedelta(seconds=remaining),
+                        dt.timedelta(seconds=remaining_seconds),
                     )
                 except dns.exception.DNSException:
                     pass
@@ -261,11 +266,11 @@ class Lookup:
             records=tuple(sorted(records, key=lambda record: record.preference))
         )
 
-    def fetch_txt_fields(self, query: str) -> list[str] | None:
+    def fetch_txt_fields(self, query_name: str) -> list[str] | None:
         try:
             answer = self.resolve(
                 self._resolver,
-                query,
+                query_name,
                 dns.rdatatype.TXT,
                 1,
                 self.ASN_TIMEOUT,
@@ -274,40 +279,42 @@ class Lookup:
             pass
         else:
             for record in answer:
-                candidate = [
+                fields = [
                     field.strip()
                     for field in self.render_record(record, dns.rdatatype.TXT).split(
                         "|"
                     )
                 ]
-                if len(candidate) >= 2:
-                    return candidate
+                if len(fields) >= 2:
+                    return fields
         return None
 
     def fetch_asn(self, address: str) -> AsnRecord | None:
         record = self._asn_memo.get(address)
         if address not in self._asn_memo:
             try:
-                ip = ipaddress.ip_address(address)
+                parsed_address = ipaddress.ip_address(address)
             except ValueError:
                 pass
             else:
-                if isinstance(ip, ipaddress.IPv6Address):
-                    nibbles = ip.exploded.replace(":", "")
-                    query = ".".join(reversed(nibbles)) + ".origin6.asn.cymru.com"
+                if isinstance(parsed_address, ipaddress.IPv6Address):
+                    nibbles = parsed_address.exploded.replace(":", "")
+                    query_name = ".".join(reversed(nibbles)) + ".origin6.asn.cymru.com"
                 else:
-                    query = (
-                        ".".join(reversed(str(ip).split("."))) + ".origin.asn.cymru.com"
+                    query_name = (
+                        ".".join(reversed(str(parsed_address).split(".")))
+                        + ".origin.asn.cymru.com"
                     )
-                if (origin := self.fetch_txt_fields(query)) and (
-                    asns := origin[0].split()
-                ):
-                    asn = asns[0]
-                    origin_country = origin[2] if len(origin) > 2 else ""
+                origin_fields = self.fetch_txt_fields(query_name)
+                if origin_fields and (asn_tokens := origin_fields[0].split()):
+                    asn = asn_tokens[0]
+                    origin_country_code = (
+                        origin_fields[2] if len(origin_fields) > 2 else ""
+                    )
                     asn_fields = self.fetch_txt_fields(f"AS{asn}.asn.cymru.com")
                     country_code = (
                         asn_fields[1] if asn_fields and len(asn_fields) > 1 else ""
-                    ).upper() or origin_country.upper()
+                    ).upper() or origin_country_code.upper()
                     network_name = (
                         asn_fields[4].split(" - ", 1)[-1].rsplit(",", 1)[0].strip()
                         if asn_fields and len(asn_fields) > 4
