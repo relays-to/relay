@@ -3,9 +3,15 @@ import gzip
 from email.message import EmailMessage
 
 import pytest
-from defusedxml.ElementTree import EntitiesForbidden
+from defusedxml import ElementTree
 
-from services.email.dmarc.parser import NoArfFeedbackError, parse_arf, parse_dmarc_xml
+from services.email.dmarc.parser import (
+    InvalidSourceIPAddressError,
+    NoArfFeedbackError,
+    parse_arf,
+    parse_dmarc_record,
+    parse_dmarc_xml,
+)
 
 
 def make_report_email(xml_bytes, filename="report.xml.gz"):
@@ -89,24 +95,27 @@ class TestParseDmarcXml:
         assert records[0]["header_from"] == "example.com"
 
     def test_parse_dmarc_xml__skips_record_without_source_ip(self):
-        xml = SAMPLE_XML.replace(b"<source_ip>192.168.1.1</source_ip>", b"")
-        result = parse_dmarc_xml(xml)
+        result = parse_dmarc_xml(
+            SAMPLE_XML.replace(b"<source_ip>192.168.1.1</source_ip>", b"")
+        )
         assert result["records"] == []
 
     def test_parse_dmarc_xml__skips_record_with_invalid_source_ip(self):
-        xml = SAMPLE_XML.replace(
-            b"<source_ip>192.168.1.1</source_ip>",
-            b"<source_ip>not-an-ip</source_ip>",
+        result = parse_dmarc_xml(
+            SAMPLE_XML.replace(
+                b"<source_ip>192.168.1.1</source_ip>",
+                b"<source_ip>not-an-ip</source_ip>",
+            )
         )
-        result = parse_dmarc_xml(xml)
         assert result["records"] == []
 
     def test_parse_dmarc_xml__skips_empty_record(self):
-        xml = SAMPLE_XML.replace(
-            b"</feedback>",
-            b"<record></record></feedback>",
+        result = parse_dmarc_xml(
+            SAMPLE_XML.replace(
+                b"</feedback>",
+                b"<record></record></feedback>",
+            )
         )
-        result = parse_dmarc_xml(xml)
         assert len(result["records"]) == 1
         assert result["records"][0]["source_ip_address"] == "192.168.1.1"
 
@@ -117,8 +126,14 @@ class TestParseDmarcXml:
             b"<org_name>&lol;</org_name>"
             b"</report_metadata></feedback>"
         )
-        with pytest.raises(EntitiesForbidden):
+        with pytest.raises(ElementTree.EntitiesForbidden):
             parse_dmarc_xml(bomb)
+
+
+class TestParseDmarcRecord:
+    def test_parse_dmarc_record__raises_invalid_source_ip_address_error(self):
+        with pytest.raises(InvalidSourceIPAddressError):
+            parse_dmarc_record(ElementTree.fromstring(b"<record><row /></record>"))
 
 
 class TestParseArf:
