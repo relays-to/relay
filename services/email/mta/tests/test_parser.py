@@ -19,7 +19,7 @@ class TestParseDatetime:
         )
 
     def test_parse_datetime__returns_none_without_a_value(self):
-        """A missing date range reaches the parser as None, not a string."""
+        """Return None when the date range is missing."""
         assert parse_datetime(None) is None
 
     def test_parse_datetime__raises_on_an_invalid_day(self):
@@ -38,7 +38,7 @@ class TestParseCount:
         assert parse_count("five") == 0
 
     def test_parse_count__returns_zero_for_an_infinite_value(self):
-        """Python's json parser accepts Infinity, which int() rejects."""
+        """Return zero for Infinity, which json accepts and int() rejects."""
         assert parse_count(float("inf")) == 0
 
 
@@ -61,28 +61,28 @@ class TestParseTlsReport:
             ],
         }
 
-        meta, policies = parse_tls_report(json.dumps(data).encode())
+        metadata, policies = parse_tls_report(json.dumps(data).encode())
 
-        assert meta["reporting_org"] == "Acme Corp"
-        assert meta["begin_at"] == dt.datetime(2026, 1, 14, tzinfo=dt.UTC)
+        assert metadata["reporting_org"] == "Acme Corp"
+        assert metadata["begin_at"] == dt.datetime(2026, 1, 14, tzinfo=dt.UTC)
         assert policies[0]["policy_type"] == "tlsa"
         assert policies[0]["failures"][0]["result_type"] == "tlsa-invalid"
 
     def test_parse_tls_report__returns_none_dates_without_a_date_range(self):
-        meta, _ = parse_tls_report(
+        metadata, _ = parse_tls_report(
             b'{"organization-name": "Acme Corp", "report-id": "r1"}'
         )
 
-        assert meta["begin_at"] is None
-        assert meta["end_at"] is None
+        assert metadata["begin_at"] is None
+        assert metadata["end_at"] is None
 
     def test_parse_tls_report__tolerates_null_policies(self):
-        meta, policies = parse_tls_report(
+        metadata, policies = parse_tls_report(
             b'{"organization-name": "Acme Corp", "report-id": "r1", "policies": null}'
         )
 
         assert policies == []
-        assert meta["reporting_org"] == "Acme Corp"
+        assert metadata["reporting_org"] == "Acme Corp"
 
     def test_parse_tls_report__tolerates_null_failure_details(self):
         data = {

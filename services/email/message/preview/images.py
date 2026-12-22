@@ -16,19 +16,19 @@ DATA_IMAGE_SOURCE = re.compile(
 
 def collect_inline_images(parsed_email: Message) -> dict[str, str]:
     """Return the data URL of every part a body can reference by Content-ID."""
-    images = {}
+    inline_images = {}
     for part in parsed_email.walk():
         content_id = str(part.get("Content-ID") or "").strip().strip("<>")
         if content_id and (payload := part.get_payload(decode=True)):
-            images[content_id] = (
+            inline_images[content_id] = (
                 f"data:{part.get_content_type()};base64,"
                 f"{base64.b64encode(payload).decode()}"
             )
-    return images
+    return inline_images
 
 
 def filter_images(
-    html_text: str, images: dict[str, str], block_data_images: bool
+    html_text: str, inline_images: dict[str, str], block_data_images: bool
 ) -> str:
     """
     Return the body with each cid: reference replaced by its data URL.
@@ -38,6 +38,6 @@ def filter_images(
     if block_data_images:
         html_text = DATA_IMAGE_SOURCE.sub("", html_text)
     # One content ID can be a prefix of another, so the longest goes first.
-    for content_id in sorted(images, key=len, reverse=True):
-        html_text = html_text.replace(f"cid:{content_id}", images[content_id])
+    for content_id in sorted(inline_images, key=len, reverse=True):
+        html_text = html_text.replace(f"cid:{content_id}", inline_images[content_id])
     return html_text

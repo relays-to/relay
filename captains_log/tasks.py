@@ -40,12 +40,12 @@ def send_station_log(slug):
                         )
                     ]
                 )
-            except (OSError, ValueError) as exc:
+            except (OSError, ValueError) as error:
                 member_pk = member.pk
                 logger.warning(
                     "Station log for user %r failed: %s",
                     member_pk,
-                    type(exc).__name__,
+                    type(error).__name__,
                 )
 
 

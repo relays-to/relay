@@ -30,9 +30,9 @@
 
 set -euo pipefail
 
-DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DEPLOY_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=config.sh
-source "$DEPLOY_DIR/config.sh"
+source "$DEPLOY_DIRECTORY/config.sh"
 
 case "${1:-}" in
     --scheduled | "") ;;
@@ -59,23 +59,23 @@ import sys
 import urllib.request
 
 scheduled = sys.argv[1] == "--scheduled"
-now = datetime.datetime.now(datetime.timezone.utc)
-window_start = now.replace(hour=1, minute=0, second=0, microsecond=0)
-window_end = now.replace(hour=3, minute=0, second=0, microsecond=0)
+checked_at = datetime.datetime.now(datetime.timezone.utc)
+window_start = checked_at.replace(hour=1, minute=0, second=0, microsecond=0)
+window_end = checked_at.replace(hour=3, minute=0, second=0, microsecond=0)
 if scheduled:
-    if not window_start <= now < window_end:
-        print(f"the run starts at {now:%H:%M} UTC, outside the 01:00-03:00 window")
+    if not window_start <= checked_at < window_end:
+        print(f"the run starts at {checked_at:%H:%M} UTC, outside the 01:00-03:00 window")
         sys.exit(0)
 else:
     # A manual run acts now, so the maintenance check looks two hours ahead,
     # the time a scheduled upgrade takes.
-    window_start, window_end = now, now + datetime.timedelta(hours=2)
+    window_start, window_end = checked_at, checked_at + datetime.timedelta(hours=2)
 
 try:
     with urllib.request.urlopen("https://status.hetzner.com/", timeout=30) as response:
         page = response.read().decode()
-    embedded = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', page, re.S)
-    incidents = json.loads(embedded.group(1))["props"]["pageProps"]["incidents"]
+    embedded_match = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', page, re.S)
+    incidents = json.loads(embedded_match.group(1))["props"]["pageProps"]["incidents"]
 
     # topNotification carries the current incident, informationList the
     # announcements, maintenanceList the scheduled work and incidentHistory
@@ -87,9 +87,9 @@ try:
         if item["incidentType"] == "other" or item["incidentState"] in ("resolved", "completed"):
             continue
         if item["incidentType"] == "maintenance":
-            starts = datetime.datetime.fromisoformat(item["startTime"])
-            ends = item["endTime"] and datetime.datetime.fromisoformat(item["endTime"])
-            if starts > window_end or (ends and ends < window_start):
+            started_at = datetime.datetime.fromisoformat(item["startTime"])
+            ended_at = item["endTime"] and datetime.datetime.fromisoformat(item["endTime"])
+            if started_at > window_end or (ended_at and ended_at < window_start):
                 continue
         blocking.append(f'{item["incidentType"]} "{item["titleEn"]}" ({item["incidentState"]})')
 except Exception as error:
@@ -110,13 +110,13 @@ fi
 target_version="${TALOS_INSTALLER##*:}"
 
 # The last Tag: line belongs to the node, the one before it to the client.
-node_version() {
+fetch_node_version() {
     talosctl -n "$TALOS_ENDPOINT" version |
     sed -n 's/^[[:space:]]*Tag:[[:space:]]*//p' |
     tail -1
 }
 
-current_version="$(node_version)"
+current_version="$(fetch_node_version)"
 if [ "$current_version" = "$target_version" ]; then
     note "the node already runs Talos $target_version"
 else
@@ -132,7 +132,7 @@ log "upgrading Kubernetes to $KUBERNETES_VERSION"
 talosctl -n "$TALOS_ENDPOINT" upgrade-k8s --to "$KUBERNETES_VERSION"
 
 log "verifying the node and the workloads"
-verified_version="$(node_version)"
+verified_version="$(fetch_node_version)"
 [ "$verified_version" = "$target_version" ] ||
 fail "the node reports Talos $verified_version after the upgrade, expected $target_version"
 note "the node runs Talos $verified_version"
@@ -146,7 +146,7 @@ note "the node runs Talos $verified_version"
 workloads_are_ready() {
     kubectl get deployment,statefulset \
         --output jsonpath='{range .items[*]}{.spec.replicas}{" "}{.status.readyReplicas}{"\n"}{end}' |
-    awk '{ if (NF != 2 || $1 != $2) bad = 1 } END { exit (NR == 0 || bad) }'
+    awk '{ if (NF != 2 || $1 != $2) mismatch = 1 } END { exit (NR == 0 || mismatch) }'
 }
 
 pods_are_ready() {

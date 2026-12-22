@@ -26,10 +26,10 @@ class TestSigningKeyGenerate:
         assert key.algorithm == SigningKey.Algorithm.RSA_2048
 
     def test_generate__produces_unique_keys(self):
-        k1 = SigningKey.generate("ed25519")
-        k2 = SigningKey.generate("ed25519")
-        assert k1.key_id != k2.key_id
-        assert k1.public_key != k2.public_key
+        first_key = SigningKey.generate("ed25519")
+        second_key = SigningKey.generate("ed25519")
+        assert first_key.key_id != second_key.key_id
+        assert first_key.public_key != second_key.public_key
 
 
 @pytest.mark.django_db
@@ -41,7 +41,7 @@ class TestSigningKeySign:
         assert len(signature) == 64
 
     def test_sign__verifies_with_public_bytes_raw(self):
-        """A signature made by sign() must verify against the raw public key."""
+        """Verify a signature from `sign()` against the raw public key."""
         key = SigningKey.generate("ed25519")
         payload = b"hello world"
         signature = key.sign(payload)
@@ -50,9 +50,9 @@ class TestSigningKeySign:
 
     def test_sign__different_payloads_produce_different_signatures(self):
         key = SigningKey.generate("ed25519")
-        sig1 = key.sign(b"foo")
-        sig2 = key.sign(b"bar")
-        assert sig1 != sig2
+        first_signature = key.sign(b"foo")
+        second_signature = key.sign(b"bar")
+        assert first_signature != second_signature
 
 
 @pytest.mark.django_db
@@ -61,11 +61,11 @@ class TestSigningKeyPublicBytes:
         key = SigningKey.generate("ed25519")
         raw = key.public_bytes_raw()
         assert len(raw) == 32
-        # Should round-trip through Ed25519PublicKey.from_public_bytes.
+        # Round-trip through Ed25519PublicKey.from_public_bytes.
         Ed25519PublicKey.from_public_bytes(raw)
 
     def test_public_bytes_raw__matches_public_pem(self):
-        """Raw bytes must correspond to the public PEM."""
+        """Return raw bytes that match the public PEM."""
         key = SigningKey.generate("ed25519")
         raw = key.public_bytes_raw()
         from_pem = serialization.load_pem_public_key(
@@ -77,10 +77,10 @@ class TestSigningKeyPublicBytes:
         assert raw == from_pem
 
     def test_public_bytes_der__for_rsa(self):
-        """RSA public keys must encode to SPKI DER (used for the DKIM p= tag)."""
+        """Encode an RSA public key to SPKI DER for the DKIM p= tag."""
         key = SigningKey.generate("rsa-2048")
         der = key.public_bytes_der()
-        # Should decode back to the same RSA public key.
+        # Decode back to the same RSA public key.
         loaded = serialization.load_der_public_key(der)
 
         assert isinstance(loaded, rsa.RSAPublicKey)
@@ -97,7 +97,7 @@ class TestSigningKeyStr:
 @pytest.mark.django_db
 class TestSigningKeyConstraints:
     def test_unique_constraint__per_algorithm_and_key_id(self):
-        """Two keys with the same algorithm and key_id cannot coexist."""
+        """Reject a second key with the same algorithm and key_id."""
         key1 = SigningKey.generate("ed25519")
         # Force a duplicate key_id.
         with pytest.raises(IntegrityError):
@@ -109,34 +109,34 @@ class TestSigningKeyConstraints:
             )
 
 
-def make_certificate(common_name):
-    """Return a self-signed TLS certificate for the given DNS name."""
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, common_name)])
-    now = dt.datetime.now(dt.UTC)
-    return (
-        x509.CertificateBuilder()
-        .subject_name(name)
-        .issuer_name(name)
-        .public_key(key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(now)
-        .not_valid_after(now + dt.timedelta(days=90))
-        .add_extension(
-            x509.SubjectAlternativeName([x509.DNSName(common_name)]),
-            critical=False,
-        )
-        .sign(key, hashes.SHA256())
-    )
-
-
 @pytest.mark.django_db
 class TestStorePresentedChain:
+    @staticmethod
+    def create_certificate(common_name):
+        """Return a self-signed TLS certificate for the given DNS name."""
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, common_name)])
+        issued_at = dt.datetime.now(dt.UTC)
+        return (
+            x509.CertificateBuilder()
+            .subject_name(name)
+            .issuer_name(name)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(issued_at)
+            .not_valid_after(issued_at + dt.timedelta(days=90))
+            .add_extension(
+                x509.SubjectAlternativeName([x509.DNSName(common_name)]),
+                critical=False,
+            )
+            .sign(key, hashes.SHA256())
+        )
+
     def test_store_presented_chain__links_issuers_in_one_pass(self):
-        """A presented chain is stored leaf-first with each issuer linked."""
-        leaf = make_certificate("mx.example.com")
-        intermediate = make_certificate("intermediate.example.com")
-        root = make_certificate("root.example.com")
+        """Store a presented chain leaf-first with each issuer linked."""
+        leaf = self.create_certificate("mx.example.com")
+        intermediate = self.create_certificate("intermediate.example.com")
+        root = self.create_certificate("root.example.com")
         stored_leaf = Certificate.store_presented_chain([leaf, intermediate, root])
         stored_intermediate = Certificate.objects.get(
             subject="CN=intermediate.example.com"
@@ -152,8 +152,8 @@ class TestStorePresentedChain:
         ]
 
     def test_store_presented_chain__reuses_existing_rows(self):
-        """Storing the same chain twice does not duplicate certificates."""
-        leaf = make_certificate("mx.example.com")
+        """Reuse existing certificate rows when storing the same chain twice."""
+        leaf = self.create_certificate("mx.example.com")
         Certificate.store_presented_chain([leaf])
         assert Certificate.objects.count() == 1
         Certificate.store_presented_chain([leaf])

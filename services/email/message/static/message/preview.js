@@ -14,7 +14,7 @@ const trigger = root?.querySelector("#preview-options-trigger")
 
 const THEMES = ["light", "dark"]
 
-function themeIcons() {
+function getThemeIcons() {
   return Object.fromEntries(
     [...toggle.querySelectorAll("[data-preview-icon]")].map((icon) => [
       icon.dataset.previewIcon,
@@ -23,7 +23,7 @@ function themeIcons() {
   )
 }
 
-function clientIcons() {
+function getClientIcons() {
   return Object.fromEntries(
     [...trigger.querySelectorAll("[data-preview-client-icon]")].map((icon) => [
       icon.dataset.previewClientIcon,
@@ -33,7 +33,7 @@ function clientIcons() {
 }
 
 /** @returns {object} The stored mode, or an empty object when storage is refused. */
-function storedMode() {
+function getStoredMode() {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY))
     return stored && typeof stored === "object" ? stored : {}
@@ -43,18 +43,18 @@ function storedMode() {
 }
 
 /** @returns {string} The label of the client one value names. */
-function clientLabel(value) {
-  const item = clientItems().find(
+function getClientLabel(value) {
+  const item = getClientItems().find(
     (item) => item.getAttribute("data-preview-client") === value,
   )
   return item?.dataset.filter ?? value
 }
 
-function clientItems() {
+function getClientItems() {
   return [...root.querySelectorAll("[data-preview-client]")]
 }
 
-function currentMode() {
+function getCurrentMode() {
   return {
     client: root.dataset.previewClient ?? DEFAULTS.client,
     theme: root.dataset.previewTheme ?? DEFAULTS.theme,
@@ -69,7 +69,7 @@ function currentMode() {
  *
  * @param {object} mode - The mode to show.
  */
-function frameUrl(mode) {
+function getFrameUrl(mode) {
   const url = new URL(frame.src)
   for (const key of Object.keys(DEFAULTS)) {
     if (mode[key] === DEFAULTS[key]) {
@@ -85,27 +85,27 @@ function frameUrl(mode) {
 function applyMode(mode) {
   root.dataset.previewClient = mode.client
   root.dataset.previewTheme = mode.theme
-  for (const item of clientItems()) {
+  for (const item of getClientItems()) {
     item.dataset.checked = String(
       item.getAttribute("data-preview-client") === mode.client,
     )
   }
   toggle.setAttribute("aria-pressed", String(mode.theme === "dark"))
-  for (const [theme, icon] of Object.entries(themeIcons())) {
+  for (const [theme, icon] of Object.entries(getThemeIcons())) {
     icon.hidden = theme !== mode.theme
   }
-  for (const [client, icon] of Object.entries(clientIcons())) {
+  for (const [client, icon] of Object.entries(getClientIcons())) {
     icon.hidden = client !== mode.client
   }
-  const url = frameUrl(mode)
+  const url = getFrameUrl(mode)
   if (frame.getAttribute("src") !== url) {
     frame.src = url
   }
-  summary.textContent = clientLabel(mode.client)
+  summary.textContent = getClientLabel(mode.client)
 }
 
-/** Show the mode and keep it for the next visit. */
-function keepMode(mode) {
+/** Show the mode and store it for the next visit. */
+function saveMode(mode) {
   applyMode(mode)
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(mode))
@@ -115,10 +115,10 @@ function keepMode(mode) {
 }
 
 if (root && frame && menu && summary && toggle && trigger) {
-  const restored = currentMode()
-  const stored = storedMode()
+  const restored = getCurrentMode()
+  const stored = getStoredMode()
   if (
-    clientItems().some(
+    getClientItems().some(
       (item) => item.getAttribute("data-preview-client") === stored.client,
     )
   ) {
@@ -133,15 +133,15 @@ if (root && frame && menu && summary && toggle && trigger) {
     const target = event.target instanceof Element ? event.target : null
     const item = target?.closest("[data-preview-client]")
     if (item) {
-      keepMode({
-        ...currentMode(),
+      saveMode({
+        ...getCurrentMode(),
         client: item.getAttribute("data-preview-client"),
       })
     }
   })
 
   toggle.addEventListener("click", () => {
-    const mode = currentMode()
-    keepMode({ ...mode, theme: mode.theme === "dark" ? "light" : "dark" })
+    const mode = getCurrentMode()
+    saveMode({ ...mode, theme: mode.theme === "dark" ? "light" : "dark" })
   })
 }

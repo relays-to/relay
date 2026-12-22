@@ -32,7 +32,7 @@ def sign_message(raw_bytes, domain):
     """
     signed = raw_bytes
     # Signatures are prepended, so the customer's signature ends up on
-    # top, the way SES dual-signs. FBL partners dispatch reports based on
+    # top, the way SES dual-signs. FBL partners send reports based on
     # the DKIM d= domain, which serves all customers from a single FBL
     # registration per partner.
     signing_domains = Domain.objects.select_related(

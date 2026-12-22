@@ -64,7 +64,7 @@ def test_admin_url__session_not_accessed():
 
 
 def test_pagination__multiple_pages():
-    """The pagination tag renders filter-preserving links once a second page exists."""
+    """Render filter-preserving links once a second page exists."""
     request = RequestFactory().get("/messages/", {"direction": "sent"})
     template = engines["django"].from_string("{% load abstract %}{% pagination %}")
     html = template.render({"page_obj": Paginator(range(120), 50).page(2)}, request)
@@ -72,15 +72,17 @@ def test_pagination__multiple_pages():
     assert "direction=sent&amp;page=3" in html
 
 
-def test_include_md():
+def test_include_markdown__renders_html():
     assert (
-        abstract.include_md(Context(), "_testfixtures/include_md.md")
+        abstract.include_markdown(Context(), "_testfixtures/include_markdown.md")
         == "<p>How much is the fish?</p>"
     )
 
 
-def test_include_md_toc():
-    assert abstract.include_md_toc(Context(), "_testfixtures/toc.md") == (
+def test_include_markdown_table_of_contents__renders_list():
+    assert abstract.include_markdown_table_of_contents(
+        Context(), "_testfixtures/table_of_contents.md"
+    ) == (
         '<div class="toc">\n'
         "<ul>\n"
         '<li><a href="#level-1">Level 1</a><ul>\n'
@@ -93,8 +95,10 @@ def test_include_md_toc():
     )
 
 
-def test_include_md_toc__depth():
-    assert abstract.include_md_toc(Context(), "_testfixtures/toc.md", depth=2) == (
+def test_include_markdown_table_of_contents__depth():
+    assert abstract.include_markdown_table_of_contents(
+        Context(), "_testfixtures/table_of_contents.md", depth=2
+    ) == (
         '<div class="toc">\n'
         "<ul>\n"
         '<li><a href="#level-1">Level 1</a><ul>\n'
@@ -106,7 +110,7 @@ def test_include_md_toc__depth():
     )
 
 
-def test_naturalday():
+def test_naturalday__formats_dates():
     assert abstract.naturalday(timezone.localdate()) == "today"
     assert (
         abstract.naturalday(timezone.localdate() - dt.timedelta(days=1)) == "yesterday"
@@ -117,7 +121,7 @@ def test_naturalday():
     assert abstract.naturalday(dt.date(2001, 9, 13)) == "Sept. 13, 2001"
 
 
-def test_naturaltime():
+def test_naturaltime__formats_times():
     assert abstract.naturaltime(timezone.now()) == "now"
     assert (
         abstract.naturaltime(timezone.now() - dt.timedelta(seconds=1)) == "a second ago"
@@ -186,7 +190,7 @@ def test_human_duration__hours():
     assert abstract.human_duration(dt.timedelta(hours=3)) == "3 hours"
 
 
-def test_tabler():
+def test_tabler__renders_icon():
     """Render the sprite reference with the default size."""
     template = engines["django"].from_string(
         "{% load abstract %}{% tabler name='copy' %}"
@@ -221,10 +225,8 @@ def test_tabler__without_size():
 
 
 def test_timestamp__renders_in_the_current_time_zone():
-    value = dt.datetime(2025, 6, 1, 22, 30, tzinfo=dt.UTC)
-
     with timezone.override("Europe/Berlin"):
-        data = abstract.timestamp(value)
+        data = abstract.timestamp(dt.datetime(2025, 6, 1, 22, 30, tzinfo=dt.UTC))
 
     assert data["iso"] == "2025-06-02T00:30:00+02:00"
     assert data["natural"] == "June 2, 2025 12:30 a.m."

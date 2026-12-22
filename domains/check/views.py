@@ -198,14 +198,13 @@ class DomainCheckMonitorView(NoStoreCacheMixin, generic.View):
         return redirect(domain)
 
 
-class DomainCheckOgImageView(CacheControlMixin, generic.View):
+class DomainCheckOpenGraphImageView(CacheControlMixin, generic.View):
     """Render the share card for one domain check as a PNG."""
 
-    OG_TTL = dt.timedelta(hours=6)
+    OPEN_GRAPH_TTL = dt.timedelta(hours=6)
     cache_control = {
         "public": True,
-        # The rendered bytes live in the Django cache for OG_TTL, so the
-        # HTTP cache only needs to absorb request peaks.
+        # The rendered bytes live in the Django cache for OPEN_GRAPH_TTL.
         "max_age": dt.timedelta(minutes=1),
         "s_maxage": dt.timedelta(minutes=5),
     }
@@ -215,15 +214,15 @@ class DomainCheckOgImageView(CacheControlMixin, generic.View):
             name = canonicalize_domain_name(name)
         except ValidationError as error:
             raise Http404 from error
-        check = get_object_or_404(DomainCheck, name=name)
+        domain_check = get_object_or_404(DomainCheck, name=name)
         host = request.get_host()
         image = DomainCheckImage(
-            check=check,
+            check=domain_check,
             host=host,
             cache_key=(
                 f"domain_check:open_graph:{name}:{host}:"
-                f"{int(check.modified_at.timestamp())}"
+                f"{int(domain_check.modified_at.timestamp())}"
             ),
-            cache_ttl=self.OG_TTL,
+            cache_ttl=self.OPEN_GRAPH_TTL,
         ).render()
         return HttpResponse(image, content_type="image/png")

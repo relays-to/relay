@@ -14,24 +14,10 @@ from accounts.views import OrganizationScopedView
 from domains.models import Domain
 from services.email.message.views import MessageDetailView
 
-from .charts import build_tls_chart
+from .charts import create_tls_chart
 from .forms import WebhookForm
 from .models import IncomingMessage, TlsReport, Webhook, WebhookDelivery
 from .tasks import deliver_to_webhook
-
-# Sample payload rendered as highlighted JSON on the webhook list page.
-WEBHOOK_PAYLOAD = {
-    "type": "email.received",
-    "message_id": "0192...",
-    "sender": "sender@example.com",
-    "recipient": "recipient@app.acme.com",
-    "subject": "Hello",
-    "rfc822_message_id": "<abc@example.com>",
-    "received_with_tls": True,
-    "receiving_domain": "app.acme.com",
-    "body_url": "https://bucket.s3.amazonaws.com/messages/uuid.eml?...",
-    "received_at": "2026-07-27T18:58:09Z",
-}
 
 
 class IncomingMessageDetailView(MessageDetailView):
@@ -44,7 +30,7 @@ class IncomingMessageDetailView(MessageDetailView):
         self.deliveries = WebhookDelivery.objects.filter(
             message=message
         ).select_related("webhook")
-        return (*it for it in (super().get_timings(message), self.deliveries))
+        return (*timing for timing in (super().get_timings(message), self.deliveries))
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -63,13 +49,26 @@ class WebhookListView(OrganizationScopedView, NoStoreCacheMixin, generic.ListVie
     title = _("Inbound email")
     parent = "accounts:org-home"
 
+    SAMPLE_PAYLOAD = {
+        "type": "email.received",
+        "message_id": "0192...",
+        "sender": "sender@example.com",
+        "recipient": "recipient@app.acme.com",
+        "subject": "Hello",
+        "rfc822_message_id": "<abc@example.com>",
+        "received_with_tls": True,
+        "receiving_domain": "app.acme.com",
+        "body_url": "https://bucket.s3.amazonaws.com/messages/uuid.eml?...",
+        "received_at": "2026-07-27T18:58:09Z",
+    }
+
     def get_queryset(self):
         return Webhook.objects.filter(org=self.org)
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(**kwargs) | {
             "domain_choices": Domain.objects.filter(org=self.org),
-            "webhook_payload": json.dumps(WEBHOOK_PAYLOAD, indent=2),
+            "webhook_payload": json.dumps(self.SAMPLE_PAYLOAD, indent=2),
         }
 
 
@@ -121,13 +120,13 @@ class WebhookDeleteView(OrganizationScopedView, NoStoreCacheMixin, generic.Delet
 class WebhookTestView(OrganizationScopedView, generic.View):
     def post(self, request, org_slug, pk, *args, **kwargs):
         webhook = get_object_or_404(Webhook, pk=pk, org=self.org)
-        ok, _status = deliver_to_webhook(
+        delivered, _status = deliver_to_webhook(
             message=None,
             webhook=webhook,
             is_test=True,
-            msg_id=f"msg_{uuid.uuid7()}",
+            message_id=f"msg_{uuid.uuid7()}",
         )
-        if ok:
+        if delivered:
             messages.success(request, _("Delivered test webhook."))
         else:
             messages.error(request, _("Test webhook failed."))
@@ -144,10 +143,10 @@ class TlsReportListView(OrganizationScopedView, NoStoreCacheMixin, generic.ListV
     parent = "accounts:org-home"
 
     def get_queryset(self):
-        qs = TlsReport.objects.filter(org=self.org).select_related("domain")
+        reports = TlsReport.objects.filter(org=self.org).select_related("domain")
         if domain := self.request.GET.get("domain"):
-            qs = qs.filter(domain__name=domain)
-        return qs
+            reports = reports.filter(domain__name=domain)
+        return reports
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(**kwargs) | {
@@ -155,7 +154,7 @@ class TlsReportListView(OrganizationScopedView, NoStoreCacheMixin, generic.ListV
             "filters": {
                 "domain": self.request.GET.get("domain", ""),
             },
-            "chart": build_tls_chart(self.org),
+            "chart": create_tls_chart(self.org),
         }
 
 

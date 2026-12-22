@@ -17,10 +17,10 @@ def render_toasts(context):
     request = context.request
     toasts = [
         {
-            "category": m.tags or m.level_tag,
-            "title": m.level_tag.capitalize(),
-            "body": m.message,
+            "category": message.tags or message.level_tag,
+            "title": message.level_tag.capitalize(),
+            "body": message.message,
         }
-        for m in get_messages(request)
+        for message in get_messages(request)
     ]
     return {"toasts": toasts}

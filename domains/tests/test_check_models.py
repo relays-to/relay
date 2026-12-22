@@ -14,7 +14,7 @@ from domains.check.tiers import Tier
 from domains.models import Domain, DomainCheck
 
 
-def make_row(key="mx", subchecks=(), **kwargs):
+def create_row(key="mx", subchecks=(), **kwargs):
     return {
         "key": key,
         "label": key.upper(),
@@ -23,7 +23,7 @@ def make_row(key="mx", subchecks=(), **kwargs):
     } | kwargs
 
 
-def make_check(**kwargs):
+def create_check(**kwargs):
     fields = {
         "name": "example.com",
         "status": DomainCheck.Status.COMPLETE,
@@ -93,9 +93,9 @@ class TestIsStale:
 
 
 class TestCheckRows:
-    def test_build_check_row__adds_the_slug_and_hints(self):
-        row = DomainCheck.build_check_row(
-            make_row(
+    def test_create_check_row__adds_the_slug_and_hints(self):
+        row = DomainCheck.create_check_row(
+            create_row(
                 subchecks=[
                     {"label": "MX record", "status": "fail", "detail": "none"},
                     {"label": "MX TTL", "status": "pass", "detail": "an hour"},
@@ -114,9 +114,9 @@ class TestCheckRows:
         assert row["subchecks"][1]["hint"] == Check.TTL_HINT
         assert row["issue_count"] == 1
 
-    def test_build_check_row__keeps_a_given_severity(self):
-        row = DomainCheck.build_check_row(
-            make_row(
+    def test_create_check_row__keeps_a_given_severity(self):
+        row = DomainCheck.create_check_row(
+            create_row(
                 subchecks=[
                     {"label": "Strict all", "status": "fail", "severity": "weak"}
                 ]
@@ -125,9 +125,9 @@ class TestCheckRows:
 
         assert row["subchecks"][0]["severity"] == "weak"
 
-    def test_build_check_row__upgrades_a_legacy_starttls_finding(self):
-        row = DomainCheck.build_check_row(
-            make_row(
+    def test_create_check_row__upgrades_a_legacy_starttls_finding(self):
+        row = DomainCheck.create_check_row(
+            create_row(
                 key="mta_sts",
                 subchecks=[
                     {
@@ -148,15 +148,15 @@ class TestCheckRows:
         assert subcheck["detail"] == "mx.example.com: TLSv1.3, x25519, RSA 2048"
         assert subcheck["hint"] == MtaStsCheck.HINTS["TLS"]
 
-    def test_build_check_row__copes_without_subchecks(self):
-        row = DomainCheck.build_check_row({"key": "mx", "label": "MX", "detail": ""})
+    def test_create_check_row__copes_without_subchecks(self):
+        row = DomainCheck.create_check_row({"key": "mx", "label": "MX", "detail": ""})
 
         assert row["subchecks"] == []
         assert row["issue_count"] == 0
 
-    def test_build_check_row__does_not_count_passes_or_skips(self):
-        row = DomainCheck.build_check_row(
-            make_row(
+    def test_create_check_row__does_not_count_passes_or_skips(self):
+        row = DomainCheck.create_check_row(
+            create_row(
                 subchecks=[
                     {"label": "a", "status": "pass"},
                     {"label": "b", "status": "skip"},
@@ -169,7 +169,7 @@ class TestCheckRows:
 
     def test_check_rows__drops_unknown_checks(self):
         check = DomainCheck(
-            checks=[make_row(), make_row(key="unknown")],
+            checks=[create_row(), create_row(key="unknown")],
         )
 
         assert [row["key"] for row in check.check_rows] == ["mx"]
@@ -177,8 +177,8 @@ class TestCheckRows:
     def test_issue_count__sums_every_row(self):
         check = DomainCheck(
             checks=[
-                make_row(subchecks=[{"label": "a", "status": "fail"}]),
-                make_row(key="spf", subchecks=[{"label": "b", "status": "fail"}]),
+                create_row(subchecks=[{"label": "a", "status": "fail"}]),
+                create_row(key="spf", subchecks=[{"label": "b", "status": "fail"}]),
             ]
         )
 
@@ -283,20 +283,22 @@ class TestJurisdictionFlags:
 
 class TestPenalty:
     def test_penalty_for__is_zero_without_failures(self):
-        assert DomainCheck.penalty_for([make_row()]) == 0
+        assert DomainCheck.penalty_for([create_row()]) == 0
 
     def test_penalty_for__a_broken_failure_costs_two(self):
-        row = make_row(subchecks=[{"label": "a", "status": "fail"}])
+        row = create_row(subchecks=[{"label": "a", "status": "fail"}])
 
         assert DomainCheck.penalty_for([row]) == 2
 
     def test_penalty_for__a_weak_failure_costs_one(self):
-        row = make_row(subchecks=[{"label": "a", "status": "fail", "severity": "weak"}])
+        row = create_row(
+            subchecks=[{"label": "a", "status": "fail", "severity": "weak"}]
+        )
 
         assert DomainCheck.penalty_for([row]) == 1
 
     def test_penalty_for__sums_the_failures(self):
-        row = make_row(
+        row = create_row(
             subchecks=[
                 {"label": "a", "status": "fail"},
                 {"label": "b", "status": "fail", "severity": "weak"},
@@ -306,12 +308,12 @@ class TestPenalty:
         assert DomainCheck.penalty_for([row]) == 3
 
     def test_penalty_for__defaults_a_missing_severity_to_broken(self):
-        row = make_row(subchecks=[{"label": "a", "status": "fail"}])
+        row = create_row(subchecks=[{"label": "a", "status": "fail"}])
 
         assert DomainCheck.penalty_for([row]) == 2
 
     def test_penalty_for__a_blocking_failure_pins_the_tier(self):
-        row = make_row(
+        row = create_row(
             subchecks=[
                 {"label": "a", "status": "fail", "severity": "blocking"},
                 {"label": "b", "status": "fail"},
@@ -327,7 +329,7 @@ class TestCopy:
 
     def test_issue_phrase__one_issue(self):
         check = DomainCheck(
-            checks=[make_row(subchecks=[{"label": "a", "status": "fail"}])]
+            checks=[create_row(subchecks=[{"label": "a", "status": "fail"}])]
         )
 
         assert check.issue_phrase == "1 issue needs attention"
@@ -335,7 +337,7 @@ class TestCopy:
     def test_issue_phrase__several_issues(self):
         check = DomainCheck(
             checks=[
-                make_row(
+                create_row(
                     subchecks=[
                         {"label": "a", "status": "fail"},
                         {"label": "b", "status": "fail"},
@@ -392,16 +394,16 @@ class TestTier:
 @pytest.mark.django_db
 class TestStore:
     def test_store__leaves_a_check_that_is_not_running(self):
-        check = make_check(status=DomainCheck.Status.COMPLETE, checks=[make_row()])
+        check = create_check(status=DomainCheck.Status.COMPLETE, checks=[create_row()])
 
         DomainCheck.store("example.com", [])
 
         check.refresh_from_db()
         assert check.status == DomainCheck.Status.COMPLETE
-        assert check.checks == [make_row()]
+        assert check.checks == [create_row()]
 
     def test_store__merges_a_partial_result(self):
-        check = make_check(status=DomainCheck.Status.RUNNING)
+        check = create_check(status=DomainCheck.Status.RUNNING)
 
         DomainCheck.store("example.com", [CheckResult("mx", "MX", "done")])
 
@@ -418,7 +420,7 @@ class TestStore:
         ]
 
     def test_store__completes_when_every_check_answered(self):
-        check = make_check(status=DomainCheck.Status.RUNNING)
+        check = create_check(status=DomainCheck.Status.RUNNING)
 
         results = [CheckResult(key, key, "done") for key in Check.order()]
         DomainCheck.store("example.com", results)
@@ -429,9 +431,9 @@ class TestStore:
         assert [row["key"] for row in check.checks] == list(Check.order())
 
     def test_store__orders_the_rows_and_drops_unknown_keys(self):
-        check = make_check(
+        check = create_check(
             status=DomainCheck.Status.RUNNING,
-            checks=[make_row(key="unknown"), make_row(key="spf")],
+            checks=[create_row(key="unknown"), create_row(key="spf")],
         )
 
         DomainCheck.store("example.com", [CheckResult("mx", "MX", "done")])
@@ -440,7 +442,7 @@ class TestStore:
         assert [row["key"] for row in check.checks] == ["mx", "spf"]
 
     def test_store__keeps_the_subchecks(self):
-        check = make_check(status=DomainCheck.Status.RUNNING)
+        check = create_check(status=DomainCheck.Status.RUNNING)
         result = CheckResult(
             "mx", "MX", "done", (SubCheck("MX record", "pass", "one"),)
         )
@@ -503,7 +505,7 @@ class TestForDomain:
     def test_for_domain__links_a_complete_free_check_without_a_baseline(self, org):
         domain = Domain.objects.create(name="example.com", org=org)
         DomainCheck.objects.all().delete()
-        checks = [make_row(subchecks=[{"label": "MX record", "status": "pass"}])]
+        checks = [create_row(subchecks=[{"label": "MX record", "status": "pass"}])]
         free_check = DomainCheck.objects.create(
             name="example.com",
             status=DomainCheck.Status.COMPLETE,
@@ -521,11 +523,11 @@ class TestForDomain:
     def test_for_domain__keeps_an_existing_baseline(self, org):
         domain = Domain.objects.create(name="example.com", org=org)
         DomainCheck.objects.all().delete()
-        previous = [make_row()]
+        previous = [create_row()]
         free_check = DomainCheck.objects.create(
             name="example.com",
             status=DomainCheck.Status.COMPLETE,
-            checks=[make_row(key="spf")],
+            checks=[create_row(key="spf")],
             previous_checks=previous,
         )
 
@@ -540,7 +542,7 @@ class TestForDomain:
         free_check = DomainCheck.objects.create(
             name="example.com",
             status=DomainCheck.Status.PENDING,
-            checks=[make_row()],
+            checks=[create_row()],
         )
 
         DomainCheck.for_domain(domain)
@@ -553,14 +555,14 @@ class TestForDomain:
 class TestFlattenChecks:
     def test_flatten_checks__keys_each_subcheck_by_check_and_position(self):
         rows = [
-            make_row(
+            create_row(
                 key="mx",
                 subchecks=[
                     {"label": "MX record", "status": "pass", "detail": "one"},
                     {"label": "STARTTLS", "status": "fail", "detail": "two"},
                 ],
             ),
-            make_row(
+            create_row(
                 key="spf",
                 subchecks=[{"label": "STARTTLS", "status": "pass", "detail": "three"}],
             ),
@@ -573,7 +575,7 @@ class TestFlattenChecks:
         }
 
     def test_flatten_checks__defaults_a_missing_detail(self):
-        rows = [make_row(subchecks=[{"label": "MX record", "status": "pass"}])]
+        rows = [create_row(subchecks=[{"label": "MX record", "status": "pass"}])]
 
         assert DomainCheck.flatten_checks(rows)[("mx", 0)] == (
             "MX",
@@ -584,21 +586,21 @@ class TestFlattenChecks:
 
 
 class TestCalculateChanges:
-    def make_changes(self, previous, current):
+    def create_changes(self, previous, current):
         return DomainCheck(checks=current).calculate_changes(previous)
 
     def test_calculate_changes__reports_a_regression_with_its_hint(self):
         previous = [
-            make_row(key="spf", subchecks=[{"label": "Strict all", "status": "pass"}])
+            create_row(key="spf", subchecks=[{"label": "Strict all", "status": "pass"}])
         ]
         current = [
-            make_row(
+            create_row(
                 key="spf",
                 subchecks=[{"label": "Strict all", "status": "fail", "detail": "~all"}],
             )
         ]
 
-        changes = self.make_changes(previous, current)
+        changes = self.create_changes(previous, current)
 
         assert changes == [
             {
@@ -613,10 +615,10 @@ class TestCalculateChanges:
         ]
 
     def test_calculate_changes__reports_a_recovery_without_a_hint(self):
-        previous = [make_row(subchecks=[{"label": "MX record", "status": "fail"}])]
-        current = [make_row(subchecks=[{"label": "MX record", "status": "pass"}])]
+        previous = [create_row(subchecks=[{"label": "MX record", "status": "fail"}])]
+        current = [create_row(subchecks=[{"label": "MX record", "status": "pass"}])]
 
-        changes = self.make_changes(previous, current)
+        changes = self.create_changes(previous, current)
 
         assert changes == [
             {
@@ -631,10 +633,10 @@ class TestCalculateChanges:
         ]
 
     def test_calculate_changes__reports_a_newly_failing_subcheck(self):
-        previous = [make_row(subchecks=[])]
-        current = [make_row(subchecks=[{"label": "MX record", "status": "fail"}])]
+        previous = [create_row(subchecks=[])]
+        current = [create_row(subchecks=[{"label": "MX record", "status": "fail"}])]
 
-        changes = self.make_changes(previous, current)
+        changes = self.create_changes(previous, current)
 
         assert [
             (change["previous_status"], change["current_status"]) for change in changes
@@ -642,7 +644,7 @@ class TestCalculateChanges:
 
     def test_calculate_changes__stays_silent_without_a_status_flip(self):
         previous = [
-            make_row(
+            create_row(
                 subchecks=[
                     {"label": "MX record", "status": "pass"},
                     {"label": "MX TTL", "status": "fail"},
@@ -650,7 +652,7 @@ class TestCalculateChanges:
             )
         ]
         current = [
-            make_row(
+            create_row(
                 subchecks=[
                     {"label": "MX record", "status": "pass"},
                     {"label": "MX TTL", "status": "fail"},
@@ -658,11 +660,11 @@ class TestCalculateChanges:
             )
         ]
 
-        assert self.make_changes(previous, current) == []
+        assert self.create_changes(previous, current) == []
 
     def test_calculate_changes__keeps_subchecks_apart_by_position(self):
         previous = [
-            make_row(
+            create_row(
                 subchecks=[
                     {"label": "STARTTLS", "status": "fail"},
                     {"label": "STARTTLS", "status": "pass"},
@@ -670,7 +672,7 @@ class TestCalculateChanges:
             )
         ]
         current = [
-            make_row(
+            create_row(
                 subchecks=[
                     {"label": "STARTTLS", "status": "fail"},
                     {"label": "STARTTLS", "status": "fail"},
@@ -678,7 +680,7 @@ class TestCalculateChanges:
             )
         ]
 
-        changes = self.make_changes(previous, current)
+        changes = self.create_changes(previous, current)
 
         assert len(changes) == 1
         assert changes[0]["previous_status"] == "pass"
@@ -687,7 +689,7 @@ class TestCalculateChanges:
 
 @pytest.mark.django_db
 class TestStoreMonitored:
-    def make_linked_check(self, org, **kwargs):
+    def create_linked_check(self, org, **kwargs):
         Domain.objects.create(name="example.com", org=org)
         fields = {
             "status": DomainCheck.Status.RUNNING,
@@ -699,7 +701,7 @@ class TestStoreMonitored:
         return DomainCheck.objects.get(name="example.com")
 
     def test_store__first_run_only_stores_the_baseline(self, org):
-        check = self.make_linked_check(org)
+        check = self.create_linked_check(org)
 
         changes = DomainCheck.store(
             "example.com", [CheckResult(key, key, "done") for key in Check.order()]
@@ -711,9 +713,9 @@ class TestStoreMonitored:
 
     def test_store__reports_the_changes_against_the_baseline(self, org):
         baseline = [
-            make_row(key="spf", subchecks=[{"label": "Strict all", "status": "pass"}])
+            create_row(key="spf", subchecks=[{"label": "Strict all", "status": "pass"}])
         ]
-        check = self.make_linked_check(org, previous_checks=baseline)
+        check = self.create_linked_check(org, previous_checks=baseline)
 
         changes = DomainCheck.store(
             "example.com",
@@ -742,7 +744,7 @@ class TestStoreMonitored:
         assert check.previous_checks == check.checks
 
     def test_store__an_unmonitored_run_never_reports_changes(self):
-        check = make_check(status=DomainCheck.Status.RUNNING)
+        check = create_check(status=DomainCheck.Status.RUNNING)
 
         changes = DomainCheck.store(
             "example.com", [CheckResult(key, key, "done") for key in Check.order()]
@@ -752,6 +754,6 @@ class TestStoreMonitored:
         assert changes == []
 
     def test_store__an_unfinished_run_returns_none(self):
-        make_check(status=DomainCheck.Status.RUNNING)
+        create_check(status=DomainCheck.Status.RUNNING)
 
         assert DomainCheck.store("example.com", []) is None

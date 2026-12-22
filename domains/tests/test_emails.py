@@ -5,7 +5,7 @@ from domains.emails import DomainMonitorEmail, domain_monitor_notification
 from domains.models import Domain, DomainCheck
 
 
-def make_change(**fields):
+def create_change(**fields):
     change = {
         "check_key": "spf",
         "check_label": "SPF",
@@ -19,8 +19,8 @@ def make_change(**fields):
     return change
 
 
-def make_fixed_change(**fields):
-    return make_change(
+def create_fixed_change(**fields):
+    return create_change(
         previous_status="fail",
         current_status="pass",
         hint="",
@@ -28,7 +28,7 @@ def make_fixed_change(**fields):
     )
 
 
-def make_email(*, changes=None):
+def create_email(*, changes=None):
     return DomainMonitorEmail(
         domain=Domain(pk=0, name="acme.com", org=Organization(slug="acme")),
         domain_check=DomainCheck(
@@ -36,7 +36,7 @@ def make_email(*, changes=None):
             penalty=2,
             status=DomainCheck.Status.COMPLETE,
         ),
-        changes=[make_change()] if changes is None else changes,
+        changes=[create_change()] if changes is None else changes,
         language="en-us",
     )
 
@@ -50,33 +50,33 @@ class TestDomainMonitorNotification:
 
 
 class TestDomainMonitorEmailContext:
-    def make_context(self, changes):
-        email = make_email(changes=changes)
+    def create_context(self, changes):
+        email = create_email(changes=changes)
         return email.get_context_data()
 
-    def test_context__counts_the_broken_and_fixed_changes(self):
-        context = self.make_context([make_change(), make_fixed_change()])
+    def test_get_context_data__counts_the_broken_and_fixed_changes(self):
+        context = self.create_context([create_change(), create_fixed_change()])
 
         assert context["change_count"] == 2
         assert context["broken_count"] == 1
         assert context["fixed_count"] == 1
 
-    def test_context__drops_a_check_label_the_subcheck_repeats(self):
-        context = self.make_context(
-            [make_change(check_label="SPF", subcheck_label="SPF record")]
+    def test_get_context_data__drops_a_check_label_the_subcheck_repeats(self):
+        context = self.create_context(
+            [create_change(check_label="SPF", subcheck_label="SPF record")]
         )
 
         assert context["changes"][0]["check_label"] == ""
 
-    def test_context__keeps_a_check_label_the_subcheck_does_not_repeat(self):
-        context = self.make_context(
-            [make_change(check_label="SPF", subcheck_label="Strict all")]
+    def test_get_context_data__keeps_a_check_label_the_subcheck_does_not_repeat(self):
+        context = self.create_context(
+            [create_change(check_label="SPF", subcheck_label="Strict all")]
         )
 
         assert context["changes"][0]["check_label"] == "SPF"
 
-    def test_context__carries_the_domain_and_its_score(self):
-        context = self.make_context([make_change()])
+    def test_get_context_data__carries_the_domain_and_its_score(self):
+        context = self.create_context([create_change()])
 
         assert context["domain_name"] == "acme.com"
         assert context["tier"] == "A"
@@ -85,33 +85,35 @@ class TestDomainMonitorEmailContext:
 
 
 class TestDomainMonitorEmailSubject:
-    def test_subject__names_a_single_broken_check(self):
-        email = make_email()
+    def test_get_subject__names_a_single_broken_check(self):
+        email = create_email()
         email.render()
 
         assert email.subject == "acme.com: Strict all needs attention"
 
-    def test_subject__names_a_single_recovery(self):
-        email = make_email(changes=[make_fixed_change()])
+    def test_get_subject__names_a_single_recovery(self):
+        email = create_email(changes=[create_fixed_change()])
         email.render()
 
         assert email.subject == "acme.com: Strict all is fixed"
 
-    def test_subject__counts_several_changes(self):
-        email = make_email(changes=[make_change(), make_fixed_change()])
+    def test_get_subject__counts_several_changes(self):
+        email = create_email(changes=[create_change(), create_fixed_change()])
         email.render()
 
         assert email.subject == "acme.com: 2 changes"
 
-    def test_preheader__offers_the_fix_while_something_broke(self):
-        email = make_email()
+
+class TestDomainMonitorEmailPreheader:
+    def test_get_preheader__offers_the_fix_while_something_broke(self):
+        email = create_email()
 
         assert str(email.get_preheader(**email.get_context_data())) == (
             "See what changed and how to fix it."
         )
 
-    def test_preheader__celebrates_a_full_recovery(self):
-        email = make_email(changes=[make_fixed_change()])
+    def test_get_preheader__celebrates_a_full_recovery(self):
+        email = create_email(changes=[create_fixed_change()])
 
         assert str(email.get_preheader(**email.get_context_data())) == (
             "Everything passes again."
@@ -120,7 +122,7 @@ class TestDomainMonitorEmailSubject:
 
 class TestDomainMonitorEmailRender:
     def test_render__shows_the_detail_and_the_hint_of_a_regression(self):
-        email = make_email()
+        email = create_email()
         email.render()
 
         assert "Ends with ~all." in email.html
@@ -128,8 +130,8 @@ class TestDomainMonitorEmailRender:
         assert ">acme.com</div>" in email.html
 
     def test_render__drops_a_check_label_the_subcheck_repeats(self):
-        email = make_email(
-            changes=[make_change(check_label="SPF", subcheck_label="SPF record")]
+        email = create_email(
+            changes=[create_change(check_label="SPF", subcheck_label="SPF record")]
         )
         email.render()
 
@@ -137,12 +139,14 @@ class TestDomainMonitorEmailRender:
         assert '<div class="monitor-change-kicker">' not in email.html
 
     def test_render__hides_the_detail_of_a_recovery(self):
-        email = make_email(changes=[make_fixed_change(detail="Ends with -all.")])
+        email = create_email(changes=[create_fixed_change(detail="Ends with -all.")])
         email.render()
 
         assert "Ends with -all." not in email.html
         assert "Strict all" in email.html
 
+
+class TestDomainMonitorEmailRenderPreview:
     def test_render_preview__renders_without_arguments(self):
         email = DomainMonitorEmail.render_preview()
 
@@ -150,6 +154,6 @@ class TestDomainMonitorEmailRender:
         assert ">acme.com</div>" in email.html
 
     def test_render_preview__uses_the_given_changes(self):
-        email = DomainMonitorEmail.render_preview(changes=[make_change()])
+        email = DomainMonitorEmail.render_preview(changes=[create_change()])
 
         assert email.subject == "acme.com: Strict all needs attention"

@@ -14,12 +14,12 @@ from captains_log.emails import station_log_notification
 SLUG = "2026-10"
 
 
-def disable_notification(email):
+def set_notification_enabled(email, enabled):
     field = NotificationPreference._meta.get_field("email_hash")
     NotificationPreference.objects.set_enabled_hash(
         station_log_notification,
         field.hash_email(email),
-        False,
+        enabled,
     )
 
 
@@ -46,7 +46,7 @@ class TestSendStationLog:
     def test_send_station_log__skips_a_member_who_opted_out(
         self, user, org, mailoutbox
     ):
-        disable_notification(user.email)
+        set_notification_enabled(user.email, False)
 
         tasks.send_station_log.func(slug=SLUG)
 
@@ -64,7 +64,7 @@ class TestSendStationLog:
 
 
 class TestSendStationLogAnnouncements:
-    def test_announcements__queues_yesterday_log(self, monkeypatch):
+    def test_send_station_log_announcements__queues_yesterday_log(self, monkeypatch):
         yesterday = timezone.localdate() - dt.timedelta(days=1)
         monkeypatch.setattr(
             CaptainsLogContent,
@@ -77,7 +77,7 @@ class TestSendStationLogAnnouncements:
 
         task.enqueue.assert_called_once_with(slug=SLUG)
 
-    def test_announcements__skips_older_logs(self, monkeypatch):
+    def test_send_station_log_announcements__skips_older_logs(self, monkeypatch):
         older = timezone.localdate() - dt.timedelta(days=2)
         monkeypatch.setattr(
             CaptainsLogContent,
@@ -92,7 +92,7 @@ class TestSendStationLogAnnouncements:
 
 
 class TestSendStationLogSchedule:
-    def test_announcements__runs_daily_at_15(self):
+    def test_send_station_log_announcements__runs_daily_at_15(self):
         job = next(
             job
             for job in scheduler.get_jobs()

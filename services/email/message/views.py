@@ -10,9 +10,9 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 
 from abstract.views import ConditionalGetMixin, NoStoreCacheMixin
 from accounts.views import OrganizationScopedView
-from kms.models import CERTIFICATE_CHAIN_MAX_DEPTH, Certificate
+from kms.models import Certificate
 
-from .charts import MESSAGE_KINDS, build_direction_chart, build_kind_charts
+from .charts import MessageChart
 from .models import Message
 from .preview import MessagePreview, images
 
@@ -31,7 +31,7 @@ class MessageListView(OrganizationScopedView, NoStoreCacheMixin, generic.ListVie
         RECEIVED = "received", _("received")
 
     def get_queryset(self):
-        qs = Message.objects.filter(org=self.org).select_related(
+        queryset = Message.objects.filter(org=self.org).select_related(
             "org",
             "content_type",
             "outgoingmessage",
@@ -39,33 +39,35 @@ class MessageListView(OrganizationScopedView, NoStoreCacheMixin, generic.ListVie
         direction = self.request.GET.get("direction", self.Direction.ALL)
         match direction:
             case self.Direction.SENT:
-                qs = qs.filter(content_type__model="outgoingmessage")
+                queryset = queryset.filter(content_type__model="outgoingmessage")
             case self.Direction.RECEIVED:
-                qs = qs.filter(incomingmessage__isnull=False)
+                queryset = queryset.filter(incomingmessage__isnull=False)
         if email := self.request.GET.get("email"):
-            qs = qs.filter(Q(mail_from__icontains=email) | Q(rcpt_to__icontains=email))
+            queryset = queryset.filter(
+                Q(mail_from__icontains=email) | Q(rcpt_to__icontains=email)
+            )
         if status := self.request.GET.get("status"):
-            qs = qs.filter(
+            queryset = queryset.filter(
                 Q(outgoingmessage__status=status) | Q(incomingmessage__status=status)
             )
-        return qs
+        return queryset
 
     def get_chart(self, direction):
         """Return the title and chart of the messages the filters select."""
         messages = self.get_queryset()
         match direction:
             case self.Direction.SENT:
-                model_names = [MESSAGE_KINDS["outgoing"]]
+                model_names = [MessageChart.KIND_MODEL_NAMES["outgoing"]]
                 title = _("outgoing messages by status")
             case self.Direction.RECEIVED:
-                model_names = [MESSAGE_KINDS["incoming"]]
+                model_names = [MessageChart.KIND_MODEL_NAMES["incoming"]]
                 title = _("incoming messages by status")
             case _:
                 return (
                     _("outgoing and incoming messages by status"),
-                    build_direction_chart(messages),
+                    MessageChart.create_direction_chart(messages),
                 )
-        return title, build_kind_charts(messages, model_names)[0]
+        return title, MessageChart.create_kind_charts(messages, model_names)[0]
 
     def get_context_data(self, **kwargs):
         email = self.request.GET.get("email", "")
@@ -109,8 +111,8 @@ class MessageDetailView(
     def get_timings(self, message):
         self.transmissions = message.transmissions.select_related("tls_certificate")
         return (
-            *it
-            for it in (
+            *timing
+            for timing in (
                 self.transmissions,
                 message.spamcheck_set.select_related("message"),
             )
@@ -126,11 +128,11 @@ class MessageDetailView(
         """
         if not transmissions:
             return {}
-        last_finished = max(item.finished_at for item in transmissions)
+        last_finished_at = max(item.finished_at for item in transmissions)
         return {
             "delivery_attempts": len(transmissions),
-            "delivery_finished_at": last_finished,
-            "delivery_duration": last_finished - message.created_at,
+            "delivery_finished_at": last_finished_at,
+            "delivery_duration": last_finished_at - message.created_at,
         }
 
     def get_context_data(self, **kwargs):
@@ -143,7 +145,9 @@ class MessageDetailView(
             context
             | {
                 "headers": headers,
-                "received": [v for k, v in headers if k.lower() == "received"],
+                "received": [
+                    value for name, value in headers if name.lower() == "received"
+                ],
                 "body": message.text_body,
                 "has_html_body": bool(message.html_body),
                 "body_url": message.get_body_url(),
@@ -157,29 +161,27 @@ class MessageDetailView(
         )
 
 
-# A message body is mail from the outside. Keep the styles, block the rest.
-MESSAGE_BODY_CSP = {
-    "default-src": [CSP.NONE],
-    "script-src": [CSP.NONE],
-    "connect-src": [CSP.NONE],
-    "frame-src": [CSP.NONE],
-    "object-src": [CSP.NONE],
-    "style-src": [CSP.UNSAFE_INLINE],
-    # The images the message carries are allowed, the remote ones per client.
-    "img-src": ["data:", "http:", "https:"],
-    "form-action": [CSP.NONE],
-    "base-uri": [CSP.NONE],
-    "frame-ancestors": [CSP.SELF],
-    "sandbox": True,
-}
-
-# Blocking the downloads a tracking pixel needs stops every remote image.
-MESSAGE_BODY_BLOCKED_CSP = MESSAGE_BODY_CSP | {"img-src": ["data:"]}
-
-
 @method_decorator(xframe_options_sameorigin, name="get")
 class MessageBodyView(OrganizationScopedView, NoStoreCacheMixin, generic.View):
     """Serve the HTML body of a message to a sandboxed frame."""
+
+    # A message body is mail from the outside. Keep the styles, block the rest.
+    CONTENT_SECURITY_POLICY = {
+        "default-src": [CSP.NONE],
+        "script-src": [CSP.NONE],
+        "connect-src": [CSP.NONE],
+        "frame-src": [CSP.NONE],
+        "object-src": [CSP.NONE],
+        "style-src": [CSP.UNSAFE_INLINE],
+        # The images the message carries are allowed, the remote ones per client.
+        "img-src": ["data:", "http:", "https:"],
+        "form-action": [CSP.NONE],
+        "base-uri": [CSP.NONE],
+        "frame-ancestors": [CSP.SELF],
+        "sandbox": True,
+    }
+    # Blocking the downloads a tracking pixel needs stops every remote image.
+    BLOCKED_CONTENT_SECURITY_POLICY = CONTENT_SECURITY_POLICY | {"img-src": ["data:"]}
 
     def get(self, request, *args, **kwargs):
         message = get_object_or_404(
@@ -193,9 +195,12 @@ class MessageBodyView(OrganizationScopedView, NoStoreCacheMixin, generic.View):
             ),
             content_type="text/html; charset=utf-8",
         )
-        response.headers[str(CSP.HEADER_ENFORCE)] = build_policy(
-            MESSAGE_BODY_BLOCKED_CSP if preview.block_images else MESSAGE_BODY_CSP
+        policy = (
+            self.BLOCKED_CONTENT_SECURITY_POLICY
+            if preview.block_images
+            else self.CONTENT_SECURITY_POLICY
         )
+        response.headers[str(CSP.HEADER_ENFORCE)] = build_policy(policy)
         return response
 
 
@@ -217,13 +222,13 @@ class CertificateDetailView(
             ).values_list("fingerprint", flat=True)
         )
         level = fingerprints
-        for _depth in range(CERTIFICATE_CHAIN_MAX_DEPTH):
+        for _depth in range(Certificate.MAX_CHAIN_DEPTH):
             level = set(
                 Certificate.objects.filter(
                     issued_certificates__fingerprint__in=level
                 ).values_list("fingerprint", flat=True)
             )
-            if not (level - fingerprints):
+            if level.issubset(fingerprints):
                 break
             fingerprints |= level
         return Certificate.objects.filter(fingerprint__in=fingerprints)

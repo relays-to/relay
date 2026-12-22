@@ -15,7 +15,7 @@ fold_dns_values() {
     sed 's/\.$//' | tr '[:upper:]' '[:lower:]'
 }
 
-dns_answers() {
+fetch_dns_answers() {
     local type="$1"
     local name="$2"
     local resolver="${3:-}"
@@ -26,7 +26,7 @@ dns_answers() {
     dig "${arguments[@]}" 2>/dev/null | fold_dns_values | sort -u || true
 }
 
-dns_ptr_name() {
+fetch_dns_ptr_name() {
     local address="$1"
     local resolver="${2:-}"
     local arguments=(+short -x "$address")
@@ -42,18 +42,18 @@ dns_has_records() {
     local name="$2"
     local resolver="$3"
     shift 3
-    [ "$(printf '%s\n' "$@" | fold_dns_values | sort -u)" = "$(dns_answers "$type" "$name" "$resolver")" ]
+    [ "$(printf '%s\n' "$@" | fold_dns_values | sort -u)" = "$(fetch_dns_answers "$type" "$name" "$resolver")" ]
 }
 
 # The relative record names the zone holds. The wildcard carries pg and redis,
 # which the sender reaches over the-box's Layer 4 SNI routes.
-zone_record_names() {
+list_zone_record_names() {
     printf '%s\n' "@" "*" ns1 ns2 mx1 mx2 smtp
 }
 
 # The hostnames the zone answers for. The wildcard covers www, pg, redis and
 # the storage host, so a name without a record of its own still resolves.
-platform_hostnames() {
+list_platform_hostnames() {
     printf '%s\n' "$RELAY_HOSTNAME" "www.$RELAY_HOSTNAME" \
         "ns1.$RELAY_HOSTNAME" "ns2.$RELAY_HOSTNAME" \
         "mx1.$RELAY_HOSTNAME" "mx2.$RELAY_HOSTNAME" "smtp.$RELAY_HOSTNAME" \
@@ -61,7 +61,7 @@ platform_hostnames() {
 }
 
 # One name per egress address, so a blacklisted address rotates out on its own.
-sender_hostname() {
+format_sender_hostname() {
     printf 'sender-%s.mail.%s' "$1" "$RELAY_HOSTNAME"
 }
 
@@ -75,12 +75,12 @@ a_records_resolve() {
     [ -n "${smtp_addresses[0]:-}" ] || return 1
     address="$(fetch_server_address)"
     [ -n "$address" ] || return 1
-    for hostname in $(platform_hostnames); do
+    for hostname in $(list_platform_hostnames); do
         dns_has_records A "$hostname" "$resolver" "$address" || return 1
     done
     for ((index = 0; index < ${#smtp_addresses[@]}; index++)); do
         position=$((index + 1))
-        hostname="$(sender_hostname "$position")"
+        hostname="$(format_sender_hostname "$position")"
         dns_has_records A "$hostname" "$resolver" "${smtp_addresses[$index]}" || return 1
     done
 }
@@ -95,9 +95,9 @@ ptr_records_are_set() {
     [ "$(fetch_server_ptr_name)" = "$RELAY_HOSTNAME" ] || return 1
     for ((index = 0; index < ${#smtp_addresses[@]}; index++)); do
         position=$((index + 1))
-        address="$(smtp_floating_ip_name "$position")"
-        hostname="$(sender_hostname "$position")"
-        [ "$(floating_ip_ptr_name "$address")" = "$hostname" ] || return 1
+        address="$(format_smtp_floating_ip_name "$position")"
+        hostname="$(format_sender_hostname "$position")"
+        [ "$(fetch_floating_ip_ptr_name "$address")" = "$hostname" ] || return 1
     done
 }
 
@@ -107,12 +107,12 @@ ptr_records_are_propagated() {
     local -a smtp_addresses=()
     address="$(fetch_server_address)"
     [ -n "$address" ] || return 1
-    [ "$(dns_ptr_name "$address" "$resolver")" = "$RELAY_HOSTNAME" ] || return 1
+    [ "$(fetch_dns_ptr_name "$address" "$resolver")" = "$RELAY_HOSTNAME" ] || return 1
     read -ra smtp_addresses <<<"$(fetch_smtp_floating_ip_addresses)"
     [ -n "${smtp_addresses[0]:-}" ] || return 1
     for ((index = 0; index < ${#smtp_addresses[@]}; index++)); do
         position=$((index + 1))
-        hostname="$(sender_hostname "$position")"
-        [ "$(dns_ptr_name "${smtp_addresses[$index]}" "$resolver")" = "$hostname" ] || return 1
+        hostname="$(format_sender_hostname "$position")"
+        [ "$(fetch_dns_ptr_name "${smtp_addresses[$index]}" "$resolver")" = "$hostname" ] || return 1
     done
 }

@@ -13,11 +13,11 @@ class TestEncryptDecrypt:
     def test_decrypt__recovers_plaintext(self):
         assert keystore.decrypt(keystore.encrypt("hello world")) == "hello world"
 
-    def test_roundtrip__unicode(self):
+    def test_decrypt__roundtrips_unicode(self):
         original = "héllo 🌎"
         assert keystore.decrypt(keystore.encrypt(original)) == original
 
-    def test_roundtrip__empty_string(self):
+    def test_decrypt__roundtrips_empty_string(self):
         assert keystore.decrypt(keystore.encrypt("")) == ""
 
     def test_decrypt__rejects_garbage(self):
@@ -25,9 +25,12 @@ class TestEncryptDecrypt:
             keystore.decrypt("not-a-valid-fernet-token")
 
     def test_encrypt__produces_different_ciphertext_for_same_plaintext(self):
-        """Fernet uses a random IV. Encryption is non-deterministic."""
-        c1 = keystore.encrypt("hello")
-        c2 = keystore.encrypt("hello")
-        assert c1 != c2
-        # But both decrypt to the same plaintext.
-        assert keystore.decrypt(c1) == keystore.decrypt(c2) == "hello"
+        """Produce different ciphertext for the same plaintext with a random IV."""
+        first_ciphertext = keystore.encrypt("hello")
+        second_ciphertext = keystore.encrypt("hello")
+        assert first_ciphertext != second_ciphertext
+        assert (
+            keystore.decrypt(first_ciphertext)
+            == keystore.decrypt(second_ciphertext)
+            == "hello"
+        )

@@ -1,7 +1,7 @@
 from fastmcp.server.providers import LocalProvider
 
 from know_how.content import KnowHowContent
-from know_how.mcp import get_know_how_article, register_components
+from know_how.mcp import register_components
 
 
 class TestRegisterComponents:
@@ -16,9 +16,9 @@ class TestRegisterComponents:
         }
 
 
-class TestGetKnowHowArticle:
-    def test_get_know_how_article__returns_rendered_markdown(self):
-        article = get_know_how_article("dmarc")
+class TestRenderArticle:
+    def test_render_article__returns_rendered_markdown(self):
+        article = KnowHowContent.render_article("dmarc")
 
         assert "# DMARC" in article
         assert "{% url" not in article

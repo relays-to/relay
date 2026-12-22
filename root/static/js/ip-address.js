@@ -35,7 +35,11 @@ export class IpAddress extends LitElement {
 
   /** Render the address trigger and its dialog. */
   render() {
-    const { map: mapLabel, unavailable, retry } = this.dataset
+    const {
+      map: mapLabel,
+      unavailable: unavailableLabel,
+      retry: retryLabel,
+    } = this.dataset
     return html`
       <button
         type="button"
@@ -54,8 +58,8 @@ export class IpAddress extends LitElement {
           address=${this.address}
           map
           data-map=${mapLabel}
-          data-unavailable=${unavailable}
-          data-retry=${retry}
+          data-unavailable=${unavailableLabel}
+          data-retry=${retryLabel}
         ></network-location>
       </dialog>
     `

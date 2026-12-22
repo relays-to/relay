@@ -1,4 +1,4 @@
-"""Build the flat payload that webhook receivers and MCP clients read."""
+"""Create the flat payload that webhook receivers and MCP clients read."""
 
 import dataclasses
 

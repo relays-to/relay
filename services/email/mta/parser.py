@@ -12,13 +12,13 @@ def parse_datetime(value):
     Raises `ValueError` for a well-formed but invalid datetime.
     """
     try:
-        parsed = dateparse.parse_datetime(value)
+        parsed_at = dateparse.parse_datetime(value)
     except TypeError:
-        parsed = None
+        parsed_at = None
     return (
-        timezone.make_aware(parsed)
-        if parsed is not None and timezone.is_naive(parsed)
-        else parsed
+        timezone.make_aware(parsed_at)
+        if parsed_at is not None and timezone.is_naive(parsed_at)
+        else parsed_at
     )
 
 

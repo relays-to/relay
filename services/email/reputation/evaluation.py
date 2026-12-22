@@ -27,7 +27,7 @@ class ReputationSummary(ReputationStats):
     complaint_over_limit: bool
 
 
-def compute_org_reputation(org: Organization) -> ReputationStats:
+def calculate_org_reputation(org: Organization) -> ReputationStats:
     """
     Return bounce and complaint rates for an organization over the rolling window.
 
@@ -39,9 +39,11 @@ def compute_org_reputation(org: Organization) -> ReputationStats:
     only. A sandbox submission counts nowhere, because relay never
     transmits it.
     """
-    window_start = timezone.now() - dt.timedelta(days=settings.REPUTATION_WINDOW_DAYS)
+    window_start_at = timezone.now() - dt.timedelta(
+        days=settings.REPUTATION_WINDOW_DAYS
+    )
     total_sent = (
-        OutgoingMessage.objects.filter(org=org, created_at__gte=window_start)
+        OutgoingMessage.objects.filter(org=org, created_at__gte=window_start_at)
         .exclude(status=OutgoingMessage.Status.SANDBOXED)
         .exclude(is_sandbox=True)
         .count()
@@ -49,18 +51,18 @@ def compute_org_reputation(org: Organization) -> ReputationStats:
 
     hard_bounces = Transmission.objects.filter(
         message__org=org,
-        message__created_at__gte=window_start,
+        message__created_at__gte=window_start_at,
         status=Transmission.Status.BOUNCED,
     ).count()
     soft_bounces = OutgoingMessage.objects.filter(
         org=org,
-        created_at__gte=window_start,
+        created_at__gte=window_start_at,
         status=OutgoingMessage.Status.SOFT_BOUNCED,
     ).count()
 
     provider_reports = FblReport.objects.filter(
         org=org,
-        created_at__gte=window_start,
+        created_at__gte=window_start_at,
         source=FblReport.Source.PROVIDER,
     )
     # A message counts once however many reports name it.
@@ -68,7 +70,7 @@ def compute_org_reputation(org: Organization) -> ReputationStats:
         provider_reports.values("complained_message").distinct().count()
         + OutgoingMessage.objects.filter(
             org=org,
-            created_at__gte=window_start,
+            created_at__gte=window_start_at,
             status=OutgoingMessage.Status.HELD,
         )
         .exclude(is_sandbox=True)
@@ -88,9 +90,9 @@ def compute_org_reputation(org: Organization) -> ReputationStats:
     }
 
 
-def build_reputation_stats(org: Organization) -> ReputationSummary:
+def create_reputation_stats(org: Organization) -> ReputationSummary:
     """Return the window counts, both rates, and each rate against its limit."""
-    stats = compute_org_reputation(org)
+    stats = calculate_org_reputation(org)
     return stats | {
         "hard_bounce_over_limit": (
             stats["hard_bounce_rate"] > settings.REPUTATION_BOUNCE_RATE_THRESHOLD
@@ -108,26 +110,24 @@ def check_org_reputation(org: Organization) -> ReputationStats:
     Suspends the organization permanently when the hard-bounce rate or
     complaint rate exceeds the configured thresholds and the organization
     has sent at least `REPUTATION_MIN_VOLUME` messages in the window.
-    The suspension is never cleared automatically. Returns the computed
+    The suspension is never cleared automatically. Returns the calculated
     reputation stats.
     """
-    stats = build_reputation_stats(org)
+    stats = create_reputation_stats(org)
     if stats["total_sent"] < settings.REPUTATION_MIN_VOLUME:
         return stats
 
-    if not (stats["hard_bounce_over_limit"] or stats["complaint_over_limit"]):
-        return stats
-
-    now = timezone.now()
-    updated = Organization.objects.filter(pk=org.pk, suspended_at__isnull=True).update(
-        suspended_at=now, modified_at=now
-    )
-    if updated:
-        notify_org_locked(org, stats)
+    if stats["hard_bounce_over_limit"] or stats["complaint_over_limit"]:
+        now = timezone.now()
+        updated = Organization.objects.filter(
+            pk=org.pk, suspended_at__isnull=True
+        ).update(suspended_at=now, modified_at=now)
+        if updated:
+            notify_org_suspended(org, stats)
     return stats
 
 
-def notify_org_locked(org: Organization, stats: ReputationStats) -> None:
+def notify_org_suspended(org: Organization, stats: ReputationStats) -> None:
     """Email the organization admins and platform staff about the suspension."""
     subject = _("Your account was suspended due to sender reputation")
     message = _(

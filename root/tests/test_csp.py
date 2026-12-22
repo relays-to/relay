@@ -43,7 +43,7 @@ class TestContentSecurityPolicyMiddleware:
         assert "'sha512-" not in response.headers["Content-Security-Policy"]
 
     def test_process_response__leaves_a_not_modified_response_uncovered(self, rf):
-        """A 304 keeps the policy the client cached with the body."""
+        """Keep the policy the client cached with the body on a 304."""
         response = HttpResponseNotModified()
         middleware = ContentSecurityPolicyMiddleware(lambda request: response)
         response = middleware.process_response(rf.get("/"), response)

@@ -10,7 +10,7 @@ from services.email.proxy_protocol import (
     ProxyProtocolController,
     proxy_protocol_timeout_seconds,
 )
-from services.email.tls import build_tls_context, wait_for_certificate_and_key
+from services.email.tls import create_tls_context, wait_for_certificate_and_key
 
 from .handlers import MXHandler
 
@@ -35,7 +35,7 @@ class MXServer:
 
     def start(self):
         handler = MXHandler()
-        tls_context = build_tls_context(self.tls_cert_path, self.tls_key_path)
+        tls_context = create_tls_context(self.tls_cert_path, self.tls_key_path)
         for port in self.ports:
             controller = ProxyProtocolController(
                 handler,
@@ -78,7 +78,7 @@ def run_mx_server(
     wait_for_certificate_and_key(tls_cert_path, tls_key_path)
     server.start()
 
-    def signal_handler(sig, frame):
+    def signal_handler(signal_number, frame):
         server.stop()
         sys.exit(0)
 

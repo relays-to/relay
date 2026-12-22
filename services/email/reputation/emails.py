@@ -4,14 +4,19 @@ from django.contrib.humanize.templatetags.humanize import intcomma
 from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 from django_letter import TemplateEmail
+from django_letter.notifications import Notification
 
-from abstract.email_utils import format_platform_sender
+from abstract.email_message import format_platform_sender
 
-from .digest import sample_org_digest, weekly_digest_notification
+from .digest import create_sample_digest
 from .evaluation import ReputationSummary
 
 
-@weekly_digest_notification
+@Notification(
+    "weekly-digest",
+    _("Weekly digest"),
+    _("A weekly summary of your email volume and sender reputation."),
+)
 class WeeklyDigestEmail(TemplateEmail):
     """Report one organization's email volume and its sender reputation."""
 
@@ -34,7 +39,7 @@ class WeeklyDigestEmail(TemplateEmail):
         **kwargs,
     ) -> TemplateEmail:
         """Fill in a busy window when the caller passes no digest."""
-        kwargs.setdefault("digest", sample_org_digest())
+        kwargs.setdefault("digest", create_sample_digest())
         return super().render_preview(
             request, context=context, language=language, **kwargs
         )
@@ -44,15 +49,15 @@ class WeeklyDigestEmail(TemplateEmail):
             super().get_context_data()
             | self.digest
             | {
-                "headline": self.get_headline(
+                "headline": self.format_headline(
                     self.digest["stats"], self.digest["organization"]
                 ),
                 "sent": intcomma(self.digest["stats"]["total_sent"]),
-                "verdict": self.get_verdict(self.digest["stats"]),
+                "verdict": self.format_verdict(self.digest["stats"]),
             }
         )
 
-    def get_headline(self, stats: ReputationSummary, organization: str) -> str:
+    def format_headline(self, stats: ReputationSummary, organization: str) -> str:
         """Return the words that open the mail, with no numbers in them."""
         match stats:
             case _ if stats["hard_bounce_over_limit"] or stats["complaint_over_limit"]:
@@ -77,7 +82,7 @@ class WeeklyDigestEmail(TemplateEmail):
     def get_preheader(self, **context) -> str:
         return context["verdict"]
 
-    def get_verdict(self, stats: ReputationSummary) -> str:
+    def format_verdict(self, stats: ReputationSummary) -> str:
         """Return the one line that reads the numbers at a glance."""
         match stats:
             case {"hard_bounce_over_limit": True, "complaint_over_limit": True}:

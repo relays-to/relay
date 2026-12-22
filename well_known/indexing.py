@@ -1,3 +1,4 @@
+import datetime as dt
 from http import HTTPStatus
 from urllib.parse import urlsplit
 
@@ -18,6 +19,7 @@ class IndexNow:
     """
 
     ENDPOINT = "https://api.indexnow.org/indexnow"
+    TIMEOUT = dt.timedelta(seconds=10)
 
     @classmethod
     def submit(cls, url: str) -> None:
@@ -29,7 +31,7 @@ class IndexNow:
                 "key": settings.INDEXNOW_KEY,
                 "urlList": [url],
             },
-            timeout=10,
+            timeout=cls.TIMEOUT.total_seconds(),
         )
         if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
             raise RateLimitError

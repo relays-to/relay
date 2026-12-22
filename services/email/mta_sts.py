@@ -1,4 +1,5 @@
 import dataclasses
+import datetime as dt
 import logging
 from fnmatch import fnmatch
 
@@ -10,19 +11,21 @@ logger = logging.getLogger(__name__)
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class MtaStsPolicy:
+    """MTA-STS policy published by a domain."""
+
     mode: str = ""
     mx_patterns: list[str] = dataclasses.field(default_factory=list)
-    max_age: int = 3600
+    max_age: dt.timedelta = dt.timedelta(hours=1)
     policy_id: str = ""
     loaded: bool = False
 
     @classmethod
     def fetch(cls, domain):
-        """Retrieve and parse the MTA-STS policy for *domain* over HTTPS."""
+        """Fetch and parse the MTA-STS policy for *domain* over HTTPS."""
         url = f"https://mta-sts.{domain}/.well-known/mta-sts.txt"
         response = httpx.get(url, timeout=10)
         response.raise_for_status()
-        mode, mx_patterns, max_age, policy_id = "", [], 3600, ""
+        mode, mx_patterns, max_age, policy_id = "", [], dt.timedelta(hours=1), ""
         for line in response.text.splitlines():
             line = line.strip()
             if line and ":" in line:
@@ -33,7 +36,7 @@ class MtaStsPolicy:
                     case "mx":
                         mx_patterns.append(value.strip())
                     case "max_age":
-                        max_age = int(value.strip())
+                        max_age = dt.timedelta(seconds=int(value.strip()))
                     case "sts_id":
                         policy_id = value.strip()
         return cls(
@@ -49,7 +52,7 @@ class MtaStsPolicy:
         """
         Return the MTA-STS policy for *domain*.
 
-        Fetches and caches the policy on a cache miss.
+        Fetch and cache the policy on a cache miss.
         """
         if cached := cache.get(f"mta-sts:{domain}"):
             return cached
@@ -57,7 +60,7 @@ class MtaStsPolicy:
             policy = cls.fetch(domain)
         except httpx.HTTPError, OSError:
             policy = cls()
-        cache.set(f"mta-sts:{domain}", policy, timeout=policy.max_age)
+        cache.set(f"mta-sts:{domain}", policy, timeout=policy.max_age.total_seconds())
         return policy
 
     def allows(self, mx_hostname):
@@ -65,7 +68,10 @@ class MtaStsPolicy:
         if not self.loaded:
             return True, "No MTA-STS policy or fetch failed"
 
-        if any(fnmatch(mx_hostname.lower(), p.lower()) for p in self.mx_patterns):
+        if any(
+            fnmatch(mx_hostname.lower(), pattern.lower())
+            for pattern in self.mx_patterns
+        ):
             return True, "MX matches MTA-STS pattern"
 
         patterns = ", ".join(self.mx_patterns) or "none declared"

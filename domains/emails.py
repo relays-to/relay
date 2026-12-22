@@ -5,7 +5,7 @@ from django.utils.translation import gettext_lazy as _
 from django_letter import TemplateEmail
 from django_letter.notifications import Notification
 
-from abstract.email_utils import format_platform_sender
+from abstract.email_message import format_platform_sender
 from accounts.models import Organization
 
 from .models import Domain, DomainCheck

@@ -148,16 +148,16 @@ class TestHomeViewPricing:
 
 
 class TestPublicChrome:
-    """Public pages render the static chrome: no session access, no Vary: Cookie."""
+    """Guard public pages from session access and Vary: Cookie."""
 
-    public_urls = [
+    PUBLIC_URLS = [
         "/",
         "/docs/security/",
         "/legal/imprint/",
     ]
 
     def test_get__short_public_cache(self, client):
-        for url in self.public_urls:
+        for url in self.PUBLIC_URLS:
             response = client.get(url)
             assert (
                 response.headers["Cache-Control"]
@@ -165,14 +165,14 @@ class TestPublicChrome:
             )
 
     def test_get__no_vary_cookie(self, client):
-        for url in self.public_urls:
+        for url in self.PUBLIC_URLS:
             response = client.get(url)
             assert response.status_code == 200
             assert "Cookie" not in (response.headers.get("Vary") or "")
 
     @pytest.mark.django_db
     def test_get__no_vary_cookie_when_authenticated(self, admin_client):
-        for url in self.public_urls:
+        for url in self.PUBLIC_URLS:
             response = admin_client.get(url)
             assert response.status_code == 200
             assert "Cookie" not in (response.headers.get("Vary") or "")
@@ -195,18 +195,18 @@ class TestPublicChrome:
         return queries
 
     def test_get__no_queries(self, client):
-        for url in self.public_urls:
+        for url in self.PUBLIC_URLS:
             queries = self.track_queries(lambda url=url: client.get(url))
             assert not queries, f"{url} ran {len(queries)} queries"
 
     @pytest.mark.django_db
     def test_get__no_queries_when_authenticated(self, admin_client):
-        for url in self.public_urls:
+        for url in self.PUBLIC_URLS:
             queries = self.track_queries(lambda url=url: admin_client.get(url))
             assert not queries, f"{url} ran {len(queries)} queries"
 
     def test_get__renders_static_chrome(self, client):
-        for url in self.public_urls:
+        for url in self.PUBLIC_URLS:
             body = client.get(url).content.decode()
             assert 'id="toaster"' not in body
             assert "gravatar.com" not in body
@@ -216,7 +216,7 @@ class TestPublicChrome:
 
     @pytest.mark.django_db
     def test_get__renders_static_chrome_when_authenticated(self, admin_client):
-        for url in self.public_urls:
+        for url in self.PUBLIC_URLS:
             body = admin_client.get(url).content.decode()
             assert 'id="toaster"' not in body
             assert "gravatar.com" not in body
@@ -228,7 +228,7 @@ class TestPublicChrome:
 class TestNoIO:
     """Guard against eager database access in middleware and context processors."""
 
-    def build_middleware_chain(self, get_response):
+    def create_middleware_chain(self, get_response):
         """
         Wrap `get_response` with every configured middleware in settings order.
 
@@ -239,28 +239,28 @@ class TestNoIO:
         handler = get_response
         handler_is_async = iscoroutinefunction(get_response)
         for middleware_path in reversed(settings.MIDDLEWARE):
-            middleware_cls = import_string(middleware_path)
-            if not handler_is_async and getattr(middleware_cls, "sync_capable", True):
+            middleware_class = import_string(middleware_path)
+            if not handler_is_async and getattr(middleware_class, "sync_capable", True):
                 middleware_is_async = False
             else:
-                middleware_is_async = getattr(middleware_cls, "async_capable", False)
+                middleware_is_async = getattr(middleware_class, "async_capable", False)
             if middleware_is_async and not handler_is_async:
                 handler = sync_to_async(handler, thread_sensitive=True)
             elif not middleware_is_async and handler_is_async:
                 handler = async_to_sync(handler)
-            handler = middleware_cls(handler)
+            handler = middleware_class(handler)
             handler_is_async = middleware_is_async
         if handler_is_async:
             handler = async_to_sync(handler)
         return handler
 
-    def test_middleware_does_not_touch_db(self, rf, django_db_blocker):
+    def test_middleware_chain__does_not_touch_db(self, rf, django_db_blocker):
         request = rf.get("/")
 
-        def get_response(req):
+        def get_response(request):
             return HttpResponse(b"", status=200)
 
-        handler = self.build_middleware_chain(get_response)
+        handler = self.create_middleware_chain(get_response)
         with django_db_blocker.block():
             try:
                 handler(request)
@@ -268,27 +268,31 @@ class TestNoIO:
                 pytest.fail("Middleware performed I/O during request processing")
 
     @pytest.mark.parametrize(
-        "fn",
+        "context_processor",
         [*backend.engine.template_context_processors for backend in engines.all()],
     )
-    def test_context_processors_do_not_touch_db(self, fn, rf, django_db_blocker):
+    def test_context_processors__do_not_touch_db(
+        self, context_processor, rf, django_db_blocker
+    ):
         request = rf.get("/")
 
-        def get_response(req):
+        def get_response(request):
             return HttpResponse(b"", status=200)
 
-        handler = self.build_middleware_chain(get_response)
+        handler = self.create_middleware_chain(get_response)
         handler(request)
 
         with django_db_blocker.block():
             try:
-                fn(request)
+                context_processor(request)
             except RuntimeError:
                 pytest.fail(
-                    f"Context processor {fn.__module__}.{fn.__name__} performed I/O"
+                    f"Context processor {context_processor.__module__}."
+                    f"{context_processor.__name__} performed I/O"
                 )
-            except AttributeError as e:
+            except AttributeError as error:
                 pytest.fail(
-                    f"Context processor {fn.__module__}.{fn.__name__} "
-                    f"eagerly accessed request attribute: {e}"
+                    f"Context processor {context_processor.__module__}."
+                    f"{context_processor.__name__} "
+                    f"eagerly accessed request attribute: {error}"
                 )

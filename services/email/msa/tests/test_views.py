@@ -24,7 +24,7 @@ from services.email.msa.models import (
 from services.email.spam.client import VirusAction
 
 
-def copy_button(content, value):
+def search_copy_button(content, value):
     """Return the copy button tag that carries `value`, or None."""
     return re.search(
         rf'<button[^>]*data-copy="{re.escape(value)}"[^>]*>',
@@ -32,9 +32,9 @@ def copy_button(content, value):
     )
 
 
-def make_message(org, user, **kwargs):
+def create_message(org, user, **kwargs):
     domain = kwargs.pop("domain", None) or Domain.objects.filter(org=org).first()  # noqa: multiple domains per org
-    msg = OutgoingMessage(
+    message = OutgoingMessage(
         org=org,
         domain=domain,
         rcpt_to=kwargs.get("rcpt_to", "bob@example.com"),
@@ -44,33 +44,35 @@ def make_message(org, user, **kwargs):
         virus_action=kwargs.get("virus_action", ""),
         scheduled_at=kwargs.get("scheduled_at"),
     )
-    raw = EmailMessage()
-    raw["From"] = msg.mail_from
-    raw["To"] = msg.rcpt_to
-    raw["Subject"] = msg.subject
-    raw.set_content("Hello world")
-    msg.raw_body.save(f"{msg.id}.eml", ContentFile(raw.as_bytes()), save=False)
-    msg.save()
-    return msg
+    email_message = EmailMessage()
+    email_message["From"] = message.mail_from
+    email_message["To"] = message.rcpt_to
+    email_message["Subject"] = message.subject
+    email_message.set_content("Hello world")
+    message.raw_body.save(
+        f"{message.id}.eml", ContentFile(email_message.as_bytes()), save=False
+    )
+    message.save()
+    return message
 
 
 @pytest.mark.django_db
 class TestMessageDetailView:
     def test_get__ok_for_member(self, admin_client, org, user):
-        msg = make_message(org, user)
-        response = admin_client.get(f"/org/{org.slug}/email/messages/{msg.id}")
+        message = create_message(org, user)
+        response = admin_client.get(f"/org/{org.slug}/email/messages/{message.id}")
         assert response.status_code == 200
-        assert response.context["message"] == msg
+        assert response.context["message"] == message
 
     def test_get__sets_etag_and_last_modified(self, admin_client, org, user):
-        msg = make_message(org, user)
-        response = admin_client.get(f"/org/{org.slug}/email/messages/{msg.id}")
+        message = create_message(org, user)
+        response = admin_client.get(f"/org/{org.slug}/email/messages/{message.id}")
         assert response.status_code == 200
         assert response.headers["ETag"] == (
-            f'"{int(msg.pk):x}-{int(msg.modified_at.timestamp() * 1e6):x}"'
+            f'"{int(message.pk):x}-{int(message.modified_at.timestamp() * 1e6):x}"'
         )
         assert response.headers["Last-Modified"] == http_date(
-            msg.modified_at.timestamp()
+            message.modified_at.timestamp()
         )
         assert (
             response.headers["Cache-Control"] == "private, max-age=5, must-revalidate"
@@ -78,9 +80,9 @@ class TestMessageDetailView:
 
     def test_get__shows_the_scheduled_delivery_badge(self, admin_client, org, user):
         scheduled_at = timezone.now() + dt.timedelta(hours=2)
-        msg = make_message(org, user, scheduled_at=scheduled_at)
+        message = create_message(org, user, scheduled_at=scheduled_at)
 
-        response = admin_client.get(f"/org/{org.slug}/email/messages/{msg.id}")
+        response = admin_client.get(f"/org/{org.slug}/email/messages/{message.id}")
 
         assert response.status_code == 200
         content = response.content.decode()
@@ -88,18 +90,18 @@ class TestMessageDetailView:
         assert f'datetime="{timezone.localtime(scheduled_at).isoformat()}"' in content
 
     def test_get__not_modified_when_etag_matches(self, admin_client, org, user):
-        msg = make_message(org, user)
-        url = f"/org/{org.slug}/email/messages/{msg.id}"
+        message = create_message(org, user)
+        url = f"/org/{org.slug}/email/messages/{message.id}"
         etag = admin_client.get(url).headers["ETag"]
         response = admin_client.get(url, headers={"If-None-Match": etag})
         assert response.status_code == 304
 
     def test_get__renders_when_message_changed(self, admin_client, org, user):
-        msg = make_message(org, user)
-        url = f"/org/{org.slug}/email/messages/{msg.id}"
+        message = create_message(org, user)
+        url = f"/org/{org.slug}/email/messages/{message.id}"
         etag = admin_client.get(url).headers["ETag"]
-        msg.status = OutgoingMessage.Status.SENT
-        msg.save(update_fields=["status", "modified_at"])
+        message.status = OutgoingMessage.Status.SENT
+        message.save(update_fields=["status", "modified_at"])
         response = admin_client.get(url, headers={"If-None-Match": etag})
         assert response.status_code == 200
         assert response.headers["ETag"] != etag
@@ -108,13 +110,13 @@ class TestMessageDetailView:
         self, admin_client, org, user, write_org
     ):
         other_user = User.objects.create_user(username="z", email="z@example.com")
-        msg = make_message(write_org, other_user)
-        response = admin_client.get(f"/org/{org.slug}/email/messages/{msg.id}")
+        message = create_message(write_org, other_user)
+        response = admin_client.get(f"/org/{org.slug}/email/messages/{message.id}")
         assert response.status_code == 404
 
     def test_get__context_has_headers_and_parts(self, admin_client, org, user):
-        msg = make_message(org, user)
-        response = admin_client.get(f"/org/{org.slug}/email/messages/{msg.id}")
+        message = create_message(org, user)
+        response = admin_client.get(f"/org/{org.slug}/email/messages/{message.id}")
         assert response.status_code == 200
         assert "headers" in response.context
         assert "transmissions" in response.context
@@ -122,8 +124,8 @@ class TestMessageDetailView:
     def test_get__shows_stored_headers_including_dkim_signatures(
         self, admin_client, org, user
     ):
-        msg = make_message(org, user)
-        msg.headers = [
+        message = create_message(org, user)
+        message.headers = [
             ["From", "alice@example.com"],
             ["Subject", "Test"],
             [
@@ -134,8 +136,8 @@ class TestMessageDetailView:
                 ),
             ],
         ]
-        msg.save(update_fields=["headers"])
-        response = admin_client.get(f"/org/{org.slug}/email/messages/{msg.id}")
+        message.save(update_fields=["headers"])
+        response = admin_client.get(f"/org/{org.slug}/email/messages/{message.id}")
         assert response.status_code == 200
         assert response.context["headers"] == [
             ["From", "alice@example.com"],
@@ -149,18 +151,16 @@ class TestMessageDetailView:
             ],
         ]
 
-    def test_get__malformed_dkim_signature_does_not_crash(
-        self, admin_client, org, user
-    ):
-        msg = make_message(org, user)
-        raw = msg.raw_bytes().replace(
+    def test_get__renders_malformed_dkim_signature(self, admin_client, org, user):
+        message = create_message(org, user)
+        raw_bytes = message.raw_bytes().replace(
             b"\n\n",
             b"\nDKIM-Signature: v=1; a=ed25519-sha256; b\n\n",
             1,
         )
-        msg.raw_body.save(f"{msg.id}.eml", ContentFile(raw), save=False)
-        msg.save(update_fields=["raw_body"])
-        response = admin_client.get(f"/org/{org.slug}/email/messages/{msg.id}")
+        message.raw_body.save(f"{message.id}.eml", ContentFile(raw_bytes), save=False)
+        message.save(update_fields=["raw_body"])
+        response = admin_client.get(f"/org/{org.slug}/email/messages/{message.id}")
         assert response.status_code == 200
         assert response.context["headers"][-1] == [
             "DKIM-Signature",
@@ -170,16 +170,16 @@ class TestMessageDetailView:
     def test_get__page_title_falls_back_for_a_blank_subject(
         self, admin_client, org, user
     ):
-        msg = make_message(org, user, subject="")
-        response = admin_client.get(f"/org/{org.slug}/email/messages/{msg.id}")
+        message = create_message(org, user, subject="")
+        response = admin_client.get(f"/org/{org.slug}/email/messages/{message.id}")
         assert response.status_code == 200
-        assert response.context["page_title"] == str(msg)
+        assert response.context["page_title"] == str(message)
 
 
 @pytest.mark.django_db
 class TestMessageReleaseView:
     def test_post__releases_held_clean_message(self, admin_client, org, user):
-        msg = make_message(
+        message = create_message(
             org,
             user,
             status=OutgoingMessage.Status.HELD,
@@ -187,23 +187,26 @@ class TestMessageReleaseView:
         )
 
         response = admin_client.post(
-            reverse("msa:message-release", kwargs={"org_slug": org.slug, "pk": msg.pk})
+            reverse(
+                "msa:message-release",
+                kwargs={"org_slug": org.slug, "pk": message.pk},
+            )
         )
 
         assert response.status_code == 302
         assert response.url == reverse(
             "msa:message-detail",
-            kwargs={"org_slug": org.slug, "pk": msg.pk},
+            kwargs={"org_slug": org.slug, "pk": message.pk},
         )
-        msg.refresh_from_db()
-        assert msg.status == OutgoingMessage.Status.PENDING
+        message.refresh_from_db()
+        assert message.status == OutgoingMessage.Status.PENDING
         assert any(
-            "Queued the held message for delivery." in str(message)
-            for message in get_messages(response.wsgi_request)
+            "Queued the held message for delivery." in str(queued_message)
+            for queued_message in get_messages(response.wsgi_request)
         )
 
     def test_post__refuses_unreleasable_message(self, admin_client, org, user):
-        msg = make_message(
+        message = create_message(
             org,
             user,
             status=OutgoingMessage.Status.HELD,
@@ -211,21 +214,24 @@ class TestMessageReleaseView:
         )
 
         response = admin_client.post(
-            reverse("msa:message-release", kwargs={"org_slug": org.slug, "pk": msg.pk})
+            reverse(
+                "msa:message-release",
+                kwargs={"org_slug": org.slug, "pk": message.pk},
+            )
         )
 
         assert response.status_code == 302
-        msg.refresh_from_db()
-        assert msg.status == OutgoingMessage.Status.HELD
+        message.refresh_from_db()
+        assert message.status == OutgoingMessage.Status.HELD
         assert any(
-            "Only held spam messages can be released." in str(message)
-            for message in get_messages(response.wsgi_request)
+            "Only held spam messages can be released." in str(queued_message)
+            for queued_message in get_messages(response.wsgi_request)
         )
 
     def test_post__not_found_for_another_org_message(
         self, admin_client, org, write_org
     ):
-        msg = make_message(
+        message = create_message(
             write_org,
             None,
             status=OutgoingMessage.Status.HELD,
@@ -233,16 +239,22 @@ class TestMessageReleaseView:
         )
 
         response = admin_client.post(
-            reverse("msa:message-release", kwargs={"org_slug": org.slug, "pk": msg.pk})
+            reverse(
+                "msa:message-release",
+                kwargs={"org_slug": org.slug, "pk": message.pk},
+            )
         )
 
         assert response.status_code == 404
 
     def test_get__method_not_allowed(self, admin_client, org, user):
-        msg = make_message(org, user)
+        message = create_message(org, user)
 
         response = admin_client.get(
-            reverse("msa:message-release", kwargs={"org_slug": org.slug, "pk": msg.pk})
+            reverse(
+                "msa:message-release",
+                kwargs={"org_slug": org.slug, "pk": message.pk},
+            )
         )
 
         assert response.status_code == 405
@@ -250,7 +262,7 @@ class TestMessageReleaseView:
     def test_detail__shows_release_button_for_held_clean_message(
         self, admin_client, org, user
     ):
-        msg = make_message(
+        message = create_message(
             org,
             user,
             status=OutgoingMessage.Status.HELD,
@@ -258,19 +270,25 @@ class TestMessageReleaseView:
         )
 
         response = admin_client.get(
-            reverse("msa:message-detail", kwargs={"org_slug": org.slug, "pk": msg.pk})
+            reverse(
+                "msa:message-detail",
+                kwargs={"org_slug": org.slug, "pk": message.pk},
+            )
         )
 
         assert response.status_code == 200
         assert (
-            reverse("msa:message-release", kwargs={"org_slug": org.slug, "pk": msg.pk})
+            reverse(
+                "msa:message-release",
+                kwargs={"org_slug": org.slug, "pk": message.pk},
+            )
             in response.content.decode()
         )
 
     def test_detail__hides_release_button_for_unreleasable_message(
         self, admin_client, org, user
     ):
-        msg = make_message(
+        message = create_message(
             org,
             user,
             status=OutgoingMessage.Status.HELD,
@@ -278,12 +296,18 @@ class TestMessageReleaseView:
         )
 
         response = admin_client.get(
-            reverse("msa:message-detail", kwargs={"org_slug": org.slug, "pk": msg.pk})
+            reverse(
+                "msa:message-detail",
+                kwargs={"org_slug": org.slug, "pk": message.pk},
+            )
         )
 
         assert response.status_code == 200
         assert (
-            reverse("msa:message-release", kwargs={"org_slug": org.slug, "pk": msg.pk})
+            reverse(
+                "msa:message-release",
+                kwargs={"org_slug": org.slug, "pk": message.pk},
+            )
             not in response.content.decode()
         )
 
@@ -306,9 +330,9 @@ class TestTestEmailView:
         assert response.url == reverse(
             "message:message-list", kwargs={"org_slug": org.slug}
         )
-        msg = OutgoingMessage.objects.get(org=org)
-        assert msg.domain == domain
-        delivery_task.enqueue.assert_called_once_with(message_id=str(msg.id))
+        message = OutgoingMessage.objects.get(org=org)
+        assert message.domain == domain
+        delivery_task.enqueue.assert_called_once_with(message_id=str(message.id))
 
     def test_post__sets_templated_headers(self, admin_client, org, user):
         domain = Domain.objects.get(org=org, is_managed=True)
@@ -349,33 +373,33 @@ class TestTestEmailView:
             {"domain": "", "subject": "Injected", "body": "Injected"},
         )
         assert response.status_code == 302
-        msg = OutgoingMessage.objects.get(org=org)
-        assert msg.subject == f"Test email from {domain.name}"
-        assert b"Injected" not in msg.raw_body.read()
+        message = OutgoingMessage.objects.get(org=org)
+        assert message.subject == f"Test email from {domain.name}"
+        assert b"Injected" not in message.raw_body.read()
 
     def test_post__stamps_feedback_id_and_signs_message(self, admin_client, org):
         domain = Domain.objects.get(org=org, is_managed=True)
         response = admin_client.post(f"/org/{org.slug}/email/messages/test")
         assert response.status_code == 302
-        msg = OutgoingMessage.objects.get(org=org)
-        stored = message_from_bytes(msg.raw_body.read())
-        assert any(name == "Feedback-ID" for name, _ in msg.headers)
-        assert any(name == "DKIM-Signature" for name, _ in msg.headers)
+        message = OutgoingMessage.objects.get(org=org)
+        stored = message_from_bytes(message.raw_body.read())
+        assert any(name == "Feedback-ID" for name, _ in message.headers)
+        assert any(name == "DKIM-Signature" for name, _ in message.headers)
         assert stored["Feedback-ID"] == f"{domain.sender_domain}:{org.pk}:tx:relay"
 
     def test_post__records_submission(self, admin_client, org):
         response = admin_client.post(f"/org/{org.slug}/email/messages/test")
         assert response.status_code == 302
-        msg = OutgoingMessage.objects.get(org=org)
-        transmission = Transmission.objects.get(message=msg)
+        message = OutgoingMessage.objects.get(org=org)
+        transmission = Transmission.objects.get(message=message)
         assert transmission.status == Transmission.Status.SUBMITTED
 
     def test_post__uses_managed_domain(self, admin_client, org):
         Domain.objects.create(name="example.com", org=org)
         response = admin_client.post(f"/org/{org.slug}/email/messages/test")
         assert response.status_code == 302
-        msg = OutgoingMessage.objects.get(org=org)
-        assert msg.domain == Domain.objects.get(org=org, is_managed=True)
+        message = OutgoingMessage.objects.get(org=org)
+        assert message.domain == Domain.objects.get(org=org, is_managed=True)
 
     def test_post__uses_selected_domain(self, admin_client, org):
         domain = Domain.objects.create(
@@ -393,11 +417,11 @@ class TestTestEmailView:
         )
 
         assert response.status_code == 302
-        msg = OutgoingMessage.objects.get(org=org)
-        assert msg.domain == domain
-        assert msg.mail_from == f"postmaster@{domain.name}"
+        message = OutgoingMessage.objects.get(org=org)
+        assert message.domain == domain
+        assert message.mail_from == f"postmaster@{domain.name}"
 
-    def test_post__does_not_use_domain_from_other_org(
+    def test_post__falls_back_to_managed_domain_for_other_org(
         self,
         admin_client,
         org,
@@ -411,9 +435,9 @@ class TestTestEmailView:
         )
 
         assert response.status_code == 302
-        msg = OutgoingMessage.objects.get(org=org)
-        assert msg.domain == Domain.objects.get(org=org, is_managed=True)
-        assert msg.domain != other_domain
+        message = OutgoingMessage.objects.get(org=org)
+        assert message.domain == Domain.objects.get(org=org, is_managed=True)
+        assert message.domain != other_domain
 
     def test_post__without_managed_domain(self, admin_client, org):
         Domain.objects.filter(org=org, is_managed=True).delete()
@@ -426,8 +450,8 @@ class TestTestEmailView:
         )
         assert not OutgoingMessage.objects.filter(org=org).exists()
         assert any(
-            "Add a sending domain first." in str(message)
-            for message in get_messages(response.wsgi_request)
+            "Add a sending domain first." in str(queued_message)
+            for queued_message in get_messages(response.wsgi_request)
         )
 
     def test_post__refuses_suppressed_recipient(self, admin_client, org, user):
@@ -440,8 +464,8 @@ class TestTestEmailView:
         assert response.status_code == 302
         assert not OutgoingMessage.objects.filter(org=org).exists()
         assert any(
-            "Recipient is on the suppression list." in str(message)
-            for message in get_messages(response.wsgi_request)
+            "Recipient is on the suppression list." in str(queued_message)
+            for queued_message in get_messages(response.wsgi_request)
         )
 
     def test_post__refuses_recipient_without_address(self, admin_client, org, user):
@@ -453,8 +477,8 @@ class TestTestEmailView:
         assert response.status_code == 302
         assert not OutgoingMessage.objects.filter(org=org).exists()
         assert any(
-            "Your account cannot receive email." in str(message)
-            for message in get_messages(response.wsgi_request)
+            "Your account cannot receive email." in str(queued_message)
+            for queued_message in get_messages(response.wsgi_request)
         )
 
     def test_post__stores_body_for_long_message_id(
@@ -494,9 +518,9 @@ class TestCredentialListView:
         MsaCredential.objects.create_with_key(org=write_org, name="theirs")
         response = admin_client.get(f"/org/{org.slug}/email/credentials/")
         assert response.status_code == 200
-        creds = list(response.context["credentials"])
-        assert len(creds) == 1
-        assert creds[0].name == "mine"
+        credentials = list(response.context["credentials"])
+        assert len(credentials) == 1
+        assert credentials[0].name == "mine"
 
     @pytest.mark.django_db
     def test_get__no_store_cache_control_header(self, admin_client, org):
@@ -562,8 +586,10 @@ class TestCredentialListView:
         response = admin_client.get(f"/org/{org.slug}/email/credentials/")
 
         content = response.content.decode()
-        uri_button = copy_button(content, escape(response.context["smtp_uri_with_key"]))
-        key_button = copy_button(content, raw_key)
+        uri_button = search_copy_button(
+            content, escape(response.context["smtp_uri_with_key"])
+        )
+        key_button = search_copy_button(content, raw_key)
         assert uri_button is not None
         assert 'data-size="icon-xs"' in uri_button.group()
         assert re.search(
@@ -576,7 +602,7 @@ class TestCredentialListView:
     def test_get__key_row_carries_the_key_only_while_it_is_pending(
         self, admin_client, org
     ):
-        """The prose names the key; the dialog is where its value is shown."""
+        """Name the key in the prose and show its value in the dialog."""
         admin_client.post(f"/org/{org.slug}/email/credentials/new", {"name": "Prod"})
         raw_key = admin_client.session["raw_key"]
 
@@ -623,17 +649,17 @@ class TestCredentialCreateView:
             {"name": "Production", "sandbox": "false"},
         )
         assert response.status_code == 302
-        cred = MsaCredential.objects.get(org=org)
-        assert cred.name == "Production"
-        assert cred.type == MsaCredential.Type.SMTP
+        credential = MsaCredential.objects.get(org=org)
+        assert credential.name == "Production"
+        assert credential.type == MsaCredential.Type.SMTP
 
     def test_post__creates_sandbox_credential(self, admin_client, org):
         admin_client.post(
             f"/org/{org.slug}/email/credentials/new",
             {"name": "Sandbox", "sandbox": "true"},
         )
-        cred = MsaCredential.objects.get(org=org)
-        assert cred.type == MsaCredential.Type.SANDBOX
+        credential = MsaCredential.objects.get(org=org)
+        assert credential.type == MsaCredential.Type.SANDBOX
 
     def test_post__returns_to_the_next_page(self, admin_client, org):
         response = admin_client.post(
@@ -661,17 +687,17 @@ class TestCredentialCreateView:
 @pytest.mark.django_db
 class TestCredentialDeleteView:
     def test_post__removes_credential(self, admin_client, org):
-        cred, _ = MsaCredential.objects.create_with_key(org=org, name="old")
+        credential, _ = MsaCredential.objects.create_with_key(org=org, name="old")
         response = admin_client.post(
-            f"/org/{org.slug}/email/credentials/{cred.pk}/delete"
+            f"/org/{org.slug}/email/credentials/{credential.pk}/delete"
         )
         assert response.status_code == 302
-        assert not MsaCredential.objects.filter(pk=cred.pk).exists()
+        assert not MsaCredential.objects.filter(pk=credential.pk).exists()
 
     def test_post__not_found_for_other_org(self, admin_client, org, write_org):
-        cred, _ = MsaCredential.objects.create_with_key(org=write_org, name="x")
+        credential, _ = MsaCredential.objects.create_with_key(org=write_org, name="x")
         response = admin_client.post(
-            f"/org/{org.slug}/email/credentials/{cred.pk}/delete"
+            f"/org/{org.slug}/email/credentials/{credential.pk}/delete"
         )
         assert response.status_code == 404
 

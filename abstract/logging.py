@@ -31,7 +31,7 @@ def configure_structlog() -> None:
 
 
 def json_formatter() -> logging.Formatter:
-    """Build the formatter for Django's and Granian's logging config."""
+    """Create the formatter for Django's and Granian's logging config."""
     return structlog.stdlib.ProcessorFormatter(
         # JSON cannot serialise `exc_info`, and Dozzle reads `message`.
         processors=[
@@ -45,7 +45,7 @@ def json_formatter() -> logging.Formatter:
 
 
 def console_formatter() -> logging.Formatter:
-    """Build the colorized formatter for local development."""
+    """Create the colorized formatter for local development."""
     return structlog.stdlib.ProcessorFormatter(
         processors=[
             drop_queued_message,

@@ -2,8 +2,8 @@ from services.mcp.provider import AppMCPProvider
 
 
 class TestAppMCPProvider:
-    def test_app_mcp_modules__imports_component_modules(self):
-        modules = list(AppMCPProvider.app_mcp_modules())
+    def test_iter_mcp_modules__imports_component_modules(self):
+        modules = list(AppMCPProvider.iter_mcp_modules())
 
         assert {
             "docs.mcp",

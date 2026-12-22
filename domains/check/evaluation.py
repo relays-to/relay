@@ -34,13 +34,8 @@ from abstract.templatetags.abstract import human_duration
 from domains.mailauth import DmarcPolicy
 from domains.mta_sts import MtaStsRecord
 
-from .jurisdictions import match
+from .jurisdictions import match_provider
 from .lookup import Lookup, MxLookup
-
-
-def escape_markdown(value: str) -> str:
-    """Neutralize Markdown syntax in remote text that reaches a detail."""
-    return re.sub(r"([\\`*_~\[\]])", r"\\\1", " ".join(value.split()))
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -81,6 +76,7 @@ class Check:
     LABEL: typing.ClassVar[str]
     SLUG: typing.ClassVar[str | None] = None
     HINTS: typing.ClassVar[Mapping[str, str]] = {}
+    CHECKS: typing.ClassVar[tuple[type[Check], ...]] = ()
     TTL_MIN = dt.timedelta(minutes=30)
     # Resolvers return the remaining TTL, so a record can answer with minutes
     # left. Absorb that countdown before calling a record too short-lived.
@@ -99,6 +95,11 @@ class Check:
         """Grade the domain and return the result of this check."""
         raise NotImplementedError
 
+    @staticmethod
+    def escape_markdown(value: str) -> str:
+        """Neutralize Markdown syntax in remote text that reaches a detail."""
+        return re.sub(r"([\\`*_~\[\]])", r"\\\1", " ".join(value.split()))
+
     @classmethod
     def hint(cls, label: str) -> str:
         """Return the remediation hint for a subcheck label."""
@@ -114,20 +115,20 @@ class Check:
     @classmethod
     def evaluate(cls, name: str) -> Iterator[CheckResult]:
         lookup = Lookup()
-        for check in CHECKS:
+        for check in cls.CHECKS:
             yield check.run(name, lookup)
 
     @classmethod
     def by_key(cls, key: str) -> type[Check] | None:
-        return next((check for check in CHECKS if key == check.KEY), None)
+        return next((check for check in cls.CHECKS if key == check.KEY), None)
 
     @classmethod
     def order(cls) -> tuple[str, ...]:
-        return tuple(check.KEY for check in CHECKS)
+        return tuple(check.KEY for check in cls.CHECKS)
 
     @classmethod
     def slugs(cls) -> dict[str, str]:
-        return {check.KEY: check.SLUG for check in CHECKS if check.SLUG}
+        return {check.KEY: check.SLUG for check in cls.CHECKS if check.SLUG}
 
     @classmethod
     def hint_for(cls, key: str, label: str) -> str:
@@ -176,14 +177,14 @@ class Check:
     def is_global_address(cls, address: str) -> bool:
         """Reject addresses that are private or belong to a transition range."""
         try:
-            ip = ipaddress.ip_address(address)
+            parsed_address = ipaddress.ip_address(address)
         except ValueError:
             return False
-        return ip.is_global and not (
-            isinstance(ip, ipaddress.IPv6Address)
+        return parsed_address.is_global and not (
+            isinstance(parsed_address, ipaddress.IPv6Address)
             and (
-                ip.ipv4_mapped is not None
-                or any(ip in network for network in cls.TRANSITION_NETWORKS)
+                parsed_address.ipv4_mapped is not None
+                or any(parsed_address in network for network in cls.TRANSITION_NETWORKS)
             )
         )
 
@@ -257,7 +258,7 @@ class MxCheck(Check):
         for exchange in mx.exchanges[: cls.MAX_MX_EXCHANGES]:
             if exchange not in seen:
                 seen.add(exchange)
-                if provider := match(exchange):
+                if provider := match_provider(exchange):
                     providers.append(
                         {
                             "provider_name": provider["name"],
@@ -298,7 +299,7 @@ class MxCheck(Check):
         mx = lookup.mx(name)
         if mx.failed:
             record = SubCheck("MX record", "skip", "Lookup failed")
-        elif mx.null:
+        elif mx.is_null:
             record = SubCheck("MX record", "pass", "Null MX, no mail is received")
         elif not mx.exchanges:
             record = SubCheck("MX record", "fail", "No MX record", severity="blocking")
@@ -314,7 +315,7 @@ class MxCheck(Check):
             if google := cls.google_subcheck(mx):
                 subchecks.append(google)
         result = cls.result(subchecks)
-        if mx.failed or mx.null or not mx.exchanges:
+        if mx.failed or mx.is_null or not mx.exchanges:
             return result
         return dataclasses.replace(
             result,
@@ -434,8 +435,7 @@ class SpfWalk:
         if network is not None:
             host = network.network_address
             if network.num_addresses > 1:
-                # Never probe the network address or the broadcast that closes the
-                # range. The first host is the one right after the network address.
+                # Skip the network and broadcast addresses; the first host comes next.
                 host += 1
                 self.sampled += 1
             else:
@@ -619,7 +619,7 @@ class SpfCheck(Check):
         # An include, a, or mx term names the host that sends the mail, so the
         # provider list answers the ownership question without an address lookup.
         for host in spf.hosts:
-            if provider := match(host):
+            if provider := match_provider(host):
                 providers.append(
                     {
                         "provider_name": provider["name"],
@@ -694,8 +694,8 @@ class DmarcCheck(Check):
                 [SubCheck("DMARC record", "fail", detail, severity="blocking")],
                 detail=detail,
             )
-        p = policy.p.lower()
-        if p not in {"none", "quarantine", "reject"}:
+        policy_value = policy.p.lower()
+        if policy_value not in {"none", "quarantine", "reject"}:
             subchecks = (
                 SubCheck("DMARC record", "pass", "1 record"),
                 SubCheck("Policy", "fail", "No valid p tag", severity="blocking"),
@@ -708,14 +708,14 @@ class DmarcCheck(Check):
             SubCheck("DMARC record", "pass", "1 record"),
             SubCheck(
                 "Policy",
-                "pass" if p == "reject" else "fail",
-                f"p={p}",
+                "pass" if policy_value == "reject" else "fail",
+                f"p={policy_value}",
                 severity="weak",
             ),
             SubCheck(
                 "Aggregate reports",
                 "pass" if policy.rua else "fail",
-                escape_markdown(policy.rua) or "No rua",
+                cls.escape_markdown(policy.rua) or "No rua",
                 severity="weak",
             ),
             SubCheck(
@@ -733,7 +733,7 @@ class DmarcCheck(Check):
 class StreamedBody:
     body: bytes | None = None
     location: str | None = None
-    cache_seconds: int | None = None
+    cache_ttl: dt.timedelta | None = None
 
 
 class MtaStsCheck(Check):
@@ -807,18 +807,19 @@ class MtaStsCheck(Check):
         """Map a stored TLS finding to the current TLS or Certificate label."""
         label = subcheck["label"]
         reason = subcheck.get("detail", "").rsplit(": ", 1)[-1]
-        if label == "TLS certificate":
-            target = "Certificate"
-        elif label in cls.TLS_LABELS:
-            target = "TLS"
-        elif label == "STARTTLS":
-            if subcheck.get("status") != "pass" and (
-                reason == "no STARTTLS" or reason.startswith("SMTP")
-            ):
+        match label:
+            case "TLS certificate":
+                target = "Certificate"
+            case _ if label in cls.TLS_LABELS:
+                target = "TLS"
+            case "STARTTLS":
+                if subcheck.get("status") != "pass" and (
+                    reason == "no STARTTLS" or reason.startswith("SMTP")
+                ):
+                    return subcheck
+                target = cls.LEGACY_LABELS.get(reason, "TLS")
+            case _:
                 return subcheck
-            target = cls.LEGACY_LABELS.get(reason, "TLS")
-        else:
-            return subcheck
         detail = subcheck.get("detail", "").removesuffix(", no PQ key exchange")
         return subcheck | {"label": target, "detail": detail, "severity": "broken"}
 
@@ -833,16 +834,16 @@ class MtaStsCheck(Check):
         return cls.parse_policy(body) if body is not None else None
 
     @staticmethod
-    def parse_target(url: str):
+    def parse_url(url: str):
         """Split the policy URL, rejecting anything that is not HTTPS."""
         try:
-            parsed = urlsplit(url)
-            port = parsed.port
+            url_parts = urlsplit(url)
+            port = url_parts.port
         except ValueError:
             return None
-        if parsed.scheme != "https" or not parsed.hostname:
+        if url_parts.scheme != "https" or not url_parts.hostname:
             return None
-        return parsed, port
+        return url_parts, port
 
     @classmethod
     def resolve_netlocs(
@@ -869,7 +870,7 @@ class MtaStsCheck(Check):
     @classmethod
     def stream_with_retries(
         cls,
-        parsed,
+        url_parts,
         port: int | None,
         netlocs: tuple[str, ...],
         limit_bytes: int,
@@ -881,7 +882,7 @@ class MtaStsCheck(Check):
             for attempt in range(retries):
                 try:
                     return cls.stream_response(
-                        parsed, netloc, port, limit_bytes, timeout
+                        url_parts, netloc, port, limit_bytes, timeout
                     )
                 except httpx.TransportError:
                     if attempt == retries - 1:
@@ -894,8 +895,8 @@ class MtaStsCheck(Check):
     @staticmethod
     def cache_and_return(cache_key: str, streamed: StreamedBody) -> bytes | None:
         """Cache a response under the requested URL and return its body."""
-        if streamed.cache_seconds:
-            cache.set(cache_key, streamed, streamed.cache_seconds)
+        if streamed.cache_ttl:
+            cache.set(cache_key, streamed, streamed.cache_ttl.total_seconds())
         return streamed.body
 
     @staticmethod
@@ -909,7 +910,9 @@ class MtaStsCheck(Check):
         return directives
 
     @staticmethod
-    def calculate_expires_seconds(value: str, checked_at: dt.datetime) -> int | None:
+    def calculate_expires_ttl(
+        value: str, checked_at: dt.datetime
+    ) -> dt.timedelta | None:
         """Return the lifetime of an Expires header, or None when invalid."""
         try:
             expires_at = parsedate_to_datetime(value)
@@ -917,34 +920,34 @@ class MtaStsCheck(Check):
             return None
         if expires_at.tzinfo is None:
             expires_at = expires_at.replace(tzinfo=dt.UTC)
-        return int((expires_at - checked_at).total_seconds())
+        return expires_at - checked_at
 
     @classmethod
-    def calculate_cache_seconds(
+    def calculate_cache_ttl(
         cls, headers: Mapping[str, str], checked_at: dt.datetime
-    ) -> int:
+    ) -> dt.timedelta:
         """Return the cache lifetime from the HTTP response headers."""
         normalized = {key.lower(): value for key, value in headers.items()}
-        fallback = int(cls.FETCH_CACHE.total_seconds())
-        max_cache = int(cls.MAX_FETCH_CACHE.total_seconds())
         directives = cls.parse_cache_control(normalized)
         if directives.keys() & {"no-store", "no-cache"}:
-            return 0
+            return dt.timedelta(0)
         if "max-age" in directives:
             try:
-                seconds = int(directives["max-age"])
+                max_age_seconds = int(directives["max-age"])
             except ValueError:
                 pass
             else:
-                if seconds > 0:
-                    return min(seconds, max_cache)
+                if max_age_seconds > 0:
+                    return min(
+                        dt.timedelta(seconds=max_age_seconds), cls.MAX_FETCH_CACHE
+                    )
         expires = normalized.get("expires")
-        seconds = (
-            cls.calculate_expires_seconds(expires, checked_at) if expires else None
+        expires_ttl = (
+            cls.calculate_expires_ttl(expires, checked_at) if expires else None
         )
-        if seconds is not None and seconds > 0:
-            return min(seconds, max_cache)
-        return fallback
+        if expires_ttl is not None and expires_ttl > dt.timedelta(0):
+            return min(expires_ttl, cls.MAX_FETCH_CACHE)
+        return cls.FETCH_CACHE
 
     @classmethod
     def fetch_body(
@@ -969,13 +972,15 @@ class MtaStsCheck(Check):
             return cached.body if isinstance(cached, StreamedBody) else cached
         current_url = url
         for _ in range(cls.MAX_REDIRECTS if follow_redirects else 1):
-            target = cls.parse_target(current_url)
-            if target is None:
+            parsed_url = cls.parse_url(current_url)
+            if parsed_url is None:
                 return None
-            parsed, port = target
-            netlocs = cls.resolve_netlocs(parsed.hostname, port, lookup, max_addresses)
+            url_parts, port = parsed_url
+            netlocs = cls.resolve_netlocs(
+                url_parts.hostname, port, lookup, max_addresses
+            )
             streamed = cls.stream_with_retries(
-                parsed, port, netlocs, limit_bytes, timeout, retries
+                url_parts, port, netlocs, limit_bytes, timeout, retries
             )
             if streamed is None:
                 return None
@@ -983,26 +988,26 @@ class MtaStsCheck(Check):
                 return cls.cache_and_return(cache_key, streamed)
             if not follow_redirects:
                 return cls.cache_and_return(
-                    cache_key, StreamedBody(cache_seconds=streamed.cache_seconds)
+                    cache_key, StreamedBody(cache_ttl=streamed.cache_ttl)
                 )
             current_url = urljoin(current_url, streamed.location)
-            if cls.parse_target(current_url) is None:
+            if cls.parse_url(current_url) is None:
                 return cls.cache_and_return(
-                    cache_key, StreamedBody(cache_seconds=streamed.cache_seconds)
+                    cache_key, StreamedBody(cache_ttl=streamed.cache_ttl)
                 )
         return None
 
     @classmethod
     def stream_body(
-        cls, parsed, netloc: str, port: int | None, limit_bytes: int
+        cls, url_parts, netloc: str, port: int | None, limit_bytes: int
     ) -> bytes | None:
         """Stream a policy body, stopping at the size limit or the deadline."""
-        return cls.stream_response(parsed, netloc, port, limit_bytes).body
+        return cls.stream_response(url_parts, netloc, port, limit_bytes).body
 
     @classmethod
     def stream_response(
         cls,
-        parsed,
+        url_parts,
         netloc: str,
         port: int | None,
         limit_bytes: int,
@@ -1011,11 +1016,13 @@ class MtaStsCheck(Check):
         """Stream one response, returning a redirect target or the body."""
         if timeout is None:
             timeout = cls.FETCH_TIMEOUT
-        deadline = time.monotonic() + timeout.total_seconds()
+        deadline_at = time.monotonic() + timeout.total_seconds()
         # Connect to the resolved address so DNS cannot rebind to an internal
         # host. The Host header and SNI keep virtual hosting and certificate
         # verification on the original name.
-        headers = {"Host": f"{parsed.hostname}:{port}" if port else parsed.hostname}
+        headers = {
+            "Host": f"{url_parts.hostname}:{port}" if port else url_parts.hostname
+        }
         with (
             httpx.Client(
                 trust_env=False,
@@ -1025,34 +1032,38 @@ class MtaStsCheck(Check):
             client.stream(
                 "GET",
                 urlunsplit(
-                    (parsed.scheme, netloc, parsed.path or "/", parsed.query, "")
+                    (
+                        url_parts.scheme,
+                        netloc,
+                        url_parts.path or "/",
+                        url_parts.query,
+                        "",
+                    )
                 ),
                 headers=headers,
-                extensions={"sni_hostname": parsed.hostname},
+                extensions={"sni_hostname": url_parts.hostname},
             ) as response,
         ):
             if response.status_code in {301, 302, 303, 307, 308}:
                 checked_at = dt.datetime.now(dt.UTC)
                 return StreamedBody(
                     location=response.headers.get("Location"),
-                    cache_seconds=cls.calculate_cache_seconds(
-                        response.headers, checked_at
-                    ),
+                    cache_ttl=cls.calculate_cache_ttl(response.headers, checked_at),
                 )
             checked_at = dt.datetime.now(dt.UTC)
-            cache_seconds = cls.calculate_cache_seconds(response.headers, checked_at)
+            cache_ttl = cls.calculate_cache_ttl(response.headers, checked_at)
             if response.status_code != 200:
-                return StreamedBody(cache_seconds=cache_seconds)
+                return StreamedBody(cache_ttl=cache_ttl)
             chunks = []
-            size = 0
+            size_bytes = 0
             for chunk in response.iter_bytes():
-                if time.monotonic() > deadline:
-                    return StreamedBody(cache_seconds=cache_seconds)
-                size += len(chunk)
-                if size > limit_bytes:
-                    return StreamedBody(cache_seconds=cache_seconds)
+                if time.monotonic() > deadline_at:
+                    return StreamedBody(cache_ttl=cache_ttl)
+                size_bytes += len(chunk)
+                if size_bytes > limit_bytes:
+                    return StreamedBody(cache_ttl=cache_ttl)
                 chunks.append(chunk)
-            return StreamedBody(body=b"".join(chunks), cache_seconds=cache_seconds)
+            return StreamedBody(body=b"".join(chunks), cache_ttl=cache_ttl)
 
     @staticmethod
     def parse_policy(body: bytes) -> dict | None:
@@ -1109,21 +1120,21 @@ class MtaStsCheck(Check):
     def certificate_identity(certificate: x509.Certificate) -> str:
         """Return the certificate's organization and common name."""
         identity = []
-        for oid, label in (
+        for identifier, label in (
             (x509.NameOID.ORGANIZATION_NAME, "O"),
             (x509.NameOID.COMMON_NAME, "CN"),
         ):
-            values = certificate.subject.get_attributes_for_oid(oid)
+            values = certificate.subject.get_attributes_for_oid(identifier)
             if values:
-                identity.append(f"{label}={escape_markdown(values[0].value)}")
+                identity.append(f"{label}={Check.escape_markdown(values[0].value)}")
         return ", ".join(identity) or "no organization or common name"
 
     @staticmethod
-    def certificate_role(index: int, length: int) -> str:
+    def certificate_role(index: int, chain_length: int) -> str:
         """Return the chain role of a certificate at an index."""
         if index == 0:
             return "leaf"
-        if index == length - 1:
+        if index == chain_length - 1:
             return "root"
         return "intermediate"
 
@@ -1209,30 +1220,30 @@ class MtaStsCheck(Check):
         return [tls, certificate]
 
     @classmethod
-    def is_version_error(cls, exc: ssl.SSLError) -> bool:
+    def is_version_error(cls, error: ssl.SSLError) -> bool:
         """Return whether OpenSSL rejected the protocol version."""
-        message = str(exc).upper()
+        message = str(error).upper()
         return any(name in message for name in cls.TLS_VERSION_ERRORS)
 
     @classmethod
     def failure_subcheck(
-        cls, host: str, exc: OSError, expired: threading.Event
+        cls, host: str, error: OSError, timed_out: threading.Event
     ) -> SubCheck:
         """Turn a probe error into a failing finding with a specific label."""
-        match exc:
+        match error:
             case smtplib.SMTPNotSupportedError():
                 label, detail = "STARTTLS", "no STARTTLS"
             case smtplib.SMTPResponseException(smtp_code=code):
                 label, detail = "STARTTLS", f"SMTP {code}"
             case ssl.SSLCertVerificationError():
                 label, detail = "Certificate", "certificate not valid"
-            case ssl.SSLError() if expired.is_set():
+            case ssl.SSLError() if timed_out.is_set():
                 label, detail = "TLS", "timed out"
-            case ssl.SSLError() if cls.is_version_error(exc):
+            case ssl.SSLError() if cls.is_version_error(error):
                 label, detail = "TLS", "no TLS 1.3"
             case ssl.SSLError():
                 label, detail = "TLS", "TLS handshake failed"
-            case _ if expired.is_set():
+            case _ if timed_out.is_set():
                 label, detail = "MX connection", "timed out"
             case _:
                 label, detail = "MX connection", "connection failed"
@@ -1240,7 +1251,7 @@ class MtaStsCheck(Check):
 
     @classmethod
     def probe_address(
-        cls, host: str, address: str, deadline: float
+        cls, host: str, address: str, deadline_at: float
     ) -> list[SubCheck] | None:
         """
         Test one candidate for STARTTLS within the deadline.
@@ -1248,33 +1259,34 @@ class MtaStsCheck(Check):
         Return `None` when the candidate refuses the connection, so the caller
         can try the next one.
         """
-        remaining = deadline - time.monotonic()
+        remaining_seconds = deadline_at - time.monotonic()
         smtp = smtplib.SMTP(
-            local_hostname=settings.SMTP_PUBLIC_HOSTNAME, timeout=remaining
+            local_hostname=settings.SMTP_PUBLIC_HOSTNAME,
+            timeout=remaining_seconds,
         )
         try:
             smtp.sock = socket.create_connection(
-                (address, smtplib.SMTP_PORT), remaining
+                (address, smtplib.SMTP_PORT), remaining_seconds
             )
         except OSError:
             return None
         guard = smtp.sock.dup()
-        expired = threading.Event()
+        timed_out = threading.Event()
 
         def expire() -> None:
-            expired.set()
+            timed_out.set()
             with contextlib.suppress(OSError):
                 guard.shutdown(socket.SHUT_RDWR)
 
-        watchdog = threading.Timer(max(deadline - time.monotonic(), 0), expire)
+        watchdog = threading.Timer(max(deadline_at - time.monotonic(), 0), expire)
         try:
             watchdog.start()
             smtp._host = host
             if (code := smtp.getreply()[0]) != 220:
                 return [SubCheck("SMTP greeting", "fail", f"{host}: SMTP {code}")]
             smtp.starttls(context=ssl.create_default_context())
-        except OSError as exc:
-            return [cls.failure_subcheck(host, exc, expired)]
+        except OSError as error:
+            return [cls.failure_subcheck(host, error, timed_out)]
         else:
             return cls.grade_session(host, smtp.sock)
         finally:
@@ -1302,11 +1314,11 @@ class MtaStsCheck(Check):
             ):
                 return [SubCheck("MX address", "skip", f"{host}: lookup failed")]
             return [SubCheck("MX address", "fail", f"{host}: no global address")]
-        deadline = time.monotonic() + cls.PROBE_TIMEOUT.total_seconds()
+        deadline_at = time.monotonic() + cls.PROBE_TIMEOUT.total_seconds()
         for address in addresses:
-            if deadline <= time.monotonic():
+            if deadline_at <= time.monotonic():
                 return [SubCheck("MX connection", "fail", f"{host}: timed out")]
-            if (result := cls.probe_address(host, address, deadline)) is not None:
+            if (result := cls.probe_address(host, address, deadline_at)) is not None:
                 return result
         return [SubCheck("MX connection", "fail", f"{host}: unreachable")]
 
@@ -1317,7 +1329,7 @@ class MtaStsCheck(Check):
         for finding in findings:
             host, separator, detail = finding.detail.partition(": ")
             if separator:
-                details.append(f"**{escape_markdown(host)}**: {detail}")
+                details.append(f"**{cls.escape_markdown(host)}**: {detail}")
             else:
                 details.append(finding.detail)
         if len(details) == 1:
@@ -1369,10 +1381,10 @@ class MtaStsCheck(Check):
             )
         tags = next(
             (
-                parsed
+                record_tags
                 for record in records
                 if record.lower().startswith("v=stsv1")
-                and (parsed := MtaStsRecord.parse(record))
+                and (record_tags := MtaStsRecord.parse(record))
             ),
             None,
         )
@@ -1460,13 +1472,13 @@ class TlsRptCheck(Check):
                 [SubCheck("TLS-RPT record", "fail", "No TLS-RPT record")],
                 detail="No TLS-RPT record.",
             )
-        rua = cls.reporting_address(record)
+        address = cls.reporting_address(record)
         subchecks = (
             SubCheck("TLS-RPT record", "pass", "1 record"),
             SubCheck(
                 "Reporting address",
-                "pass" if rua else "fail",
-                escape_markdown(rua) or "No rua",
+                "pass" if address else "fail",
+                cls.escape_markdown(address) or "No rua",
             ),
             cls.ttl_subcheck(
                 "TLS-RPT TTL", f"_smtp._tls.{name}", dns.rdatatype.TXT, lookup
@@ -1474,7 +1486,7 @@ class TlsRptCheck(Check):
         )
         return cls.result(
             subchecks,
-            detail="Record with rua." if rua else "Record without rua.",
+            detail="Record with rua." if address else "Record without rua.",
         )
 
 
@@ -1515,25 +1527,25 @@ class SecurityPolicyCheck(Check):
         if not value or any(character.isspace() for character in value):
             return False
         try:
-            parsed = urlsplit(value)
+            url_parts = urlsplit(value)
         except ValueError:
             return False
         if https_only:
-            return parsed.scheme == "https" and bool(parsed.netloc)
-        if parsed.scheme in {"http", "https"}:
-            return parsed.scheme == "https" and bool(parsed.netloc)
-        return bool(parsed.scheme)
+            return url_parts.scheme == "https" and bool(url_parts.netloc)
+        if url_parts.scheme in {"http", "https"}:
+            return url_parts.scheme == "https" and bool(url_parts.netloc)
+        return bool(url_parts.scheme)
 
     @staticmethod
     def parse_timestamp(value: str) -> dt.datetime | None:
         """Parse an RFC 3339 timestamp and require an explicit offset."""
         try:
-            parsed = dt.datetime.fromisoformat(value.replace("z", "Z"))
+            parsed_at = dt.datetime.fromisoformat(value.replace("z", "Z"))
         except ValueError:
             return None
-        if parsed.tzinfo is None:
+        if parsed_at.tzinfo is None:
             return None
-        return parsed.astimezone(dt.UTC)
+        return parsed_at.astimezone(dt.UTC)
 
     @classmethod
     def parse_fields(cls, body: bytes) -> dict[str, list[str]] | None:
@@ -1594,17 +1606,19 @@ class SecurityPolicyCheck(Check):
     def match_provider_domain(host: str) -> str | None:
         """Return the provider's primary domain that matches the host."""
         host = host.lower().rstrip(".")
-        provider = match(host)
+        provider = match_provider(host)
         if provider is None:
             return None
         if security_domain := provider.get("security_domain"):
             return security_domain
-        matching = (
+        matching_suffixes = (
             suffix
             for suffix in provider["suffixes"]
             if host == suffix or host.endswith(f".{suffix}")
         )
-        return min(matching, key=lambda suffix: (suffix.count("."), len(suffix)))
+        return min(
+            matching_suffixes, key=lambda suffix: (suffix.count("."), len(suffix))
+        )
 
     @classmethod
     def resolve_apex(cls, host: str, name: str, lookup: Lookup) -> str | None:
@@ -1655,11 +1669,11 @@ class SecurityPolicyCheck(Check):
         label: str,
         hosts: tuple[str, ...],
         problems: Mapping[str, str | None],
-        no_hosts_detail: str,
+        empty_detail: str,
     ) -> SubCheck:
         """Grade one group of hosts by the findings their policy files return."""
         if not hosts:
-            return SubCheck(label, "skip", no_hosts_detail)
+            return SubCheck(label, "skip", empty_detail)
         failures = [(host, problems[host]) for host in hosts if problems[host]]
         if not failures:
             if len(hosts) == 1:
@@ -1683,7 +1697,7 @@ class SecurityPolicyCheck(Check):
             else ()
         )[: cls.MAX_SPF_HOSTS]
         mx_hosts = (
-            () if mx.failed or mx.null else mx.exchanges[: MxCheck.MAX_MX_EXCHANGES]
+            () if mx.failed or mx.is_null else mx.exchanges[: MxCheck.MAX_MX_EXCHANGES]
         )
         spf_apexes = cls.resolve_apexes(spf_hosts, name, lookup)
         mx_apexes = cls.resolve_apexes(mx_hosts, name, lookup)
@@ -1714,7 +1728,7 @@ class SecurityPolicyCheck(Check):
             )
         if mx.failed:
             subchecks.append(SubCheck("MX hosts", "skip", "Lookup failed"))
-        elif mx.null or not mx.exchanges:
+        elif mx.is_null or not mx.exchanges:
             subchecks.append(SubCheck("MX hosts", "skip", "No MX host"))
         else:
             subchecks.append(
@@ -1771,9 +1785,9 @@ class BlocklistsCheck(Check):
         return provider.zone
 
     @staticmethod
-    def resolve_codes(query: str, lookup: Lookup) -> BlocklistAnswer:
+    def resolve_codes(query_name: str, lookup: Lookup) -> BlocklistAnswer:
         """Resolve a blocklist query and classify the answer."""
-        answer = lookup.query(query, dns.rdatatype.A)
+        answer = lookup.query(query_name, dns.rdatatype.A)
         if answer.failed:
             return BlocklistAnswer(failed=True)
         if any(
@@ -1845,7 +1859,7 @@ class BlocklistsCheck(Check):
             )
         address_listed = [*entries for entries, _ in listings]
         address_problems = [*entries for _, entries in listings]
-        queries = len(addresses) * len(cls.ADDRESS_PROVIDERS)
+        query_count = len(addresses) * len(cls.ADDRESS_PROVIDERS)
         if address_listed:
             detail = f"Listed on {', '.join(address_listed)}"
             details.append(f"SPF address {detail.lower()}")
@@ -1860,7 +1874,7 @@ class BlocklistsCheck(Check):
             subchecks.append(
                 SubCheck("SPF address blocklists", "skip", "No SPF address")
             )
-        elif len(address_problems) == queries:
+        elif len(address_problems) == query_count:
             details.append("SPF address blocklist lookup unavailable")
             subchecks.append(
                 SubCheck(
@@ -1883,7 +1897,7 @@ class BlocklistsCheck(Check):
         return cls.result(subchecks, detail=", ".join(details) + ".")
 
 
-CHECKS: tuple[type[Check], ...] = (
+Check.CHECKS = (
     MxCheck,
     SpfCheck,
     DmarcCheck,

@@ -7,7 +7,7 @@ function capitalize(text) {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 }
 
-function axisMax(percent, threshold) {
+function createAxisMax(percent, threshold) {
   return (value) => {
     const highest = Math.max(Number.isFinite(value.max) ? value.max : 0, threshold)
     // A ceiling would round a 0.1 per cent limit up to a whole one.
@@ -15,7 +15,7 @@ function axisMax(percent, threshold) {
   }
 }
 
-function markLine(threshold, diverging) {
+function createMarkLine(threshold, diverging) {
   if (threshold) {
     return {
       silent: true,
@@ -50,7 +50,7 @@ function markLine(threshold, diverging) {
   return null
 }
 
-function buildOption(payload, scale) {
+function createOption(payload, scale) {
   const { rows, series: seriesList, threshold } = payload
   const locale = document.documentElement.lang
   const fullDate = new Intl.DateTimeFormat(locale, {
@@ -73,7 +73,7 @@ function buildOption(payload, scale) {
       : String(scale.diverging ? Math.abs(value) : value)
   }
 
-  const line = markLine(threshold, scale.diverging)
+  const line = createMarkLine(threshold, scale.diverging)
   return {
     grid: { left: 8, right: 16, top: 8, bottom: 8, containLabel: true },
     tooltip: {
@@ -104,7 +104,7 @@ function buildOption(payload, scale) {
           ? { formatter: (value) => `${value}%` }
           : undefined,
       splitNumber: scale.percent ? 4 : undefined,
-      max: threshold ? axisMax(scale.percent, threshold.value) : undefined,
+      max: threshold ? createAxisMax(scale.percent, threshold.value) : undefined,
     },
     series: seriesList.map((series, index) => ({
       name: capitalize(series.label),
@@ -179,7 +179,7 @@ function renderChart(element, payload) {
     color: toRgba(series.color),
   }))
   const chart = echarts.init(element, "relay")
-  chart.setOption(buildOption(payload, scale))
+  chart.setOption(createOption(payload, scale))
   function redraw() {
     chart.resize()
     if (scale.stacked) drawVariation(chart, payload.rows, styles)

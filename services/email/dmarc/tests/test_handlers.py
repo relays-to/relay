@@ -7,10 +7,10 @@ from domains.models import Domain
 from services.email.dmarc.models import DmarcFailureReport, DmarcReport
 from services.email.mta.handlers import process_incoming_message
 from services.email.mta.models import IncomingMessage
-from services.email.mta.tests.conftest import make_dmarc_evaluation, make_raw_email
+from services.email.mta.tests.conftest import create_dmarc_evaluation, create_raw_email
 
 
-class TestProcessIncomingMessageReports:
+class TestCreateReport:
     @pytest.mark.django_db(transaction=True)
     @pytest.mark.parametrize(
         ("local_part", "report_model"),
@@ -19,7 +19,7 @@ class TestProcessIncomingMessageReports:
             (settings.DMARC_RUF_LOCAL_PART, DmarcFailureReport),
         ],
     )
-    async def test_report_recipient__binds_report_to_domain(
+    async def test_create_report__binds_report_to_domain(
         self,
         org,
         local_part,
@@ -34,11 +34,11 @@ class TestProcessIncomingMessageReports:
             result = await process_incoming_message(
                 "external@example.org",
                 f"{local_part}@example.com",
-                make_raw_email(),
+                create_raw_email(),
                 {"ssl_object": None},
                 domain,
                 IncomingMessage.Status.RECEIVED,
-                make_dmarc_evaluation(),
+                create_dmarc_evaluation(),
                 "",
             )
 

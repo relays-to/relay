@@ -8,11 +8,13 @@ from django.utils.http import http_date
 
 from domains.models import Domain, DomainCheck
 
-QUICK_START_FIELDS = ("nameserver", "spf", "dkim_rsa2048")
-SENDING_FIELDS = (*QUICK_START_FIELDS, "dkim_ed25519")
-RECEIVING_FIELDS = ("mx",)
-REPORTING_FIELDS = ("dmarc", "mta_sts", "tls_rpt")
-ALL_CHECK_FIELDS = (*SENDING_FIELDS, *RECEIVING_FIELDS, *REPORTING_FIELDS)
+
+class CheckField:
+    QUICK_START = ("nameserver", "spf", "dkim_rsa2048")
+    SENDING = (*QUICK_START, "dkim_ed25519")
+    RECEIVING = ("mx",)
+    REPORTING = ("dmarc", "mta_sts", "tls_rpt")
+    ALL = (*SENDING, *RECEIVING, *REPORTING)
 
 
 def publish_dns_records(dns_resolver, domain, fields):
@@ -102,7 +104,7 @@ class TestDomainListView:
         assert response.status_code == 200
         domains = list(response.context["domains"])
         assert len(domains) == 2
-        domain_names = {d.name for d in domains}
+        domain_names = {domain.name for domain in domains}
         assert domain_names == {
             "acme.com",
             f"{org.slug}.{settings.MANAGED_SENDER_DOMAIN}",
@@ -188,7 +190,7 @@ class TestDomainListView:
         DomainCheck.objects.filter(name="example.com").update(
             status=DomainCheck.Status.COMPLETE,
             penalty=2,
-            checks=[failing_mx_row()],
+            checks=[create_failing_mx_row()],
         )
 
         response = admin_client.get(f"/org/{org.slug}/email/domains/")
@@ -208,7 +210,7 @@ class TestDomainListView:
         assert "check failed" in response.content.decode()
 
 
-def failing_mx_row():
+def create_failing_mx_row():
     return {
         "key": "mx",
         "label": "MX",
@@ -226,7 +228,7 @@ def failing_mx_row():
     }
 
 
-def make_complete_check(domain, **fields):
+def mark_check_complete(domain, **fields):
     updates = {"status": DomainCheck.Status.COMPLETE, "checks": [], "penalty": 0}
     updates.update(fields)
     DomainCheck.objects.filter(name=domain.name).update(**updates)
@@ -324,7 +326,7 @@ class TestDomainDetailView:
         )
         assert "ETag" in response.headers
 
-    def test_post__updates_mta_sts_mx_hosts(self, admin_client, org):
+    def test_post__updates_mta_sts_mx_hostnames(self, admin_client, org):
         domain = Domain.objects.create(name="example.com", org=org)
 
         response = admin_client.post(
@@ -380,7 +382,7 @@ class TestDomainDetailView:
         url = f"/org/{org.slug}/email/domains/{domain.pk}/"
         etag = admin_client.get(url).headers["ETag"]
 
-        verify_dns(admin_client, org, domain, dns_resolver, ALL_CHECK_FIELDS)
+        verify_dns(admin_client, org, domain, dns_resolver, CheckField.ALL)
 
         response = admin_client.get(url, headers={"If-None-Match": etag})
         assert response.status_code == 200
@@ -395,8 +397,8 @@ class TestDomainDetailView:
         assert 'id="domain-dns-tab-receiving"' in content
         assert 'id="domain-dns-tab-reporting"' in content
         prerequisite = content.split('role="tabpanel"')[0]
-        for ns in response.context["nameservers"]:
-            assert f'value="{ns}."' in prerequisite
+        for nameserver in response.context["nameservers"]:
+            assert f'value="{nameserver}."' in prerequisite
         for mx_hostname in settings.DNS_MX_HOSTNAMES:
             assert f'value="{mx_hostname}."' in content
 
@@ -415,7 +417,7 @@ class TestDomainDetailView:
         self, admin_client, org, dns_resolver
     ):
         domain = Domain.objects.create(name="example.com", org=org)
-        verify_dns(admin_client, org, domain, dns_resolver, ALL_CHECK_FIELDS)
+        verify_dns(admin_client, org, domain, dns_resolver, CheckField.ALL)
 
         response = admin_client.get(f"/org/{org.slug}/email/domains/{domain.pk}/")
         content = response.content.decode()
@@ -438,16 +440,16 @@ class TestDomainDetailView:
         for tab, records in tabs.items():
             for record in records:
                 assert record in tab
-                assert sum(record in other for other in tabs) == 1
+                assert sum(record in other_tab for other_tab in tabs) == 1
 
         prerequisite = content.split('role="tabpanel"')[0]
-        for ns in response.context["nameservers"]:
-            assert f'value="{ns}."' in prerequisite
-            assert sum(f'value="{ns}."' in tab for tab in tabs) == 0
+        for nameserver in response.context["nameservers"]:
+            assert f'value="{nameserver}."' in prerequisite
+            assert sum(f'value="{nameserver}."' in tab for tab in tabs) == 0
 
     def test_get__renders_passing_check_status(self, admin_client, org, dns_resolver):
         domain = Domain.objects.create(name="example.com", org=org)
-        publish_dns_records(dns_resolver, domain, ALL_CHECK_FIELDS)
+        publish_dns_records(dns_resolver, domain, CheckField.ALL)
         admin_client.post(f"/org/{org.slug}/email/domains/{domain.pk}/verify")
 
         response = admin_client.get(f"/org/{org.slug}/email/domains/{domain.pk}/")
@@ -470,7 +472,7 @@ class TestDomainDetailView:
         self, admin_client, org, dns_resolver
     ):
         domain = Domain.objects.create(name="example.com", org=org)
-        publish_dns_records(dns_resolver, domain, ALL_CHECK_FIELDS)
+        publish_dns_records(dns_resolver, domain, CheckField.ALL)
         admin_client.post(f"/org/{org.slug}/email/domains/{domain.pk}/verify")
 
         response = admin_client.get(f"/org/{org.slug}/email/domains/{domain.pk}/")
@@ -513,7 +515,7 @@ class TestDomainDetailView:
         publish_dns_records(
             dns_resolver,
             domain,
-            (*SENDING_FIELDS, *RECEIVING_FIELDS, "dmarc"),
+            (*CheckField.SENDING, *CheckField.RECEIVING, "dmarc"),
         )
         admin_client.post(f"/org/{org.slug}/email/domains/{domain.pk}/verify")
 
@@ -534,7 +536,7 @@ class TestDomainDetailView:
 
     def test_get__renders_the_monitoring_summary(self, admin_client, org):
         domain = Domain.objects.create(name="example.com", org=org)
-        make_complete_check(domain)
+        mark_check_complete(domain)
 
         response = admin_client.get(f"/org/{org.slug}/email/domains/{domain.pk}/")
 
@@ -547,7 +549,7 @@ class TestDomainDetailView:
         self, admin_client, org
     ):
         domain = Domain.objects.create(name="example.com", org=org)
-        make_complete_check(domain, penalty=2, checks=[failing_mx_row()])
+        mark_check_complete(domain, penalty=2, checks=[create_failing_mx_row()])
 
         response = admin_client.get(f"/org/{org.slug}/email/domains/{domain.pk}/")
 
@@ -589,15 +591,15 @@ class TestDomainDetailView:
 
     def test_get__last_modified_follows_the_linked_check(self, admin_client, org):
         domain = Domain.objects.create(name="example.com", org=org)
-        old = timezone.now() - dt.timedelta(days=2)
-        Domain.objects.filter(pk=domain.pk).update(modified_at=old)
+        old_at = timezone.now() - dt.timedelta(days=2)
+        Domain.objects.filter(pk=domain.pk).update(modified_at=old_at)
         DomainCheck.objects.filter(name=domain.name).update(
             status=DomainCheck.Status.COMPLETE
         )
         url = f"/org/{org.slug}/email/domains/{domain.pk}/"
 
         response = admin_client.get(
-            url, headers={"If-Modified-Since": http_date(old.timestamp() + 1)}
+            url, headers={"If-Modified-Since": http_date(old_at.timestamp() + 1)}
         )
 
         assert response.status_code == 200
@@ -605,8 +607,8 @@ class TestDomainDetailView:
     def test_get__not_modified_without_a_monitoring_check(self, admin_client, org):
         domain = Domain.objects.create(name="example.com", org=org)
         DomainCheck.objects.filter(name=domain.name).delete()
-        old = timezone.now() - dt.timedelta(days=2)
-        Domain.objects.filter(pk=domain.pk).update(modified_at=old)
+        old_at = timezone.now() - dt.timedelta(days=2)
+        Domain.objects.filter(pk=domain.pk).update(modified_at=old_at)
         url = f"/org/{org.slug}/email/domains/{domain.pk}/"
 
         response = admin_client.get(
@@ -618,13 +620,13 @@ class TestDomainDetailView:
 
 @pytest.mark.django_db
 class TestDomainZoneFileView:
-    def zone_url(self, org, domain, group):
+    def get_zone_url(self, org, domain, group):
         return f"/org/{org.slug}/email/domains/{domain.pk}/zonefile/{group}"
 
     def test_get__requires_login(self, client, org):
         domain = Domain.objects.create(name="example.com", org=org)
 
-        response = client.get(self.zone_url(org, domain, "sending"))
+        response = client.get(self.get_zone_url(org, domain, "sending"))
 
         assert response.status_code == 302
         assert "/account/login" in response.url
@@ -632,7 +634,7 @@ class TestDomainZoneFileView:
     def test_get__downloads_the_sending_zone_file(self, admin_client, org):
         domain = Domain.objects.create(name="example.com", org=org)
 
-        response = admin_client.get(self.zone_url(org, domain, "sending"))
+        response = admin_client.get(self.get_zone_url(org, domain, "sending"))
 
         assert response.status_code == 200
         assert response["Content-Type"] == "text/plain; charset=utf-8"
@@ -652,16 +654,16 @@ class TestDomainZoneFileView:
     def test_get__delegation_zone_file_lists_the_nameservers(self, admin_client, org):
         domain = Domain.objects.create(name="example.com", org=org)
 
-        response = admin_client.get(self.zone_url(org, domain, "delegation"))
+        response = admin_client.get(self.get_zone_url(org, domain, "delegation"))
 
         content = response.content.decode()
         assert "mail.relay 3600 IN NS " in content
         assert content.count("mail.relay 3600 IN NS ") == 2
 
-    def test_get__receiving_zone_file_lists_the_mx_hosts(self, admin_client, org):
+    def test_get__receiving_zone_file_lists_the_mx_hostnames(self, admin_client, org):
         domain = Domain.objects.create(name="example.com", org=org)
 
-        response = admin_client.get(self.zone_url(org, domain, "receiving"))
+        response = admin_client.get(self.get_zone_url(org, domain, "receiving"))
 
         content = response.content.decode()
         for hostname in settings.DNS_MX_HOSTNAMES:
@@ -670,7 +672,7 @@ class TestDomainZoneFileView:
     def test_get__reporting_zone_file_lists_the_records(self, admin_client, org):
         domain = Domain.objects.create(name="example.com", org=org)
 
-        response = admin_client.get(self.zone_url(org, domain, "reporting"))
+        response = admin_client.get(self.get_zone_url(org, domain, "reporting"))
 
         content = response.content.decode()
         assert f'_dmarc 3600 IN TXT "{domain.dmarc_record}"' in content
@@ -687,7 +689,7 @@ class TestDomainZoneFileView:
 
         for group in ("delegation", "sending", "receiving", "reporting"):
             content = admin_client.get(
-                self.zone_url(org, domain, group)
+                self.get_zone_url(org, domain, group)
             ).content.decode()
 
             assert "$TTL 3600" in content
@@ -702,21 +704,21 @@ class TestDomainZoneFileView:
     def test_get__not_found_for_unknown_group(self, admin_client, org):
         domain = Domain.objects.create(name="example.com", org=org)
 
-        response = admin_client.get(self.zone_url(org, domain, "other"))
+        response = admin_client.get(self.get_zone_url(org, domain, "other"))
 
         assert response.status_code == 404
 
     def test_get__not_found_for_other_org(self, admin_client, org, write_org):
         domain = Domain.objects.create(name="other.com", org=write_org)
 
-        response = admin_client.get(self.zone_url(org, domain, "sending"))
+        response = admin_client.get(self.get_zone_url(org, domain, "sending"))
 
         assert response.status_code == 404
 
     def test_get__not_found_for_managed_domain(self, admin_client, org):
         domain = Domain.objects.get(org=org, is_managed=True)
 
-        response = admin_client.get(self.zone_url(org, domain, "sending"))
+        response = admin_client.get(self.get_zone_url(org, domain, "sending"))
 
         assert response.status_code == 404
 
@@ -725,7 +727,7 @@ class TestDomainZoneFileView:
 class TestDomainVerifyView:
     def test_post__redirects_to_detail(self, admin_client, org, dns_resolver):
         domain = Domain.objects.create(name="example.com", org=org)
-        publish_dns_records(dns_resolver, domain, ALL_CHECK_FIELDS)
+        publish_dns_records(dns_resolver, domain, CheckField.ALL)
 
         response = admin_client.post(
             f"/org/{org.slug}/email/domains/{domain.pk}/verify"
@@ -761,7 +763,7 @@ class TestDomainVerifyView:
             org,
             domain,
             dns_resolver,
-            QUICK_START_FIELDS,
+            CheckField.QUICK_START,
         ) == [
             ("error", "sending verification failed: 1 of 3 checks are still failing.")
         ]
@@ -776,7 +778,7 @@ class TestDomainVerifyView:
             org,
             domain,
             dns_resolver,
-            SENDING_FIELDS,
+            CheckField.SENDING,
         ) == [("info", "receiving verification is not set up yet.")]
 
     def test_post__receiving_published_reports_reporting_not_set_up(
@@ -789,7 +791,7 @@ class TestDomainVerifyView:
             org,
             domain,
             dns_resolver,
-            (*SENDING_FIELDS, *RECEIVING_FIELDS),
+            (*CheckField.SENDING, *CheckField.RECEIVING),
         ) == [("info", "reporting verification is not set up yet.")]
 
     def test_post__reporting_nearly_ready_reports_failing_count(
@@ -802,7 +804,7 @@ class TestDomainVerifyView:
             org,
             domain,
             dns_resolver,
-            (*SENDING_FIELDS, *RECEIVING_FIELDS, "dmarc", "mta_sts"),
+            (*CheckField.SENDING, *CheckField.RECEIVING, "dmarc", "mta_sts"),
         ) == [
             (
                 "error",
@@ -820,7 +822,7 @@ class TestDomainVerifyView:
             org,
             domain,
             dns_resolver,
-            (*SENDING_FIELDS, *REPORTING_FIELDS),
+            (*CheckField.SENDING, *CheckField.REPORTING),
         ) == [("info", "receiving verification is not set up yet.")]
 
     def test_post__every_check_passes_reports_success(
@@ -833,7 +835,7 @@ class TestDomainVerifyView:
             org,
             domain,
             dns_resolver,
-            ALL_CHECK_FIELDS,
+            CheckField.ALL,
         ) == [("success", "Verification passed: every check passes.")]
 
     def test_post__not_found_for_other_org(self, admin_client, org, write_org):
@@ -864,7 +866,7 @@ class TestDomainDeleteView:
         assert response.status_code == 302
         assert not Domain.objects.filter(pk=domain.pk).exists()
 
-    def test_post__does_not_delete_managed_domain(self, admin_client, org):
+    def test_post__not_found_for_managed_domain(self, admin_client, org):
         domain = Domain.objects.get(org=org, is_managed=True)
         response = admin_client.post(
             f"/org/{org.slug}/email/domains/{domain.pk}/delete"
@@ -888,7 +890,7 @@ class TestMtaStsPolicyView:
         assert f"mx: {settings.DNS_MX_HOSTNAMES[0]}" in body
         assert "max_age:" in body
 
-    def test_get__serves_explicit_mx_hosts(self, client, org):
+    def test_get__serves_explicit_mx_hostnames(self, client, org):
         Domain.objects.create(
             name="example.com",
             org=org,
@@ -976,8 +978,7 @@ class TestMtaStsAuthorizeView:
 
     @pytest.mark.django_db
     def test_get__forbidden_for_non_managed_platform_subdomain(self, client, org):
-        # The row models a legacy claim that bypassed name validation, the
-        # state the gate exists for.
+        # The legacy row bypassed name validation, the state the gate exists for.
         Domain.objects.bulk_create([Domain(name="foo.localhost", org=org)])
         response = client.get(
             "/internal/mta-sts/authorize/", {"domain": "mta-sts.foo.localhost"}

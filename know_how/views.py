@@ -3,10 +3,10 @@ from django.http import HttpResponse
 from django.template import loader
 from django.utils.translation import gettext_lazy as _
 
-from abstract.utils import md_2_html
+from abstract.markdown import render_markdown
 from abstract.views import MarkdownArticleDetailView, MarkdownListView
 
-from .content import LICENSE_MARKDOWN, LICENSE_YAML, KnowHowContent
+from .content import KnowHowContent
 
 
 class KnowHowListView(MarkdownListView):
@@ -18,7 +18,7 @@ class KnowHowListView(MarkdownListView):
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(**kwargs) | {
-            "license": md_2_html(LICENSE_MARKDOWN),
+            "license": render_markdown(KnowHowContent.LICENSE_MARKDOWN),
         }
 
 
@@ -30,7 +30,7 @@ class KnowHowDetailView(MarkdownArticleDetailView):
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(**kwargs) | {
-            "license": md_2_html(LICENSE_MARKDOWN),
+            "license": render_markdown(KnowHowContent.LICENSE_MARKDOWN),
         }
 
     def render_markdown(self, request, **kwargs):
@@ -40,7 +40,7 @@ class KnowHowDetailView(MarkdownArticleDetailView):
             context=context, request=request
         )
         metadata, content = frontmatter.parse(markdown_text)
-        metadata["license"] = LICENSE_YAML
+        metadata["license"] = KnowHowContent.LICENSE_YAML
         return HttpResponse(
             frontmatter.dumps(frontmatter.Post(content, **metadata)),
             content_type="text/markdown; charset=utf-8",

@@ -10,7 +10,12 @@ from django_letter.exceptions import InvalidUserError
 from accounts.models import Membership, Organization
 
 from .emails import EMAIL_BY_STAGE
-from .onboarding import SEND_OFFSETS, OnboardingStage, get_onboarding_state, send_time
+from .onboarding import (
+    SEND_OFFSETS,
+    OnboardingStage,
+    calculate_send_time,
+    get_onboarding_state,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -23,11 +28,11 @@ def schedule_onboarding_emails(org_pk, from_now=False):
     except Organization.DoesNotExist:
         logger.info("Dropped the onboarding sequence for a missing organization")
     else:
-        start = timezone.now() if from_now else org.created_at
+        start_at = timezone.now() if from_now else org.created_at
         for stage, offset in SEND_OFFSETS.items():
-            send_onboarding_email.using(run_after=send_time(start, offset)).enqueue(
-                org_pk=org.pk, stage=stage
-            )
+            send_onboarding_email.using(
+                run_after=calculate_send_time(start_at, offset)
+            ).enqueue(org_pk=org.pk, stage=stage)
 
 
 @task(queue_name=DEFAULT_TASK_QUEUE_NAME)

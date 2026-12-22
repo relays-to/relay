@@ -59,7 +59,7 @@ EMPTY_XML = b"""<?xml version="1.0"?>
 </feedback>"""
 
 
-def make_aggregate_email(xml_bytes):
+def create_aggregate_email(xml_bytes):
     """Return a raw email carrying a gzipped DMARC aggregate report."""
     message = EmailMessage()
     message["From"] = "reporter@example.com"
@@ -75,7 +75,7 @@ def make_aggregate_email(xml_bytes):
     return message.as_bytes()
 
 
-def make_arf_email():
+def create_arf_email():
     """Return a raw ARF email carrying a DMARC forensic report."""
     message = EmailMessage()
     message["From"] = "reporter@example.com"
@@ -99,7 +99,7 @@ def make_arf_email():
     return message.as_bytes()
 
 
-def make_plain_email():
+def create_plain_email():
     """Return a raw email that carries no report content."""
     message = EmailMessage()
     message["From"] = "reporter@example.com"
@@ -109,7 +109,7 @@ def make_plain_email():
     return message.as_bytes()
 
 
-def make_stored_report(model, org, raw_bytes, **fields):
+def create_stored_report(model, org, raw_bytes, **fields):
     """Store a received report row with the given raw body."""
     report = model(
         org=org,
@@ -129,8 +129,8 @@ def make_stored_report(model, org, raw_bytes, **fields):
 @pytest.mark.django_db
 class TestParseDmarcReport:
     def test_parse_dmarc_report__stores_metadata_and_records(self, org):
-        report = make_stored_report(
-            DmarcReport, org, make_aggregate_email(SAMPLE_XML), report_id=""
+        report = create_stored_report(
+            DmarcReport, org, create_aggregate_email(SAMPLE_XML), report_id=""
         )
 
         parse_dmarc_report.func(report_pk=str(report.pk))
@@ -146,8 +146,8 @@ class TestParseDmarcReport:
         assert record.disposition == "none"
 
     def test_parse_dmarc_report__stores_metadata_without_records(self, org):
-        report = make_stored_report(
-            DmarcReport, org, make_aggregate_email(EMPTY_XML), report_id=""
+        report = create_stored_report(
+            DmarcReport, org, create_aggregate_email(EMPTY_XML), report_id=""
         )
 
         parse_dmarc_report.func(report_pk=str(report.pk))
@@ -158,10 +158,10 @@ class TestParseDmarcReport:
         assert not DmarcRecord.objects.filter(report=report).exists()
 
     def test_parse_dmarc_report__skips_records_without_source_ip(self, org):
-        report = make_stored_report(
+        report = create_stored_report(
             DmarcReport,
             org,
-            make_aggregate_email(
+            create_aggregate_email(
                 SAMPLE_XML.replace(
                     b"</feedback>", b"<record><row /></record></feedback>"
                 )
@@ -176,8 +176,8 @@ class TestParseDmarcReport:
         assert records.get().source_ip_address == "192.168.1.1"
 
     def test_parse_dmarc_report__logs_malformed_xml(self, org, caplog):
-        report = make_stored_report(
-            DmarcReport, org, make_aggregate_email(b"<feedback>"), report_id=""
+        report = create_stored_report(
+            DmarcReport, org, create_aggregate_email(b"<feedback>"), report_id=""
         )
 
         with caplog.at_level(logging.WARNING):
@@ -190,7 +190,9 @@ class TestParseDmarcReport:
         assert not DmarcRecord.objects.filter(report=report).exists()
 
     def test_parse_dmarc_report__logs_missing_attachment(self, org, caplog):
-        report = make_stored_report(DmarcReport, org, make_plain_email(), report_id="")
+        report = create_stored_report(
+            DmarcReport, org, create_plain_email(), report_id=""
+        )
 
         with caplog.at_level(logging.WARNING):
             parse_dmarc_report.func(report_pk=str(report.pk))
@@ -204,7 +206,7 @@ class TestParseDmarcReport:
 @pytest.mark.django_db
 class TestParseDmarcFailureReport:
     def test_parse_dmarc_failure_report__stores_the_parsed_fields(self, org):
-        report = make_stored_report(DmarcFailureReport, org, make_arf_email())
+        report = create_stored_report(DmarcFailureReport, org, create_arf_email())
 
         parse_dmarc_failure_report.func(report_pk=str(report.pk))
 
@@ -216,7 +218,7 @@ class TestParseDmarcFailureReport:
         assert "From: sender@example.com" in report.original_headers
 
     def test_parse_dmarc_failure_report__logs_missing_arf_content(self, org, caplog):
-        report = make_stored_report(DmarcFailureReport, org, make_plain_email())
+        report = create_stored_report(DmarcFailureReport, org, create_plain_email())
 
         with caplog.at_level(logging.WARNING):
             parse_dmarc_failure_report.func(report_pk=str(report.pk))

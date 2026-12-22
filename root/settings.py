@@ -71,7 +71,7 @@ ALLOWED_HOSTS = [
 USE_X_FORWARDED_HOST = True
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
-# Probes keep speaking plain HTTP; HSTS covers every subdomain.
+# Probes keep speaking plain HTTP. HSTS covers every subdomain.
 SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=not (DEBUG or TEST))
 SESSION_COOKIE_SECURE = env.bool("SESSION_COOKIE_SECURE", default=not (DEBUG or TEST))
 CSRF_COOKIE_SECURE = env.bool("CSRF_COOKIE_SECURE", default=not (DEBUG or TEST))
@@ -95,13 +95,13 @@ INTERNAL_IPS = ["127.0.0.1"]
 def show_debug_toolbar(request):
     # Headless browsers (e.g. Playwright MCP) get clean pages without the
     # toolbar markup, so screenshots show the UI as users see it.
-    agent = request.META.get("HTTP_USER_AGENT", "").lower()
+    user_agent = request.META.get("HTTP_USER_AGENT", "").lower()
     return (
         DEBUG
         and request.META.get("REMOTE_ADDR") in INTERNAL_IPS
-        and "headless" not in agent
-        and "playwright" not in agent
-        and "puppeteer" not in agent
+        and "headless" not in user_agent
+        and "playwright" not in user_agent
+        and "puppeteer" not in user_agent
     )
 
 
@@ -142,11 +142,11 @@ SECURE_CSP = {
 }
 
 if SENTRY_DSN:
-    dsn = urlsplit(SENTRY_DSN)
-    origin = f"{dsn.scheme}://{dsn.netloc.rpartition('@')[2]}"
+    dsn_parts = urlsplit(SENTRY_DSN)
+    origin = f"{dsn_parts.scheme}://{dsn_parts.netloc.rpartition('@')[2]}"
     SECURE_CSP["connect-src"].append(origin)
     SECURE_CSP["report-uri"] = [
-        f"{origin}/api{dsn.path}/security/?sentry_key={dsn.username}"
+        f"{origin}/api{dsn_parts.path}/security/?sentry_key={dsn_parts.username}"
     ]
 
 # Application definition
@@ -267,7 +267,7 @@ TEMPLATES = [
                 "django.template.context_processors.i18n",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
-                "root.context_processors.settings_context",
+                "root.context_processors.expose_settings",
                 "services.email.dashboard.context_processors.onboarding_context",
             ],
             "debug": DEBUG or TEST,
@@ -403,7 +403,7 @@ DNS_MX_HOSTNAMES = env.list(
 DNS_SMTP_IPS = env.list("DNS_SMTP_IPS", default=["127.0.0.1"])
 # Cluster DNS answers in-addr.arpa for its own addresses with in-cluster names.
 DNS_PUBLIC_RESOLVERS = env.list("DNS_PUBLIC_RESOLVERS", default=["1.1.1.1", "9.9.9.9"])
-# Egress pool for the worker's outgoing SMTP; empty sends from the primary IP.
+# Egress pool for the worker's outgoing SMTP. Empty sends from the primary IP.
 SMTP_SOURCE_IPS = env.list("SMTP_SOURCE_IPS", default=[])
 SMTP_PUBLIC_HOSTNAME = f"smtp.{PLATFORM_DOMAIN}"
 DNS_DKIM_IDENTIFIER = env("DNS_DKIM_IDENTIFIER", default="relay")
@@ -421,7 +421,7 @@ MX_TLS_CERT_PATH = env.list("MX_TLS_CERT_PATH", default=[])
 MX_TLS_KEY_PATH = env.list("MX_TLS_KEY_PATH", default=[])
 
 # Timeout in seconds for reading the PROXY protocol header. None disables
-# the expectation; a positive value is required where enabled.
+# the expectation. A positive value is required where enabled.
 proxy_protocol_timeout_secs = env.float("PROXY_PROTOCOL_TIMEOUT", default=None)
 PROXY_PROTOCOL_TIMEOUT = (
     dt.timedelta(seconds=proxy_protocol_timeout_secs)
@@ -429,9 +429,11 @@ PROXY_PROTOCOL_TIMEOUT = (
     else None
 )
 
-rspamd_url = env.url("RSPAMD_URL", default="http://rspamd:11334")
-RSPAMD_PASSWORD = rspamd_url.password or ""
-RSPAMD_URL = rspamd_url._replace(netloc=rspamd_url.netloc.rpartition("@")[2]).geturl()
+parsed_rspamd_url = env.url("RSPAMD_URL", default="http://rspamd:11334")
+RSPAMD_PASSWORD = parsed_rspamd_url.password or ""
+RSPAMD_URL = parsed_rspamd_url._replace(
+    netloc=parsed_rspamd_url.netloc.rpartition("@")[2]
+).geturl()
 RSPAMD_REJECT_SCORE = env.float("RSPAMD_REJECT_SCORE", default=15.0)
 RSPAMD_HOLD_SCORE = env.float("RSPAMD_HOLD_SCORE", default=6.0)
 
@@ -486,7 +488,7 @@ IDP_OIDC_ACCESS_TOKEN_EXPIRES_IN = 900
 IDP_OIDC_DCR_ENABLED = True
 IDP_OIDC_DCR_REQUIRES_INITIAL_ACCESS_TOKEN = False
 
-# Absent in the build, CI and pods that never mint a token; parse early when set.
+# Absent in the build, CI and pods that never mint a token. Parse early when set.
 IDP_OIDC_PRIVATE_KEY = env("MCP_OIDC_PRIVATE_KEY", default="")
 if IDP_OIDC_PRIVATE_KEY:
     serialization.load_pem_private_key(IDP_OIDC_PRIVATE_KEY.encode(), password=None)
@@ -496,19 +498,19 @@ elif DEBUG or TEST:
 
 # An empty EMAIL_URL means unset: a deployment can pass it through with no value.
 if email_url := env("EMAIL_URL", default=""):
-    _email = env.email_url_config(email_url)
-    _mailer = {
-        "BACKEND": _email["EMAIL_BACKEND"],
+    email_config = env.email_url_config(email_url)
+    mailer = {
+        "BACKEND": email_config["EMAIL_BACKEND"],
         "OPTIONS": {
             key: value
             for key, value in {
-                "host": _email["EMAIL_HOST"],
-                "port": _email["EMAIL_PORT"],
-                "username": _email["EMAIL_HOST_USER"],
-                "password": _email["EMAIL_HOST_PASSWORD"],
-                "use_tls": _email.get("EMAIL_USE_TLS"),
-                "use_ssl": _email.get("EMAIL_USE_SSL"),
-                "file_path": _email["EMAIL_FILE_PATH"],
+                "host": email_config["EMAIL_HOST"],
+                "port": email_config["EMAIL_PORT"],
+                "username": email_config["EMAIL_HOST_USER"],
+                "password": email_config["EMAIL_HOST_PASSWORD"],
+                "use_tls": email_config.get("EMAIL_USE_TLS"),
+                "use_ssl": email_config.get("EMAIL_USE_SSL"),
+                "file_path": email_config["EMAIL_FILE_PATH"],
             }.items()
             if value
         },
@@ -516,11 +518,11 @@ if email_url := env("EMAIL_URL", default=""):
 else:
     # Prints the plain-text body alone, see
     # https://github.com/codingjoe/django-letter#readme
-    _mailer = {
+    mailer = {
         "BACKEND": "django_letter.backends.ConsoleEmailBackend",
         "OPTIONS": {},
     }
-MAILERS = {"default": _mailer}
+MAILERS = {"default": mailer}
 DEFAULT_FROM_EMAIL = f"relay <noreply@{PLATFORM_DOMAIN}>"
 
 
@@ -573,7 +575,7 @@ AUTHENTICATION_BACKENDS = (
 
 SOCIALACCOUNT_ONLY = True
 SOCIALACCOUNT_ADAPTER = "accounts.adapters.RelaySocialAccountAdapter"
-# Link a verified GitHub address into its relay account; no signup view is mounted.
+# Link a verified GitHub address into its relay account. No signup view is mounted.
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
 SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
 SOCIALACCOUNT_PROVIDERS = {

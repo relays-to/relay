@@ -10,7 +10,7 @@ from django.core.validators import RegexValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from abstract.email_utils import MissingAttachmentError, ReportAttachment
+from abstract.email_message import MissingAttachmentError, ReportAttachment
 from abstract.hostnames import is_relay_address
 from abstract.models import TimeStamped, Timing
 from accounts.models import OrganizationOwned
@@ -156,15 +156,15 @@ class Webhook(OrganizationOwned):
             return ""
         return f"MX {self.domain.name} → {self.domain.sender_domain}"
 
-    def matches(self, rcpt_to) -> bool:
-        return fnmatch(rcpt_to.lower(), self.address_pattern.lower())
+    def matches(self, recipient) -> bool:
+        return fnmatch(recipient.lower(), self.address_pattern.lower())
 
     @property
     def signing_secret(self) -> str:
         return keystore.decrypt(self.encrypted_signing_secret)
 
-    def sign(self, msg_id: str, timestamp: int, payload: bytes) -> str:
-        signed_content = f"{msg_id}.{timestamp}.".encode() + payload
+    def sign(self, message_id: str, timestamp: int, payload: bytes) -> str:
+        signed_content = f"{message_id}.{timestamp}.".encode() + payload
         secret = base64.b64decode(
             self.signing_secret.removeprefix(WEBHOOK_SECRET_PREFIX), validate=True
         )
@@ -172,14 +172,13 @@ class Webhook(OrganizationOwned):
         return f"v1,{base64.b64encode(signature).decode()}"
 
 
-TIMELINE_COLORS = {
-    "sent": "var(--color-chart-green)",
-    "failed": "var(--color-chart-red)",
-}
-
-
 class WebhookDelivery(Timing):
     """Track one webhook POST attempt and its outcome."""
+
+    TIMELINE_COLORS = {
+        "sent": "var(--color-chart-green)",
+        "failed": "var(--color-chart-red)",
+    }
 
     class Status(models.TextChoices):
         SENT = "sent", _("sent")
@@ -228,7 +227,7 @@ class WebhookDelivery(Timing):
     def event(self) -> dict:
         return {
             "name": self.label,
-            "color": TIMELINE_COLORS[self.status],
+            "color": self.TIMELINE_COLORS[self.status],
             "start": int(self.started_at.timestamp() * 1000),
             "end": int(self.finished_at.timestamp() * 1000),
             "ips": "",
@@ -314,18 +313,18 @@ class TlsReport(IncomingMessage):
         """
         Return a TlsReport instance and TlsFailure list parsed from a raw email.
 
-        Raises `ValueError` if no JSON attachment is found.
+        Raises `MissingAttachmentError` if no JSON attachment is found.
         """
         data = next(ReportAttachment.iterate_from(raw_bytes), None)
         if data is None:
             raise MissingAttachmentError
-        meta, policies = parse_tls_report(data)
+        metadata, policies = parse_tls_report(data)
         report = cls(
-            reporting_org=meta["reporting_org"],
-            reporting_email=meta["reporting_email"],
-            report_id=meta["report_id"],
-            begin_at=meta["begin_at"],
-            end_at=meta["end_at"],
+            reporting_org=metadata["reporting_org"],
+            reporting_email=metadata["reporting_email"],
+            report_id=metadata["report_id"],
+            begin_at=metadata["begin_at"],
+            end_at=metadata["end_at"],
         )
         failures = []
         total_successful = 0

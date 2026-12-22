@@ -19,16 +19,16 @@ QUnit.test("update the volume and price", async (assert) => {
   `
   await import("#js/start.js")
 
-  const slider = document.getElementById("price-slider")
-  const volume = document.getElementById("price-volume")
-  const amount = document.getElementById("price-amount")
+  const priceSlider = document.getElementById("price-slider")
+  const priceVolume = document.getElementById("price-volume")
+  const priceAmount = document.getElementById("price-amount")
 
-  assert.strictEqual(volume.textContent, "3,000")
-  assert.strictEqual(amount.getAttribute("amount"), "200")
+  assert.strictEqual(priceVolume.textContent, "3,000")
+  assert.strictEqual(priceAmount.getAttribute("amount"), "200")
 
-  slider.value = "5000"
-  slider.dispatchEvent(new Event("input"))
+  priceSlider.value = "5000"
+  priceSlider.dispatchEvent(new Event("input"))
 
-  assert.strictEqual(volume.textContent, "5,000")
-  assert.strictEqual(amount.getAttribute("amount"), "400")
+  assert.strictEqual(priceVolume.textContent, "5,000")
+  assert.strictEqual(priceAmount.getAttribute("amount"), "400")
 })

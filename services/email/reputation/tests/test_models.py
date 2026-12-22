@@ -12,11 +12,11 @@ from services.email.reputation.parser import NoArfFeedbackError
 
 class TestFblReport:
     def test_parse_from_email__returns_fbl_report(self):
-        msg = EmailMessage()
-        msg["Subject"] = "FBL Report"
-        msg["From"] = "feedback@gmail.com"
-        msg.set_content("Complaint")
-        msg.add_attachment(
+        message = EmailMessage()
+        message["Subject"] = "FBL Report"
+        message["From"] = "feedback@gmail.com"
+        message.set_content("Complaint")
+        message.add_attachment(
             b"Feedback-Type: abuse\n"
             b"User-Agent: Gmail/FBL\n"
             b"Version: 1\n"
@@ -26,17 +26,17 @@ class TestFblReport:
             maintype="message",
             subtype="feedback-report",
         )
-        report = FblReport.parse_from_email(msg.as_bytes())
+        report = FblReport.parse_from_email(message.as_bytes())
         assert report.feedback_type == "abuse"
         assert report.user_agent == "Gmail/FBL"
         assert report.original_mail_from == "sender@acme.com"
 
     def test_parse_from_email__raises_on_no_feedback(self):
-        msg = EmailMessage()
-        msg["Subject"] = "Not a report"
-        msg.set_content("Regular email")
+        message = EmailMessage()
+        message["Subject"] = "Not a report"
+        message.set_content("Regular email")
         with pytest.raises(NoArfFeedbackError):
-            FblReport.parse_from_email(msg.as_bytes())
+            FblReport.parse_from_email(message.as_bytes())
 
     def test_status_badge_variant__is_destructive(self):
         report = FblReport()
@@ -63,7 +63,7 @@ class TestFblReport:
             org=org,
             domain=domain,
             message=message,
-            complained_message=self.make_outgoing_message(org, domain=domain),
+            complained_message=self.create_outgoing_message(org, domain=domain),
             reporting_org="gmail",
         )
         assert report.get_absolute_url() == reverse(
@@ -71,7 +71,7 @@ class TestFblReport:
             kwargs={"org_slug": org.slug, "pk": report.pk},
         )
 
-    def make_outgoing_message(self, org, **kwargs):
+    def create_outgoing_message(self, org, **kwargs):
         defaults = {
             "org": org,
             "mail_from": "sender@acme.com",
@@ -138,7 +138,7 @@ class TestFblReport:
             status=IncomingMessage.Status.RECEIVED,
         )
 
-        complained_message = self.make_outgoing_message(org, domain=domain)
+        complained_message = self.create_outgoing_message(org, domain=domain)
 
         report = FblReport.create_for_incoming(message, complained_message)
 

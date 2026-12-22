@@ -10,6 +10,6 @@ EXPOSED_SETTINGS = (
 )
 
 
-def settings_context(request):
+def expose_settings(request):
     """Expose allow-listed settings to templates under their own names."""
     return {name: getattr(settings, name) for name in EXPOSED_SETTINGS}

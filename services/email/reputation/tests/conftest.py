@@ -1,7 +1,7 @@
 from services.email.reputation.evaluation import ReputationSummary
 
 
-def make_stats(**overrides):
+def create_stats(**overrides):
     """Return a clean window, with the given fields overridden."""
     return (
         ReputationSummary(

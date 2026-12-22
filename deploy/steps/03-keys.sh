@@ -7,9 +7,9 @@
 
 set -euo pipefail
 
-STEPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STEPS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../config.sh
-source "$(dirname "$STEPS_DIR")/config.sh"
+source "$(dirname "$STEPS_DIRECTORY")/config.sh"
 
 SECRETS_FILE="$TALOS_DIR/secrets.yaml"
 CONTROLPLANE_FILE="$TALOS_DIR/controlplane.yaml"

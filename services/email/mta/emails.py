@@ -7,7 +7,7 @@ from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 from django_letter import TemplateEmail
 
-from abstract.email_utils import decode_header_value
+from abstract.email_message import decode_header_value
 from accounts.models import Organization
 
 from .models import IncomingMessage

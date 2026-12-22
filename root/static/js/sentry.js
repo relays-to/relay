@@ -6,7 +6,7 @@ function readMetaContent(name) {
   return document.querySelector(`meta[name="${name}"]`)?.content
 }
 
-const client = Sentry.init({
+const sentryClient = Sentry.init({
   dsn: readMetaContent("sentry-dsn"),
   environment: readMetaContent("sentry-environment"),
   release: readMetaContent("sentry-release") || undefined,
@@ -30,11 +30,11 @@ const client = Sentry.init({
   ],
 })
 
-client?.on("beforeSendFeedback", ({ contexts }) => {
+sentryClient?.on("beforeSendFeedback", ({ contexts }) => {
   contexts.feedback.url = contexts.feedback.url?.replace(/[?#].*$/, "")
 })
 
-client?.on("beforeSendSession", (session) => {
+sentryClient?.on("beforeSendSession", (session) => {
   delete session.did
 })
 

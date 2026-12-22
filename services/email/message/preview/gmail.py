@@ -1,6 +1,6 @@
 from .. import styles
 
-PSEUDOS = (
+PSEUDO_SELECTORS = (
     r"::?(?:active|checked|default|first-child|first-of-type|focus|focus-visible"
     r"|focus-within|has|lang|last-child|last-of-type|link|not|nth-child"
     r"|nth-last-child|nth-last-of-type|nth-of-type|only-child|only-of-type"
@@ -145,6 +145,6 @@ RESTRICTIONS = styles.Restrictions(
         r"\bhover\b",
         r"-webkit-device-pixel-ratio",
     ),
-    selectors=(PSEUDOS,),
+    selectors=(PSEUDO_SELECTORS,),
     custom_properties=True,
 )

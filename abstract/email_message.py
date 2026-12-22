@@ -55,7 +55,7 @@ def decode_header_value(value: str | Header) -> str:
     try:
         chunks = decode_header(text)
     except HeaderParseError:
-        # Malformed encoded-word; keep the raw value.
+        # Malformed encoded-word, keep the raw value.
         chunks = [(str(text), None)]
     parts = []
     for data, charset in chunks:
@@ -70,7 +70,7 @@ def decode_header_value(value: str | Header) -> str:
             parts.append(data.decode("utf-8", "replace"))
     text = "".join(parts)
     if not text and value:
-        # Undecodable payload decodes to nothing; keep the raw value.
+        # Undecodable payload decodes to nothing, keep the raw value.
         text = str(value)
     try:
         text.encode("utf-8")
@@ -96,10 +96,9 @@ def decode_payload(payload: bytes, charset: str | None) -> str:
 def extract_part_text(part):
     """Extract text content from a MIME part, including sub-messages and base64 data."""
     if part.is_multipart():
-        for sub in part.get_payload():
-            if payload := sub.get_payload(decode=True):
-                # Python's email parser may return base64 bytes when CTE is set
-                # but the sub-message structure doesn't honor it
+        for sub_part in part.get_payload():
+            if payload := sub_part.get_payload(decode=True):
+                # The parser may return base64 bytes when content-transfer-encoding is set but the sub-message ignores it.
                 try:
                     stripped = bytes(payload).strip()
                     decoded = base64.b64decode(stripped)
@@ -184,9 +183,9 @@ class ReportAttachment:
                         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
                             if entry := next(
                                 (
-                                    info
-                                    for info in archive.infolist()
-                                    if not info.is_dir()
+                                    member
+                                    for member in archive.infolist()
+                                    if not member.is_dir()
                                 ),
                                 None,
                             ):

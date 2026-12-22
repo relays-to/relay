@@ -36,65 +36,67 @@ class OpenGraphImage:
     PADDING_PX: typing.ClassVar[int] = 96
     HEADER_BASELINE_PX: typing.ClassVar[int] = 150
 
-    def font(self, name: str, size: int) -> ImageFont.FreeTypeFont:
-        return ImageFont.truetype(str(self.FONTS_DIR / name), size)
+    def font(self, filename: str, size_px: int) -> ImageFont.FreeTypeFont:
+        return ImageFont.truetype(str(self.FONTS_DIR / filename), size_px)
 
     def draw_ink_left(
         self,
         image: Image.Image,
-        x: float,
-        baseline: float,
+        x_px: float,
+        baseline_px: float,
         text: str,
         font: ImageFont.FreeTypeFont,
         fill: tuple[int, ...],
     ) -> float:
-        """Composite text with its leftmost ink on `x` and return its right edge."""
+        """Composite text with its leftmost ink on `x_px` and return its right edge."""
         layer = Image.new("RGBA", (self.WIDTH_PX, self.HEIGHT_PX), (0, 0, 0, 0))
         ImageDraw.Draw(layer).text(
-            (0, baseline), text, font=font, fill=fill, anchor="ls"
+            (0, baseline_px), text, font=font, fill=fill, anchor="ls"
         )
         left, _top, right, _bottom = layer.getbbox()
-        image.alpha_composite(layer, (round(x - left), 0))
-        return x + right - left
+        image.alpha_composite(layer, (round(x_px - left), 0))
+        return x_px + right - left
 
     def draw_wordmark(self, image: Image.Image, label: str) -> None:
         """Render the relay wordmark with a descriptor beside it."""
-        baseline = self.HEADER_BASELINE_PX
+        baseline_px = self.HEADER_BASELINE_PX
         wordmark_font = self.font("space-mono-700-italic.ttf", 58)
         label_font = self.font("fira-sans-500.ttf", 28)
         right = self.draw_ink_left(
-            image, self.PADDING_PX, baseline, "relay", wordmark_font, self.INK
+            image, self.PADDING_PX, baseline_px, "relay", wordmark_font, self.INK
         )
         draw = ImageDraw.Draw(image)
-        divider = right + 20
-        label_box = draw.textbbox((0, baseline), label, font=label_font, anchor="ls")
-        x_height = draw.textbbox((0, baseline), "rea", font=wordmark_font, anchor="ls")
-        label_baseline = (
-            baseline
-            + (x_height[1] + x_height[3]) / 2
+        divider_x_px = right + 20
+        label_box = draw.textbbox((0, baseline_px), label, font=label_font, anchor="ls")
+        x_height_box = draw.textbbox(
+            (0, baseline_px), "rea", font=wordmark_font, anchor="ls"
+        )
+        label_baseline_px = (
+            baseline_px
+            + (x_height_box[1] + x_height_box[3]) / 2
             - (label_box[1] + label_box[3]) / 2
         )
         label_box = draw.textbbox(
-            (0, label_baseline), label, font=label_font, anchor="ls"
+            (0, label_baseline_px), label, font=label_font, anchor="ls"
         )
         draw.rounded_rectangle(
-            (divider, label_box[1], divider + 3, label_box[3]),
+            (divider_x_px, label_box[1], divider_x_px + 3, label_box[3]),
             radius=1.5,
             fill=(*self.INK, 110),
         )
         self.draw_ink_left(
             image,
-            divider + 20 + 3,
-            label_baseline,
+            divider_x_px + 20 + 3,
+            label_baseline_px,
             label,
             label_font,
             (*self.INK, 200),
         )
 
-    def background(self) -> Image.Image:
+    def create_background(self) -> Image.Image:
         top_left, top_right, bottom_right, bottom_left = self.BACKGROUND_POINTS
         # A tenth of the canvas holds the same blend, and upscaling keeps it smooth.
-        small = Image.new("RGB", (self.WIDTH_PX // 10, self.HEIGHT_PX // 10))
+        sample = Image.new("RGB", (self.WIDTH_PX // 10, self.HEIGHT_PX // 10))
         # The right edge reaches blue-violet about a third down, so the teal stays
         # in the corner.
         ends = [
@@ -105,23 +107,23 @@ class OpenGraphImage:
                     for a, b in zip(top_right, bottom_right)
                 ),
             )
-            for down in (y / (small.height - 1) for y in range(small.height))
+            for down in (y / (sample.height - 1) for y in range(sample.height))
         ]
-        small.putdata(
+        sample.putdata(
             [
                 tuple(round(a + (b - a) * across) for a, b in zip(left, right))
                 for left, right in ends
-                for across in (x / (small.width - 1) for x in range(small.width))
+                for across in (x / (sample.width - 1) for x in range(sample.width))
             ]
         )
-        return small.resize((self.WIDTH_PX, self.HEIGHT_PX)).convert("RGBA")
+        return sample.resize((self.WIDTH_PX, self.HEIGHT_PX)).convert("RGBA")
 
     def draw(self, image: Image.Image) -> None:
         raise NotImplementedError
 
     def compose(self) -> Image.Image:
         """Draw the overlay on the background and return the finished card."""
-        image = self.background()
+        image = self.create_background()
         overlay = Image.new("RGBA", (self.WIDTH_PX, self.HEIGHT_PX), (0, 0, 0, 0))
         self.draw(overlay)
         return Image.alpha_composite(image, overlay)
@@ -165,11 +167,11 @@ class BrandImage(OpenGraphImage):
         image: Image.Image,
         text: str,
         font: ImageFont.FreeTypeFont,
-        baseline: float,
+        baseline_px: float,
     ) -> None:
         layer = Image.new("RGBA", (self.WIDTH_PX, self.HEIGHT_PX), (0, 0, 0, 0))
         ImageDraw.Draw(layer).text(
-            (0, baseline), text, font=font, fill=self.INK, anchor="ls"
+            (0, baseline_px), text, font=font, fill=self.INK, anchor="ls"
         )
         left, _top, right, _bottom = layer.getbbox()
         image.alpha_composite(
@@ -200,29 +202,29 @@ class TitleImage(OpenGraphImage):
     def draw_title(self, image: Image.Image) -> None:
         draw = ImageDraw.Draw(image)
         font, lines = self.fit_title(draw)
-        spacing = round(font.size * self.TITLE_SPACING_RATIO)
+        spacing_px = round(font.size * self.TITLE_SPACING_RATIO)
         text = "\n".join(lines)
         layer = Image.new("RGBA", (self.WIDTH_PX, self.HEIGHT_PX), (0, 0, 0, 0))
         ImageDraw.Draw(layer).multiline_text(
-            (0, 0), text, font=font, fill=self.INK, spacing=spacing
+            (0, 0), text, font=font, fill=self.INK, spacing=spacing_px
         )
         left, top, _right, bottom = layer.getbbox()
-        x = round(self.PADDING_PX - left)
-        y = round(
+        x_px = round(self.PADDING_PX - left)
+        y_px = round(
             (self.TITLE_TOP_PX + self.TITLE_BOTTOM_PX) / 2 - (bottom - top) / 2 - top
         )
-        image.alpha_composite(layer, (x, y))
+        image.alpha_composite(layer, (x_px, y_px))
 
     def fit_title(
         self, draw: ImageDraw.ImageDraw
     ) -> tuple[ImageFont.FreeTypeFont, list[str]]:
         title = " ".join(self.title.split()) or "relay"
-        for size in range(
+        for size_px in range(
             self.TITLE_MAX_SIZE_PX,
             self.TITLE_MIN_SIZE_PX - 1,
             -self.TITLE_SIZE_STEP_PX,
         ):
-            font = self.font(self.TITLE_FONT, size)
+            font = self.font(self.TITLE_FONT, size_px)
             lines = self.wrap_title(draw, font, title)
             if len(lines) <= self.TITLE_MAX_LINES:
                 return font, lines

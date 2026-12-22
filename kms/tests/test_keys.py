@@ -14,16 +14,16 @@ class TestGenerateRsaPrivateKey:
         pem = keys.generate_rsa_private_key(2048)
         assert pem.startswith("-----BEGIN PRIVATE KEY-----")
         assert pem.endswith("-----END PRIVATE KEY-----\n")
-        # Decoding should yield a working 2048-bit RSA private key.
+        # Decode to a working 2048-bit RSA private key.
         private = serialization.load_pem_private_key(pem.encode(), None)
         assert isinstance(private, rsa.RSAPrivateKey)
         assert private.key_size == 2048
 
     def test_generate_rsa_private_key__produces_unique_keys(self):
-        """Two consecutive generations must yield distinct keys."""
-        pem1 = keys.generate_rsa_private_key(2048)
-        pem2 = keys.generate_rsa_private_key(2048)
-        assert pem1 != pem2
+        """Generate distinct keys on consecutive calls."""
+        first_pem = keys.generate_rsa_private_key(2048)
+        second_pem = keys.generate_rsa_private_key(2048)
+        assert first_pem != second_pem
 
 
 class TestGenerateEd25519PrivateKey:
@@ -34,9 +34,9 @@ class TestGenerateEd25519PrivateKey:
         assert isinstance(private, Ed25519PrivateKey)
 
     def test_generate_ed25519_private_key__produces_unique_keys(self):
-        pem1 = keys.generate_ed25519_private_key()
-        pem2 = keys.generate_ed25519_private_key()
-        assert pem1 != pem2
+        first_pem = keys.generate_ed25519_private_key()
+        second_pem = keys.generate_ed25519_private_key()
+        assert first_pem != second_pem
 
 
 class TestPublicPemFromPrivate:
@@ -56,26 +56,26 @@ class TestPublicPemFromPrivate:
 
 
 class TestKeyIdFromPublicPem:
-    def test_key_id__is_16_chars(self):
+    def test_key_id_from_public_pem__returns_16_hex_characters(self):
         private_pem = keys.generate_ed25519_private_key()
         public_pem = keys.public_pem_from_private(private_pem)
         key_id = keys.key_id_from_public_pem(public_pem)
         assert len(key_id) == 16
-        int(key_id, 16)  # Must be valid hex
+        int(key_id, 16)  # Fail when the key ID contains non-hex characters.
 
-    def test_key_id__is_deterministic(self):
+    def test_key_id_from_public_pem__is_deterministic(self):
         private_pem = keys.generate_ed25519_private_key()
         public_pem = keys.public_pem_from_private(private_pem)
         assert keys.key_id_from_public_pem(public_pem) == keys.key_id_from_public_pem(
             public_pem
         )
 
-    def test_key_id__differs_per_key(self):
-        priv1 = keys.generate_ed25519_private_key()
-        priv2 = keys.generate_ed25519_private_key()
-        pub1 = keys.public_pem_from_private(priv1)
-        pub2 = keys.public_pem_from_private(priv2)
-        assert keys.key_id_from_public_pem(pub1) != keys.key_id_from_public_pem(pub2)
+    def test_key_id_from_public_pem__differs_per_key(self):
+        assert keys.key_id_from_public_pem(
+            keys.public_pem_from_private(keys.generate_ed25519_private_key())
+        ) != keys.key_id_from_public_pem(
+            keys.public_pem_from_private(keys.generate_ed25519_private_key())
+        )
 
 
 class TestGenerate:
@@ -101,7 +101,7 @@ class TestGenerate:
 class TestDecrypt:
     def test_decrypt__roundtrip(self):
         pair = keys.generate("ed25519")
-        # decrypt must yield a valid private-key PEM.
+        # Decrypt to a valid private-key PEM.
         pem = keystore.decrypt(pair.ciphertext)
         assert pem.startswith("-----BEGIN PRIVATE KEY-----")
         private = serialization.load_pem_private_key(pem.encode(), None)

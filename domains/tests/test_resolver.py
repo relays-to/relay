@@ -5,15 +5,15 @@ from dnslib.dns import QTYPE
 
 from accounts.models import Organization
 from domains.models import Domain, canonicalize_domain_name
-from domains.resolver import DNSResolver, txt
+from domains.resolver import DNSResolver, create_txt_record
 
 
-class TestTxt:
-    def test_txt__short_value(self):
-        assert txt("hello") is not None
+class TestCreateTxtRecord:
+    def test_create_txt_record__short_value(self):
+        assert create_txt_record("hello").data == [b"hello"]
 
-    def test_txt__long_value_splits(self):
-        assert txt("a" * 300) is not None
+    def test_create_txt_record__long_value_splits(self):
+        assert create_txt_record("a" * 300).data == [b"a" * 255, b"a" * 45]
 
 
 class TestDomainQuerySetSignature:
@@ -210,8 +210,8 @@ class TestResolve:
             DNSLabel("mail.relay.example.com"), QTYPE.TXT
         )
         assert len(records) == 1
-        txt_data = b"".join(records[0].rdata.data)
-        assert txt_data == b"v=spf1 ip4:203.0.113.10 ip4:203.0.113.11 -all"
+        record_data = b"".join(records[0].rdata.data)
+        assert record_data == b"v=spf1 ip4:203.0.113.10 ip4:203.0.113.11 -all"
 
     def test_resolve_records__spf_txt_splits_long_pool(self, settings):
         settings.DNS_SMTP_IPS = ["198.51.100.1"] * 20
@@ -221,9 +221,9 @@ class TestResolve:
             DNSLabel("mail.relay.example.com"), QTYPE.TXT
         )
         assert len(records[0].rdata.data) > 1
-        txt_data = b"".join(records[0].rdata.data)
-        assert txt_data.startswith(b"v=spf1 ip4:198.51.100.1")
-        assert txt_data.endswith(b"-all")
+        record_data = b"".join(records[0].rdata.data)
+        assert record_data.startswith(b"v=spf1 ip4:198.51.100.1")
+        assert record_data.endswith(b"-all")
 
     def test_resolve_records__dmarc_txt_managed_domain(self):
         Organization.objects.create(slug="acme")
@@ -231,9 +231,9 @@ class TestResolve:
             DNSLabel("_dmarc.acme.open.localhost"), QTYPE.TXT
         )
         assert len(records) == 1
-        txt_data = b"".join(records[0].rdata.data)
-        assert b"rua=mailto:" in txt_data
-        assert b"@mail.relay.acme.open.localhost" in txt_data
+        record_data = b"".join(records[0].rdata.data)
+        assert b"rua=mailto:" in record_data
+        assert b"@mail.relay.acme.open.localhost" in record_data
 
     def test_resolve_records__publishes_domain_txt_records(self):
         org = Organization.objects.create(slug="o")

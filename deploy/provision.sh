@@ -19,11 +19,11 @@
 
 set -euo pipefail
 
-PROVISION_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROVISION_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=config.sh
-source "$PROVISION_DIR/config.sh"
+source "$PROVISION_DIRECTORY/config.sh"
 
-usage() {
+print_usage() {
     cat <<'EOF'
 Usage:
   provision.sh              run every step that is not done yet
@@ -33,16 +33,16 @@ Usage:
 EOF
 }
 
-step_name() {
+get_step_name() {
     local file="${1##*/}"
     file="${file%.sh}"
     printf '%s' "${file#*-}"
 }
 
-find_step() {
+search_step() {
     local path
-    for path in "$PROVISION_DIR"/steps/*.sh; do
-        if [ "$(step_name "$path")" = "$1" ]; then
+    for path in "$PROVISION_DIRECTORY"/steps/*.sh; do
+        if [ "$(get_step_name "$path")" = "$1" ]; then
             printf '%s' "$path"
             return 0
         fi
@@ -52,16 +52,16 @@ find_step() {
 
 list_steps() {
     local path
-    for path in "$PROVISION_DIR"/steps/*.sh; do
-        printf '%s\n' "$(step_name "$path")"
+    for path in "$PROVISION_DIRECTORY"/steps/*.sh; do
+        printf '%s\n' "$(get_step_name "$path")"
     done
 }
 
 show_status() {
     local path name record status
     printf '%-13s %-8s %s\n' step state recorded
-    for path in "$PROVISION_DIR"/steps/*.sh; do
-        name="$(step_name "$path")"
+    for path in "$PROVISION_DIRECTORY"/steps/*.sh; do
+        name="$(get_step_name "$path")"
         record="$(read_step_record "$name" || true)"
         if "$path" --check >/dev/null 2>&1; then
             status="done"
@@ -75,7 +75,7 @@ show_status() {
 run_step() {
     local path="$1"
     local name status=0
-    name="$(step_name "$path")"
+    name="$(get_step_name "$path")"
     log "$name"
     "$path" || status=$?
     case "$status" in
@@ -97,16 +97,16 @@ run_step() {
 # A step that is still pending after a full run needs the operator, so the run
 # reports that with the same status an incomplete step returns.
 count_pending_steps() {
-    local path pending=0
-    for path in "$PROVISION_DIR"/steps/*.sh; do
-        "$path" --check >/dev/null 2>&1 || pending=$((pending + 1))
+    local path pending_count=0
+    for path in "$PROVISION_DIRECTORY"/steps/*.sh; do
+        "$path" --check >/dev/null 2>&1 || pending_count=$((pending_count + 1))
     done
-    printf '%s' "$pending"
+    printf '%s' "$pending_count"
 }
 
 run_all() {
-    local path pending status=0
-    for path in "$PROVISION_DIR"/steps/*.sh; do
+    local path pending_count status=0
+    for path in "$PROVISION_DIRECTORY"/steps/*.sh; do
         run_step "$path" || {
             status=$?
             break
@@ -114,12 +114,12 @@ run_all() {
     done
     printf '\n'
     show_status
-    pending="$(count_pending_steps)"
-    if [ "$pending" -eq 0 ]; then
+    pending_count="$(count_pending_steps)"
+    if [ "$pending_count" -eq 0 ]; then
         printf '\nEvery step is done.\n'
         return "$status"
     fi
-    printf '\n%s steps are still pending, see the table above.\n' "$pending"
+    printf '\n%s steps are still pending, see the table above.\n' "$pending_count"
     if [ "$status" -eq 0 ]; then
         status="$EXIT_INCOMPLETE"
     fi
@@ -128,7 +128,7 @@ run_all() {
 
 case "${1:-}" in
     --help | -h)
-        usage
+        print_usage
         ;;
     --list | -l)
         list_steps
@@ -141,7 +141,7 @@ case "${1:-}" in
         ;;
     *)
         for name in "$@"; do
-            if ! path="$(find_step "$name")"; then
+            if ! path="$(search_step "$name")"; then
                 fail "no step named $name. Run ./deploy/provision.sh --list"
             fi
             run_step "$path"

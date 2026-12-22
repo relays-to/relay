@@ -120,7 +120,7 @@ class OutgoingMessage(Message):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.__status = self.status
+        self.stored_status = self.status
 
     @property
     def can_release(self) -> bool:
@@ -137,15 +137,18 @@ class OutgoingMessage(Message):
         server accepted the message, so relay only learns after a message
         ended sent or failed that the remote refused it after all.
         """
-        if self.status != self.__status and self.__status != self.Status.PENDING:
-            allowed = (self.__status, self.status) in (
+        if (
+            self.status != self.stored_status
+            and self.stored_status != self.Status.PENDING
+        ):
+            allowed = (self.stored_status, self.status) in (
                 (self.Status.SENT, self.Status.BOUNCED),
                 (self.Status.FAILED, self.Status.BOUNCED),
             )
             if not allowed:
-                raise TerminalStatusError(self.pk, self.__status, self.status)
+                raise TerminalStatusError(self.pk, self.stored_status, self.status)
         super().save(*args, **kwargs)
-        self.__status = self.status
+        self.stored_status = self.status
 
 
 class MsaCredential(Credential):
@@ -184,7 +187,7 @@ class SuppressionQuerySet(models.QuerySet):
         All entries for the current org suppress regardless of age or reason.
         Bounce entries from any other org suppress for 30 days after creation.
         """
-        bounce_cutoff = timezone.now() - dt.timedelta(days=30)
+        bounce_cutoff_at = timezone.now() - dt.timedelta(days=30)
         return (
             self.filter(
                 address_hash=self.model.hash_address(email),
@@ -193,7 +196,7 @@ class SuppressionQuerySet(models.QuerySet):
                 models.Q(org=org)
                 | models.Q(
                     reason=self.model.Reason.BOUNCE,
-                    created_at__gte=bounce_cutoff,
+                    created_at__gte=bounce_cutoff_at,
                 ),
             )
             .exists()

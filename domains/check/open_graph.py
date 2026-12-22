@@ -25,13 +25,13 @@ class DomainCheckImage(OpenGraphImage):
     RING_SEGMENTS: typing.ClassVar[int] = 96
     RING_SCALE: typing.ClassVar[int] = 4
 
-    def tier_color(self) -> RGB:
+    def get_tier_color(self) -> RGB:
         """Return the tier's colour, or the ink while the check runs."""
         if self.check.status != self.check.Status.COMPLETE:
             return self.INK
         return self.check.tier.color
 
-    def tier_accent(self) -> RGB | None:
+    def get_tier_accent(self) -> RGB | None:
         """Return the tier's second colour, or nothing while the check runs."""
         if self.check.status != self.check.Status.COMPLETE:
             return None
@@ -112,7 +112,7 @@ class DomainCheckImage(OpenGraphImage):
             (*self.INK, 225),
         )
 
-    def tier_ring(self, color: RGB) -> Image.Image:
+    def render_tier_ring(self, color: RGB) -> Image.Image:
         """Render the rim of the medal, lit from the top left."""
         diameter = 2 * self.TIER_RADIUS_PX
         scale = self.RING_SCALE
@@ -120,7 +120,7 @@ class DomainCheckImage(OpenGraphImage):
         pen = ImageDraw.Draw(layer)
         bounds = (0, 0, diameter * scale - 1, diameter * scale - 1)
         tier = self.check.tier
-        accent = self.tier_accent()
+        accent = self.get_tier_accent()
         light = tuple(round(c + (255 - c) * 0.62) for c in color)
         dark = tuple(round(c * 0.34) for c in color)
         span = 360 / self.RING_SEGMENTS
@@ -152,7 +152,7 @@ class DomainCheckImage(OpenGraphImage):
 
     def draw_tier(self, image: Image.Image, draw) -> None:
         center_x, center_y = self.TIER_CENTER_PX
-        color = self.tier_color()
+        color = self.get_tier_color()
         bounds = (
             center_x - self.TIER_RADIUS_PX,
             center_y - self.TIER_RADIUS_PX,
@@ -161,7 +161,7 @@ class DomainCheckImage(OpenGraphImage):
         )
         bed = tuple(round(channel * 0.2 + 8) for channel in color)
         draw.ellipse(bounds, fill=(*bed, 240))
-        image.alpha_composite(self.tier_ring(color), bounds[:2])
+        image.alpha_composite(self.render_tier_ring(color), bounds[:2])
         letter = self.check.tier_letter
         font = self.font("playfair-display-700.ttf", 300 if len(letter) == 1 else 220)
         mask, (offset_x, offset_y) = font.getmask2(letter, mode="L")
@@ -174,5 +174,5 @@ class DomainCheckImage(OpenGraphImage):
             (center_x - (left + right) / 2, center_y - (top + bottom) / 2),
             letter,
             font=font,
-            fill=self.tier_accent() or color,
+            fill=self.get_tier_accent() or color,
         )

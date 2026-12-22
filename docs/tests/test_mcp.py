@@ -1,7 +1,7 @@
 from fastmcp.server.providers import LocalProvider
 
 from docs.content import DocsContent
-from docs.mcp import get_docs_article, register_components
+from docs.mcp import register_components
 
 
 class TestRegisterComponents:
@@ -16,9 +16,9 @@ class TestRegisterComponents:
         }
 
 
-class TestGetDocsArticle:
-    def test_get_docs_article__returns_rendered_markdown(self):
-        article = get_docs_article("security")
+class TestRenderArticle:
+    def test_render_article__returns_rendered_markdown(self):
+        article = DocsContent.render_article("security")
 
         assert "# Security" in article
         assert "{% url" not in article

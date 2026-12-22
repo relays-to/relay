@@ -5,9 +5,9 @@ const swatch = document.body.appendChild(document.createElement("span"))
 swatch.hidden = true
 
 export function toRgba(value, alpha = 1, fallback = "#71717a") {
-  const name = value.startsWith("var(") ? value.slice(4, -1) : null
-  const color = name
-    ? getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  const variableName = value.startsWith("var(") ? value.slice(4, -1) : null
+  const color = variableName
+    ? getComputedStyle(document.documentElement).getPropertyValue(variableName).trim()
     : value
   swatch.style.color = color || fallback
   probe.clearRect(0, 0, 1, 1)

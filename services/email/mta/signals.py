@@ -8,9 +8,7 @@ from .models import Webhook
 bounce_report_received = Signal()  # senders provide a `message` kwarg
 fbl_report_received = Signal()  # senders provide a `message` kwarg
 
-# Senders provide the incoming report email metadata. Receivers return a
-# truthy value when they stored the report, which short-circuits generic
-# storage in the MX handler.
+# Receivers return a truthy value after storing the report to short-circuit generic MX storage.
 report_received = Signal()
 
 

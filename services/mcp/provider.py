@@ -18,7 +18,7 @@ class AppMCPProvider(LocalProvider):
     """Register the MCP components declared in each app's `mcp` module."""
 
     @classmethod
-    def app_mcp_modules(cls) -> Iterator[ModuleType]:
+    def iter_mcp_modules(cls) -> Iterator[ModuleType]:
         """Yield the `mcp` module of every installed app that declares one."""
         for app_config in apps.get_app_configs():
             module_name = f"{app_config.name}.mcp"
@@ -31,7 +31,7 @@ class AppMCPProvider(LocalProvider):
 
     def __init__(self) -> None:
         super().__init__()
-        for module in self.app_mcp_modules():
+        for module in self.iter_mcp_modules():
             for component in extract_components(module):
                 self.register_component(component)
             if register_components := getattr(module, "register_components", None):

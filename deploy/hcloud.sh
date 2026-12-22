@@ -27,21 +27,21 @@ floating_ip_exists() {
     hcloud floating-ip describe "$1" >/dev/null 2>&1
 }
 
-smtp_floating_ip_name() {
+format_smtp_floating_ip_name() {
     printf '%s-smtp-%s' "$RELAY_HOSTNAME" "$1"
 }
 
 # The snapshot hcloud-upload-image produced, or empty when it does not exist
 # yet. A snapshot carries a description rather than a name, so the label and
 # the description together are what identifies the image this deployment boots.
-talos_image_id() {
+fetch_talos_image_id() {
     hcloud image list --type snapshot --selector relay=image -o json 2>/dev/null |
     jq -r --arg description "$TALOS_IMAGE_NAME" \
         'map(select(.description == $description)) | first | .id // empty' || true
 }
 
 talos_image_exists() {
-    [ -n "$(talos_image_id)" ]
+    [ -n "$(fetch_talos_image_id)" ]
 }
 
 # hcloud reports the assigned nameservers as FQDNs with a trailing dot
@@ -60,7 +60,7 @@ fetch_zone_delegation_status() {
 
 # Ask one nameserver, so a record that Hetzner accepted is visible right away,
 # without waiting for the delegation to the parent zone.
-first_zone_nameserver() {
+fetch_first_zone_nameserver() {
     local nameservers
     read -ra nameservers <<<"$(fetch_zone_nameservers)"
     printf '%s' "${nameservers[0]:-}"
@@ -95,19 +95,19 @@ fetch_server_ptr_name() {
 fetch_smtp_floating_ip_addresses() {
     local index
     for ((index = 1; index <= SMTP_FLOATING_IP_COUNT; index++)); do
-        floating_ip_address "$(smtp_floating_ip_name "$index")"
+        fetch_floating_ip_address "$(format_smtp_floating_ip_name "$index")"
     done | tr '\n' ' '
 }
 
-floating_ip_address() {
+fetch_floating_ip_address() {
     hcloud floating-ip describe "$1" -o json 2>/dev/null | jq -r '.ip // empty' || true
 }
 
-floating_ip_server_id() {
+fetch_floating_ip_server_id() {
     hcloud floating-ip describe "$1" -o json 2>/dev/null | jq -r '.server // empty' || true
 }
 
-floating_ip_ptr_name() {
+fetch_floating_ip_ptr_name() {
     hcloud floating-ip describe "$1" -o json 2>/dev/null |
     jq -r '[.dns_ptr[]?.dns_ptr] | first // empty' || true
 }

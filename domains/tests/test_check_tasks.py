@@ -46,7 +46,7 @@ def queue(monkeypatch):
     return tasks
 
 
-def make_check(**kwargs):
+def create_check(**kwargs):
     fields = {
         "name": "example.com",
         "status": DomainCheck.Status.COMPLETE,
@@ -56,7 +56,7 @@ def make_check(**kwargs):
     return DomainCheck.objects.create(**fields)
 
 
-def make_context(attempt, name="example.com", error=ValueError):
+def create_context(attempt, name="example.com", error=ValueError):
     return SimpleNamespace(
         attempt=attempt,
         task_result=SimpleNamespace(
@@ -68,34 +68,34 @@ def make_context(attempt, name="example.com", error=ValueError):
 
 class TestCheckRetry:
     def test_call__returns_the_first_backoff(self):
-        assert CheckRetry()(make_context(0)) == dt.timedelta(seconds=5)
+        assert CheckRetry()(create_context(0)) == dt.timedelta(seconds=5)
 
     def test_call__doubles_the_backoff(self):
-        assert CheckRetry()(make_context(1)) == dt.timedelta(seconds=10)
+        assert CheckRetry()(create_context(1)) == dt.timedelta(seconds=10)
 
     @pytest.mark.django_db
     def test_call__fails_the_check_after_the_last_attempt(self):
-        check = make_check(status=DomainCheck.Status.RUNNING)
+        check = create_check(status=DomainCheck.Status.RUNNING)
 
-        assert CheckRetry()(make_context(2)) is None
+        assert CheckRetry()(create_context(2)) is None
 
         check.refresh_from_db()
         assert check.status == DomainCheck.Status.FAILED
 
     @pytest.mark.django_db
     def test_call__leaves_a_finished_check_untouched(self):
-        check = make_check(status=DomainCheck.Status.COMPLETE)
+        check = create_check(status=DomainCheck.Status.COMPLETE)
 
-        assert CheckRetry()(make_context(2)) is None
+        assert CheckRetry()(create_context(2)) is None
 
         check.refresh_from_db()
         assert check.status == DomainCheck.Status.COMPLETE
 
     @pytest.mark.django_db
     def test_call__fails_on_an_unexpected_exception_too(self):
-        check = make_check(status=DomainCheck.Status.RUNNING)
+        check = create_check(status=DomainCheck.Status.RUNNING)
 
-        assert CheckRetry()(make_context(2, error=KeyError)) is None
+        assert CheckRetry()(create_context(2, error=KeyError)) is None
 
         check.refresh_from_db()
         assert check.status == DomainCheck.Status.FAILED
@@ -104,7 +104,7 @@ class TestCheckRetry:
 @pytest.mark.django_db
 class TestCheckDomain:
     def test_check_domain__starts_a_fresh_check(self, queue):
-        check = make_check(status=DomainCheck.Status.COMPLETE, checks=[{"key": "mx"}])
+        check = create_check(status=DomainCheck.Status.COMPLETE, checks=[{"key": "mx"}])
         DomainCheck.objects.filter(pk=check.pk).update(
             modified_at=timezone.now() - dt.timedelta(days=2)
         )
@@ -119,7 +119,7 @@ class TestCheckDomain:
         assert queue.reputation.calls == [{"name": "example.com"}]
 
     def test_check_domain__leaves_a_fresh_check_alone(self, queue):
-        check = make_check(status=DomainCheck.Status.COMPLETE)
+        check = create_check(status=DomainCheck.Status.COMPLETE)
 
         check_domain.func(name="example.com")
 
@@ -133,7 +133,7 @@ class TestCheckDomain:
 @pytest.mark.django_db
 class TestCheckWorkers:
     def test_check_delivery__stores_the_delivery_checks(self, dns_resolver):
-        check = make_check(status=DomainCheck.Status.RUNNING)
+        check = create_check(status=DomainCheck.Status.RUNNING)
 
         check_delivery.func(name="example.com")
 
@@ -147,7 +147,7 @@ class TestCheckWorkers:
         ]
 
     def test_check_authentication__stores_the_authentication_checks(self, dns_resolver):
-        check = make_check(status=DomainCheck.Status.RUNNING)
+        check = create_check(status=DomainCheck.Status.RUNNING)
 
         check_authentication.func(name="example.com")
 
@@ -155,7 +155,7 @@ class TestCheckWorkers:
         assert [row["key"] for row in check.checks] == ["spf", "dmarc"]
 
     def test_check_reputation__stores_the_blocklist_check(self, dns_resolver):
-        check = make_check(status=DomainCheck.Status.RUNNING)
+        check = create_check(status=DomainCheck.Status.RUNNING)
 
         check_reputation.func(name="example.com")
 
@@ -163,7 +163,7 @@ class TestCheckWorkers:
         assert [row["key"] for row in check.checks] == ["blocklists"]
 
     def test_check_workers__complete_the_check(self, dns_resolver):
-        check = make_check(status=DomainCheck.Status.RUNNING)
+        check = create_check(status=DomainCheck.Status.RUNNING)
 
         check_delivery.func(name="example.com")
         check_authentication.func(name="example.com")
@@ -188,7 +188,7 @@ def mail_queue(monkeypatch):
     return stub
 
 
-def make_monitored(org, name="example.com", **fields):
+def create_monitored(org, name="example.com", **fields):
     Domain.objects.create(name=name, org=org)
     updates = {"status": DomainCheck.Status.COMPLETE, "checks": []}
     updates.update(fields)
@@ -206,8 +206,8 @@ def backdate(check, **delta):
 @pytest.mark.django_db
 class TestMonitorDomains:
     def test_monitor_domains__queues_every_stale_check(self, org, domain_queue):
-        stale = backdate(make_monitored(org), hours=2)
-        pending = make_monitored(
+        stale = backdate(create_monitored(org), hours=2)
+        pending = create_monitored(
             org, name="pending.example", status=DomainCheck.Status.PENDING
         )
 
@@ -223,14 +223,14 @@ class TestMonitorDomains:
         )
 
     def test_monitor_domains__skips_a_fresh_check(self, org, domain_queue):
-        make_monitored(org)
+        create_monitored(org)
 
         monitor_domains.func()
 
         assert domain_queue.calls == []
 
     def test_monitor_domains__skips_a_suspended_org(self, org, domain_queue):
-        backdate(make_monitored(org), hours=2)
+        backdate(create_monitored(org), hours=2)
         org.suspended_at = timezone.now()
         org.save(update_fields=["suspended_at"])
 
@@ -243,7 +243,7 @@ class TestMonitorDomains:
         )
 
     def test_monitor_domains__skips_an_unmonitored_check(self, domain_queue):
-        backdate(make_check(), hours=2)
+        backdate(create_check(), hours=2)
 
         monitor_domains.func()
 
@@ -265,19 +265,19 @@ class TestMonitorDomains:
 @pytest.mark.django_db
 class TestEnqueueCheck:
     def test_enqueue_check__stamps_a_pending_row_and_queues(self, domain_queue):
-        check = make_check(status=DomainCheck.Status.COMPLETE)
-        backdate = timezone.now() - dt.timedelta(days=1)
-        DomainCheck.objects.filter(pk=check.pk).update(modified_at=backdate)
+        check = create_check(status=DomainCheck.Status.COMPLETE)
+        previous_modified_at = timezone.now() - dt.timedelta(days=1)
+        DomainCheck.objects.filter(pk=check.pk).update(modified_at=previous_modified_at)
 
         enqueue_check("example.com")
 
         check.refresh_from_db()
         assert check.status == DomainCheck.Status.PENDING
-        assert check.modified_at > backdate
+        assert check.modified_at > previous_modified_at
         assert domain_queue.calls == [{"name": "example.com"}]
 
     def test_enqueue_check__restart_clears_a_finished_check(self, domain_queue):
-        check = make_check(status=DomainCheck.Status.COMPLETE, checks=[{"key": "mx"}])
+        check = create_check(status=DomainCheck.Status.COMPLETE, checks=[{"key": "mx"}])
 
         enqueue_check("example.com", restart=True)
 
@@ -287,7 +287,7 @@ class TestEnqueueCheck:
         assert domain_queue.calls == [{"name": "example.com"}]
 
     def test_enqueue_check__restart_leaves_a_running_check_alone(self, domain_queue):
-        check = make_check(status=DomainCheck.Status.RUNNING, checks=[{"key": "mx"}])
+        check = create_check(status=DomainCheck.Status.RUNNING, checks=[{"key": "mx"}])
 
         enqueue_check("example.com", restart=True)
 
@@ -356,8 +356,8 @@ CHANGES = [
 ]
 
 
-def make_monitor_domain(org, name="example.com", **fields):
-    make_monitored(org, name=name, **fields)
+def create_monitor_domain(org, name="example.com", **fields):
+    create_monitored(org, name=name, **fields)
     return Domain.objects.get(name=name)
 
 
@@ -366,7 +366,7 @@ class TestSendDomainCheckChanges:
     def test_send_domain_check_changes__mails_each_member_once(
         self, org, user, mailoutbox
     ):
-        domain = make_monitor_domain(org)
+        domain = create_monitor_domain(org)
 
         send_domain_check_changes.func(
             domain_name="example.com", domain_pk=domain.pk, changes=CHANGES
@@ -381,7 +381,7 @@ class TestSendDomainCheckChanges:
     def test_send_domain_check_changes__skips_a_suspended_org(
         self, org, mailoutbox, caplog
     ):
-        domain = make_monitor_domain(org)
+        domain = create_monitor_domain(org)
         org.suspended_at = timezone.now()
         org.save(update_fields=["suspended_at"])
 
@@ -394,7 +394,7 @@ class TestSendDomainCheckChanges:
         assert "missing or suspended" in caplog.text
 
     def test_send_domain_check_changes__skips_a_mismatched_name(self, org, mailoutbox):
-        domain = make_monitor_domain(org)
+        domain = create_monitor_domain(org)
 
         send_domain_check_changes.func(
             domain_name="other.example", domain_pk=domain.pk, changes=CHANGES
@@ -406,7 +406,7 @@ class TestSendDomainCheckChanges:
         self, org, other_user, mailoutbox, monkeypatch, caplog
     ):
         Membership.objects.create(org=org, user=other_user)
-        domain = make_monitor_domain(org)
+        domain = create_monitor_domain(org)
         mailer = FlakyMailer(fail_first=True)
         monkeypatch.setattr(
             "domains.check.tasks.mailers", SimpleNamespace(default=mailer)
@@ -432,7 +432,7 @@ class TestCheckWorkersNotify:
             worker.func(name="example.com")
 
     @staticmethod
-    def passing_baseline(checks):
+    def create_passing_baseline(checks):
         baseline = copy.deepcopy(checks)
         for row in baseline:
             for subcheck in row.get("subchecks", []):
@@ -447,12 +447,12 @@ class TestCheckWorkersNotify:
     def test_worker__queues_the_changes_when_a_record_flips(
         self, org, dns_resolver, monkeypatch, worker
     ):
-        make_monitor_domain(org)
+        create_monitor_domain(org)
         self.fill_every_check()
         check = DomainCheck.objects.get(name="example.com")
         DomainCheck.objects.filter(pk=check.pk).update(
             status=DomainCheck.Status.RUNNING,
-            previous_checks=self.passing_baseline(check.checks),
+            previous_checks=self.create_passing_baseline(check.checks),
         )
         calls = []
 

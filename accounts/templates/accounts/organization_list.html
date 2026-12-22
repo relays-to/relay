@@ -55,10 +55,10 @@
               </span>
               {% with total_members=org.memberships.all|length %}
                 <div class="avatar-group">
-                  {% for m in org.memberships.all|slice:":5" %}
+                  {% for member in org.memberships.all|slice:":5" %}
                     <span class="avatar" data-size="sm">
-                      <img src="{% gravatar_url m.user 56 %}" alt="@{{ m.user.username }}">
-                      <span>{{ m.user.username|slice:":2"|upper }}</span>
+                      <img src="{% gravatar_url member.user 56 %}" alt="@{{ member.user.username }}">
+                      <span>{{ member.user.username|slice:":2"|upper }}</span>
                     </span>
                   {% endfor %}
                   {% if total_members > 5 %}

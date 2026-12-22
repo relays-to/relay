@@ -2,7 +2,7 @@ from django.http import HttpResponse
 from django.templatetags.static import static
 from django.utils.translation import gettext_lazy as _
 
-from abstract.utils import md_toc
+from abstract.markdown import render_table_of_contents
 from abstract.views import MarkdownArticleDetailView, MarkdownListView
 
 from .content import CaptainsLogContent
@@ -33,7 +33,9 @@ class CaptainsLogDetailView(MarkdownArticleDetailView):
             "date": metadata["date"],
             "og_image": og_image,
             "content_html": self.content.render_body(slug),
-            "toc_html": md_toc(article.content, depth=self.toc_levels),
+            "toc_html": render_table_of_contents(
+                article.content, depth=self.toc_levels
+            ),
         }
 
     def render_markdown(self, request, **kwargs):

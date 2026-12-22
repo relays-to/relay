@@ -1,7 +1,8 @@
 import { LitElement, html } from "lit"
 
 const cache = new Map()
-const ENDPOINT = "https://ipwho.is/"
+const LOOKUP_ENDPOINT = "https://ipwho.is/"
+const REQUEST_TIMEOUT_MS = 8000
 
 /** Show the network behind an address, with an optional map. */
 export class NetworkLocation extends LitElement {
@@ -25,7 +26,7 @@ export class NetworkLocation extends LitElement {
     this.loading = false
     this.mapReady = false
     this.visible = false
-    this.pending = ""
+    this.pendingAddress = ""
   }
 
   createRenderRoot() {
@@ -36,9 +37,9 @@ export class NetworkLocation extends LitElement {
     super.connectedCallback()
     // Dialogs keep their content out of view until opened, so the lookup
     // waits for the first paint instead of running for every message.
-    this.observer = new IntersectionObserver(async (entries) => {
+    this.intersectionObserver = new IntersectionObserver(async (entries) => {
       if (entries.some((entry) => entry.isIntersecting)) {
-        this.observer.disconnect()
+        this.intersectionObserver.disconnect()
         this.visible = true
         if (this.map) {
           try {
@@ -48,35 +49,35 @@ export class NetworkLocation extends LitElement {
             this.map = false
           }
         }
-        this.lookup()
+        this.fetchDetails()
       }
     })
-    this.observer.observe(this)
+    this.intersectionObserver.observe(this)
   }
 
   disconnectedCallback() {
-    this.observer?.disconnect()
+    this.intersectionObserver?.disconnect()
     super.disconnectedCallback()
   }
 
   updated(changedProperties) {
     if (changedProperties.has("address") && this.visible) {
-      this.lookup()
+      this.fetchDetails()
     }
   }
 
   get labels() {
-    const labels = document.getElementById("transmission-profile")?.dataset ?? {}
+    const dataset = document.getElementById("transmission-profile")?.dataset ?? {}
     return {
-      unavailable: this.dataset.unavailable || labels.unavailable,
-      retry: this.dataset.retry || labels.retry,
-      map: this.dataset.map || labels.map,
+      unavailable: this.dataset.unavailable || dataset.unavailable,
+      retry: this.dataset.retry || dataset.retry,
+      map: this.dataset.map || dataset.map,
     }
   }
 
-  async lookup() {
+  async fetchDetails() {
     const address = this.address
-    if (!address || this.pending === address) {
+    if (!address || this.pendingAddress === address) {
       return
     }
     if (cache.has(address)) {
@@ -85,21 +86,21 @@ export class NetworkLocation extends LitElement {
       this.loading = false
       return
     }
-    this.pending = address
+    this.pendingAddress = address
     this.loading = true
     this.error = false
     try {
-      const response = await fetch(`${ENDPOINT}${encodeURIComponent(address)}`, {
+      const response = await fetch(`${LOOKUP_ENDPOINT}${encodeURIComponent(address)}`, {
         referrerPolicy: "no-referrer",
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       })
-      const data = await response.json()
-      if (!data.success) {
-        throw new Error(data.message || "lookup failed")
+      const result = await response.json()
+      if (!result.success) {
+        throw new Error(result.message || "lookup failed")
       }
-      cache.set(address, data)
+      cache.set(address, result)
       if (this.address === address) {
-        this.details = data
+        this.details = result
       }
     } catch {
       if (this.address === address) {
@@ -108,7 +109,7 @@ export class NetworkLocation extends LitElement {
     } finally {
       if (this.address === address) {
         this.loading = false
-        this.pending = ""
+        this.pendingAddress = ""
       }
     }
   }
@@ -175,7 +176,7 @@ export class NetworkLocation extends LitElement {
           class="btn"
           data-variant="link"
           data-size="xs"
-          @click=${() => this.lookup()}
+          @click=${() => this.fetchDetails()}
         >
           ${this.labels.retry || "Retry"}
         </button>

@@ -16,9 +16,9 @@ QUnit.module("#js/user-profile.js", {
 })
 
 QUnit.test("cache the first profile request", async (assert) => {
-  let calls = 0
+  let callCount = 0
   globalThis.fetch = async () => {
-    calls += 1
+    callCount += 1
     return new Response(JSON.stringify({ email: "ada@example.com" }), {
       status: 200,
       headers: { "content-type": "application/json" },
@@ -30,5 +30,5 @@ QUnit.test("cache the first profile request", async (assert) => {
 
   assert.deepEqual(profile, { email: "ada@example.com" })
   assert.strictEqual(cachedProfile, profile)
-  assert.strictEqual(calls, 1, "fetch the profile once")
+  assert.strictEqual(callCount, 1, "fetch the profile once")
 })

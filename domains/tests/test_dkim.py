@@ -11,19 +11,19 @@ from kms import keys
 from kms.models import SigningKey
 
 
-def make_email():
-    msg = EmailMessage()
-    msg["From"] = "alice@example.com"
-    msg["To"] = "bob@example.com"
-    msg["Subject"] = "Test"
-    msg["Date"] = "Mon, 01 Jan 2024 00:00:00 +0000"
-    msg["Message-ID"] = "<test@example.com>"
-    msg["Feedback-ID"] = "mail.relay.example.com:9:tx:relay"
-    msg.set_content("Hello world")
-    return msg
+def create_email():
+    message = EmailMessage()
+    message["From"] = "alice@example.com"
+    message["To"] = "bob@example.com"
+    message["Subject"] = "Test"
+    message["Date"] = "Mon, 01 Jan 2024 00:00:00 +0000"
+    message["Message-ID"] = "<test@example.com>"
+    message["Feedback-ID"] = "mail.relay.example.com:9:tx:relay"
+    message.set_content("Hello world")
+    return message
 
 
-def make_signing_key(algorithm, private_algorithm=None):
+def create_signing_key(algorithm, private_algorithm=None):
     pair = keys.generate(private_algorithm or algorithm)
     return SigningKey(algorithm=algorithm, encrypted_private_key=pair.ciphertext)
 
@@ -40,7 +40,7 @@ def parse_signatures(signed):
     ]
 
 
-def make_platform_domain(org, **dkim_keys):
+def create_platform_domain(org, **dkim_keys):
     """Create the platform Domain row with explicit keys."""
     domain = Domain.objects.create(
         name=canonicalize_domain_name(settings.PLATFORM_DOMAIN),
@@ -58,7 +58,7 @@ def make_platform_domain(org, **dkim_keys):
     return domain
 
 
-def make_platform_keys():
+def create_platform_keys():
     return {
         "dkim_key_rsa2048": SigningKey.generate(SigningKey.Algorithm.RSA_2048),
         "dkim_key_ed25519": SigningKey.generate(SigningKey.Algorithm.ED25519),
@@ -70,21 +70,21 @@ class TestSignMessage:
     def test_sign_message__returns_signed_bytes(self):
         org = Organization.objects.create(slug="o")
         domain = Domain.objects.create(name="example.com", org=org)
-        signed = sign_message(make_email().as_bytes(), domain)
+        signed = sign_message(create_email().as_bytes(), domain)
         assert b"DKIM-Signature:" in signed
 
     @pytest.mark.django_db
     def test_sign_message__signs_with_all_ciphers(self):
         org = Organization.objects.create(slug="o")
         domain = Domain.objects.create(name="example.com", org=org)
-        signed = sign_message(make_email().as_bytes(), domain)
+        signed = sign_message(create_email().as_bytes(), domain)
         assert signed.count(b"DKIM-Signature:") == 2
 
     @pytest.mark.django_db
     def test_sign_message__includes_all_selectors(self):
         org = Organization.objects.create(slug="o")
         domain = Domain.objects.create(name="example.com", org=org)
-        signed = sign_message(make_email().as_bytes(), domain)
+        signed = sign_message(create_email().as_bytes(), domain)
         assert b"s=relay-rsa2048" in signed
         assert b"s=relay-ed25519" in signed
         assert b"a=rsa-sha256" in signed
@@ -95,7 +95,7 @@ class TestSignMessage:
         org = Organization.objects.create(slug="o")
         domain = Domain.objects.create(name="example.com", org=org)
 
-        signatures = parse_signatures(sign_message(make_email().as_bytes(), domain))
+        signatures = parse_signatures(sign_message(create_email().as_bytes(), domain))
 
         # Relay's own inbound evaluation and naive verifiers read the topmost
         # signature only, so the RSA-2048 one has to lead.
@@ -108,17 +108,17 @@ class TestSignMessage:
     def test_sign_message__includes_domain(self):
         org = Organization.objects.create(slug="o")
         domain = Domain.objects.create(name="example.com", org=org)
-        signed = sign_message(make_email().as_bytes(), domain)
+        signed = sign_message(create_email().as_bytes(), domain)
         assert b"d=example.com" in signed
 
     @pytest.mark.django_db
     def test_sign_message__cosigns_with_platform_domain(self):
         org = Organization.objects.create(slug="o")
         platform_org = Organization.objects.create(slug="platform-org")
-        platform = make_platform_domain(platform_org, **make_platform_keys())
+        platform = create_platform_domain(platform_org, **create_platform_keys())
         domain = Domain.objects.create(name="example.com", org=org)
 
-        signatures = parse_signatures(sign_message(make_email().as_bytes(), domain))
+        signatures = parse_signatures(sign_message(create_email().as_bytes(), domain))
 
         # Signatures are prepended, so the platform cosign sits above the
         # body while the customer's own signatures stay on top, the way
@@ -145,7 +145,7 @@ class TestSignMessage:
         org = Organization.objects.create(slug="o")
         domain = Domain.objects.create(name="example.com", org=org)
 
-        signed = sign_message(make_email().as_bytes(), domain)
+        signed = sign_message(create_email().as_bytes(), domain)
 
         signatures = parse_signatures(signed)
         assert len(signatures) == 2
@@ -154,9 +154,9 @@ class TestSignMessage:
     @pytest.mark.django_db
     def test_sign_message__signs_platform_domain_once(self):
         platform_org = Organization.objects.create(slug="platform-org")
-        domain = make_platform_domain(platform_org, **make_platform_keys())
+        domain = create_platform_domain(platform_org, **create_platform_keys())
 
-        signed = sign_message(make_email().as_bytes(), domain)
+        signed = sign_message(create_email().as_bytes(), domain)
 
         signatures = parse_signatures(signed)
         assert len(signatures) == 2
@@ -166,10 +166,10 @@ class TestSignMessage:
     def test_sign_message__covers_feedback_id_in_every_signature(self):
         org = Organization.objects.create(slug="o")
         platform_org = Organization.objects.create(slug="platform-org")
-        platform = make_platform_domain(platform_org, **make_platform_keys())
+        platform = create_platform_domain(platform_org, **create_platform_keys())
         domain = Domain.objects.create(name="example.com", org=org)
 
-        signed = sign_message(make_email().as_bytes(), domain)
+        signed = sign_message(create_email().as_bytes(), domain)
 
         signatures = parse_signatures(signed)
         assert {signature["d"] for signature in signatures} == {
@@ -188,13 +188,13 @@ class TestSignMessage:
         )
 
         with pytest.raises(AttributeError, match="sign_dkim"):
-            sign_message(make_email().as_bytes(), domain)
+            sign_message(create_email().as_bytes(), domain)
 
 
 class TestAddDkimSignature:
     def test_add_dkim_signature__prepends_signature(self):
-        key = make_signing_key(SigningKey.Algorithm.RSA_2048)
-        original = make_email().as_bytes()
+        key = create_signing_key(SigningKey.Algorithm.RSA_2048)
+        original = create_email().as_bytes()
 
         signed = add_dkim_signature(
             original,
@@ -208,10 +208,10 @@ class TestAddDkimSignature:
         assert signed.endswith(original)
 
     def test_add_dkim_signature__returns_original_on_signing_failure(self):
-        key = make_signing_key(
+        key = create_signing_key(
             SigningKey.Algorithm.ED25519, SigningKey.Algorithm.RSA_2048
         )
-        original = make_email().as_bytes()
+        original = create_email().as_bytes()
 
         signed = add_dkim_signature(
             original,

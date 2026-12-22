@@ -6,8 +6,6 @@ from django.apps import apps
 from django.forms.renderers import DjangoTemplates, TemplatesSetting
 from django.utils.functional import cached_property
 
-admin_rendering = ContextVar("admin_rendering", default=False)
-
 
 class AdminWidgetRenderer(DjangoTemplates):
     """Render form widgets with Django's stock templates, not the app's."""
@@ -33,9 +31,10 @@ class AdminWidgetRenderer(DjangoTemplates):
 class RelayFormRenderer(TemplatesSetting):
     """Use stock widgets in the admin and app widgets everywhere else."""
 
-    admin_renderer = AdminWidgetRenderer()
+    ADMIN_RENDERING = ContextVar("admin_rendering", default=False)
+    ADMIN_RENDERER = AdminWidgetRenderer()
 
     def get_template(self, template_name):
-        if admin_rendering.get():
-            return self.admin_renderer.get_template(template_name)
+        if self.ADMIN_RENDERING.get():
+            return self.ADMIN_RENDERER.get_template(template_name)
         return super().get_template(template_name)

@@ -9,11 +9,11 @@
 
 set -euo pipefail
 
-STEPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STEPS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../config.sh
-source "$(dirname "$STEPS_DIR")/config.sh"
+source "$(dirname "$STEPS_DIRECTORY")/config.sh"
 # shellcheck source=../hcloud.sh
-source "$DEPLOY_DIR/hcloud.sh"
+source "$DEPLOY_DIRECTORY/hcloud.sh"
 
 TALOSCONFIG_FILE="$TALOS_DIR/talosconfig"
 KUBECONFIG_FILE="$TALOS_DIR/kubeconfig"
@@ -31,7 +31,7 @@ environment_is_set() {
     [ -n "$server_address" ] || return 1
     read -ra smtp_addresses <<<"$(fetch_smtp_floating_ip_addresses)"
     [ -n "${smtp_addresses[0]:-}" ] || return 1
-    smtp_source_addresses="$(comma_list "${smtp_addresses[@]}"),$server_address"
+    smtp_source_addresses="$(join_with_commas "${smtp_addresses[@]}"),$server_address"
     # The pool is bound by the machine config and advertised by the mail
     # records, so a pool that changed since the last run has to publish again.
     [ "$(dotenvx get DNS_SMTP_IPS -f "$REPO_ROOT/.env.production" 2>/dev/null)" = "$smtp_source_addresses" ] || return 1
@@ -40,9 +40,9 @@ environment_is_set() {
     [ "$(gh variable get TALOS_ENDPOINT 2>/dev/null)" = "$TALOS_ENDPOINT" ] || return 1
     [ "$(gh variable get TALOS_INSTALLER 2>/dev/null)" = "$TALOS_INSTALLER" ] || return 1
     secrets="$(gh secret list 2>/dev/null || true)"
-    printf '%s\n' "$secrets" | grep -q "^KUBECONFIG" || return 1
-    printf '%s\n' "$secrets" | grep -q "^TALOSCONFIG" || return 1
-    printf '%s\n' "$secrets" | grep -q "^DOTENV_PRIVATE_KEY_PRODUCTION" || return 1
+    grep -q "^KUBECONFIG" <<<"$secrets" || return 1
+    grep -q "^TALOSCONFIG" <<<"$secrets" || return 1
+    grep -q "^DOTENV_PRIVATE_KEY_PRODUCTION" <<<"$secrets" || return 1
     # Present is not the same as current. A rebuild from a new secrets bundle
     # leaves both secrets in place while the cluster stops trusting them, and
     # the deploy then dies on "certificate signed by unknown authority".
@@ -53,7 +53,7 @@ environment_is_set() {
     [ "$(dotenvx get AWS_STORAGE_BUCKET_NAME -f "$REPO_ROOT/.env.production" 2>/dev/null)" = "$S3_BUCKET" ] || return 1
 }
 
-kubectl_admin() {
+run_admin_kubectl() {
     kubectl --kubeconfig "$KUBECONFIG_FILE" "$@"
 }
 
@@ -62,14 +62,14 @@ talos_api_is_reachable() {
 }
 
 cluster_is_ready() {
-    [ -n "$(kubectl_admin get secret deploy-token -o jsonpath='{.data.token}' 2>/dev/null)" ]
+    [ -n "$(run_admin_kubectl get secret deploy-token -o jsonpath='{.data.token}' 2>/dev/null)" ]
 }
 
 # The cluster's identity, as the deploy token carries it: the CA it trusts. A
 # rerun that keeps the secrets bundle reinstalls the node onto the same PKI and
 # this does not move; deleting deploy/.state mints a new one.
-cluster_identity() {
-    kubectl_admin get secret deploy-token -o jsonpath='{.data.ca\.crt}' 2>/dev/null |
+calculate_cluster_identity() {
+    run_admin_kubectl get secret deploy-token -o jsonpath='{.data.ca\.crt}' 2>/dev/null |
     python3 -c 'import hashlib, sys
 data = sys.stdin.read().strip()
 print(hashlib.sha256(data.encode()).hexdigest() if data else "")'
@@ -78,22 +78,22 @@ print(hashlib.sha256(data.encode()).hexdigest() if data else "")'
 # The two secrets carry a Role and a client certificate from one cluster, so
 # both are republished together and one fingerprint covers them both.
 published_credentials_are_current() {
-    local recorded current
-    recorded="$(cat "$IDENTITY_FILE" 2>/dev/null)" || return 1
-    [ -n "$recorded" ] || return 1
-    current="$(cluster_identity)"
-    [ -n "$current" ] || return 1
-    [ "$current" = "$recorded" ]
+    local recorded_identity current_identity
+    recorded_identity="$(cat "$IDENTITY_FILE" 2>/dev/null)" || return 1
+    [ -n "$recorded_identity" ] || return 1
+    current_identity="$(calculate_cluster_identity)"
+    [ -n "$current_identity" ] || return 1
+    [ "$current_identity" = "$recorded_identity" ]
 }
 
-deploy_kubeconfig() {
+render_deploy_kubeconfig() {
     local token certificate_authority server
-    token="$(kubectl_admin get secret deploy-token -o jsonpath='{.data.token}' |
+    token="$(run_admin_kubectl get secret deploy-token -o jsonpath='{.data.token}' |
         python3 -c 'import base64, sys; print(base64.b64decode(sys.stdin.read().strip()).decode())')"
     [ -n "$token" ] || return 1
-    certificate_authority="$(kubectl_admin get secret deploy-token -o jsonpath='{.data.ca\.crt}')"
+    certificate_authority="$(run_admin_kubectl get secret deploy-token -o jsonpath='{.data.ca\.crt}')"
     [ -n "$certificate_authority" ] || return 1
-    server="$(kubectl_admin config view --minify -o jsonpath='{.clusters[0].cluster.server}')"
+    server="$(run_admin_kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')"
     [ -n "$server" ] || return 1
     cat <<EOF
 apiVersion: v1
@@ -155,7 +155,7 @@ read -ra smtp_addresses <<<"$(fetch_smtp_floating_ip_addresses)"
 [ -n "${smtp_addresses[0]:-}" ] ||
 fail "no SMTP floating IPs found. Run ./deploy/provision.sh egress first"
 
-SMTP_FLOATING_IP_ADDRESSES="$(comma_list "${smtp_addresses[@]}")"
+SMTP_FLOATING_IP_ADDRESSES="$(join_with_commas "${smtp_addresses[@]}")"
 SMTP_SOURCE_ADDRESSES="$SMTP_FLOATING_IP_ADDRESSES,$SERVER_ADDRESS"
 
 note "Waiting for the Talos API on $TALOS_ENDPOINT"
@@ -194,14 +194,14 @@ gh variable delete SSH_KNOWN_HOSTS 2>/dev/null || true
 gh secret delete SSH_PRIVATE_KEY 2>/dev/null || true
 # Through stdin, not --body: an argument is readable by any local user in
 # /proc/<pid>/cmdline, and these two are the cluster credentials.
-deploy_kubeconfig | gh secret set KUBECONFIG
+render_deploy_kubeconfig | gh secret set KUBECONFIG
 gh secret set TALOSCONFIG <"$TALOSCONFIG_FILE"
 # gh secret set overwrites, so a stale pair is replaced rather than refused, and
 # this records which cluster they were published for.
-identity="$(cluster_identity)"
-[ -n "$identity" ] ||
+cluster_identity_hash="$(calculate_cluster_identity)"
+[ -n "$cluster_identity_hash" ] ||
 fail "the deploy token carries no CA, so the published credentials cannot be identified"
-printf '%s\n' "$identity" >"$IDENTITY_FILE"
+printf '%s\n' "$cluster_identity_hash" >"$IDENTITY_FILE"
 
 note "Keep $TALOS_DIR/secrets.yaml: it reissues the TALOSCONFIG credential and is the cluster recovery input."
 

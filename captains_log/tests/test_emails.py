@@ -64,7 +64,7 @@ class TestStationLogEmail:
         assert "List-Unsubscribe-Post" in message
         assert "station-log" in message["List-Unsubscribe"]
 
-    def test_notification__is_registered(self):
+    def test_station_log_notification__is_registered(self):
         assert registry["station-log"] is station_log_notification
         assert station_log_notification.default
 

@@ -16,8 +16,8 @@ from services.email.dashboard.onboarding import (
     SEND_OFFSETS,
     OnboardingStage,
     OnboardingStep,
+    calculate_send_time,
     get_onboarding_state,
-    send_time,
 )
 from services.email.msa.models import MsaCredential, OutgoingMessage
 
@@ -41,7 +41,7 @@ def other_user(other_user):
 
 
 class RefusedConnectionError(OSError):
-    """A refused connection, the way a dead SMTP host raises it."""
+    """Raise a refused connection the way a dead SMTP host raises it."""
 
 
 class RefusedEmailBackend(locmem.EmailBackend):
@@ -75,7 +75,7 @@ def complete_onboarding(org):
     )
 
 
-def test_email_by_stage_covers_every_stage():
+def test_email_by_stage__covers_every_stage():
     assert set(EMAIL_BY_STAGE) == set(OnboardingStage)
 
 
@@ -83,30 +83,30 @@ def test_send_offsets__cover_every_stage():
     assert set(SEND_OFFSETS) == set(OnboardingStage)
 
 
-def test_send_time__returns_the_start_for_a_zero_offset():
-    start = timezone.now().replace(year=2026, month=10, day=23, hour=14, minute=30)
+def test_calculate_send_time__returns_the_start_for_a_zero_offset():
+    start_at = timezone.now().replace(year=2026, month=10, day=23, hour=14, minute=30)
 
-    assert send_time(start, dt.timedelta(0)) == start
+    assert calculate_send_time(start_at, dt.timedelta(0)) == start_at
 
 
-def test_send_time__waits_for_the_next_weekday_morning():
+def test_calculate_send_time__waits_for_the_next_weekday_morning():
     friday = timezone.now().replace(
         year=2026, month=10, day=23, hour=14, minute=30, second=0, microsecond=0
     )
-    expected = timezone.localtime(friday).replace(day=26, hour=9, minute=0)
+    expected_at = timezone.localtime(friday).replace(day=26, hour=9, minute=0)
 
-    assert send_time(friday, dt.timedelta(days=1)) == expected
+    assert calculate_send_time(friday, dt.timedelta(days=1)) == expected_at
 
 
 @pytest.mark.django_db
 class TestGetOnboardingState:
-    def test_state_names_the_first_unfinished_step(self, org):
+    def test_get_onboarding_state__names_the_first_unfinished_step(self, org):
         state = get_onboarding_state(org)
 
         assert state["next_step"] == OnboardingStep.TEST_MESSAGE
         assert state["onboarding_complete"] is False
 
-    def test_state_moves_to_the_credential_after_a_message(self, org):
+    def test_get_onboarding_state__moves_to_the_credential_after_a_message(self, org):
         OutgoingMessage.objects.create(
             org=org,
             rcpt_to="x@example.com",
@@ -241,7 +241,7 @@ class TestScheduleOnboardingEmails:
 
         assert not mailoutbox
 
-    def test_first_admin_schedules_the_sequence(
+    def test_schedule_onboarding_emails__schedules_for_the_first_admin(
         self, user, mailoutbox, django_capture_on_commit_callbacks
     ):
         org = Organization.objects.create(slug="fresh-org", billing_is_active=True)
@@ -255,7 +255,7 @@ class TestScheduleOnboardingEmails:
 
         assert len(mailoutbox) == len(SEND_OFFSETS)
 
-    def test_second_admin_does_not_schedule_again(
+    def test_schedule_onboarding_emails__keeps_the_schedule_for_a_second_admin(
         self, user, other_user, mailoutbox, django_capture_on_commit_callbacks
     ):
         org = Organization.objects.create(slug="team-org", billing_is_active=True)
@@ -266,7 +266,7 @@ class TestScheduleOnboardingEmails:
                 user=user,
                 role=Membership.Role.ADMIN,
             )
-        sent = len(mailoutbox)
+        sent_count = len(mailoutbox)
 
         with django_capture_on_commit_callbacks(execute=True):
             Membership.objects.create(
@@ -275,7 +275,7 @@ class TestScheduleOnboardingEmails:
                 role=Membership.Role.ADMIN,
             )
 
-        assert len(mailoutbox) == sent
+        assert len(mailoutbox) == sent_count
 
 
 def test_render_preview__fills_in_a_sample_organization_state_and_user():
@@ -290,7 +290,7 @@ def test_render_preview__fills_in_a_sample_organization_state_and_user():
 
 @pytest.mark.django_db
 class TestOnboardingEmail:
-    def test_context__names_the_next_step(self, org, user):
+    def test_get_context_data__names_the_next_step(self, org, user):
         email = OnboardingWelcomeEmail.to_user(
             user,
             org=org,

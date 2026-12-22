@@ -19,18 +19,18 @@ from services.email.msa.tasks import (
 )
 from services.email.mta.models import IncomingMessage
 from services.email.mta.tasks import check_incoming_spam
-from services.email.reputation.charts import build_reputation_chart
+from services.email.reputation.charts import ReputationChart
 from services.email.reputation.evaluation import (
+    calculate_org_reputation,
     check_org_reputation,
-    compute_org_reputation,
 )
 from services.email.reputation.models import FblReport
 from services.email.spam.client import SpamAction, SpamResult
 
 
 @pytest.mark.django_db
-class TestComputeOrgReputation:
-    def test_compute_org_reputation__counts_held_spam_as_complaints(self, org, user):
+class TestCalculateOrgReputation:
+    def test_calculate_org_reputation__counts_held_spam_as_complaints(self, org, user):
         domain = Domain.objects.create(name="acme.com", org=org)
         for _ in range(3):
             OutgoingMessage.objects.create(
@@ -42,11 +42,11 @@ class TestComputeOrgReputation:
                 raw_body=SimpleUploadedFile("test.eml", b"x"),
             )
 
-        stats = compute_org_reputation(org)
+        stats = calculate_org_reputation(org)
         assert stats["complaints"] == 3
         assert stats["total_sent"] == 3
 
-    def test_compute_org_reputation__leaves_out_held_sandbox_message(self, org, user):
+    def test_calculate_org_reputation__leaves_out_held_sandbox_message(self, org, user):
         domain = Domain.objects.create(name="acme.com", org=org)
         OutgoingMessage.objects.create(
             org=org,
@@ -58,11 +58,13 @@ class TestComputeOrgReputation:
             raw_body=SimpleUploadedFile("test.eml", b"x"),
         )
 
-        stats = compute_org_reputation(org)
+        stats = calculate_org_reputation(org)
         assert stats["complaints"] == 0
         assert stats["total_sent"] == 0
 
-    def test_compute_org_reputation__counts_provider_fbl_as_complaint(self, org, user):
+    def test_calculate_org_reputation__counts_provider_fbl_as_complaint(
+        self, org, user
+    ):
         domain = Domain.objects.create(name="reputation.test", org=org)
         sender = OutgoingMessage.objects.create(
             org=org,
@@ -87,11 +89,11 @@ class TestComputeOrgReputation:
             source=FblReport.Source.PROVIDER,
         )
 
-        stats = compute_org_reputation(org)
+        stats = calculate_org_reputation(org)
 
         assert stats["complaints"] == 1
 
-    def test_compute_org_reputation__ignores_relay_generated_fbl(self, org, user):
+    def test_calculate_org_reputation__ignores_relay_generated_fbl(self, org, user):
         domain = Domain.objects.create(name="reputation.test", org=org)
         message = OutgoingMessage.objects.create(
             org=org,
@@ -110,14 +112,14 @@ class TestComputeOrgReputation:
             source=FblReport.Source.RELAY,
         )
 
-        stats = compute_org_reputation(org)
+        stats = calculate_org_reputation(org)
 
         assert stats["complaints"] == 0
 
-    def test_compute_org_reputation__counts_bounced_without_code_as_hard_bounce(
+    def test_calculate_org_reputation__counts_bounced_without_code_as_hard_bounce(
         self, org, user
     ):
-        message = make_message(org)
+        message = create_message(org)
         Transmission.objects.create(
             message=message,
             status=Transmission.Status.BOUNCED,
@@ -125,14 +127,14 @@ class TestComputeOrgReputation:
             finished_at=timezone.now(),
         )
 
-        stats = compute_org_reputation(org)
+        stats = calculate_org_reputation(org)
 
         assert stats["hard_bounces"] == 1
         assert stats["hard_bounce_rate"] == 1.0
         assert stats["soft_bounces"] == 0
 
-    def test_compute_org_reputation__counts_soft_bounces(self, org, user):
-        message = make_message(org, OutgoingMessage.Status.SOFT_BOUNCED)
+    def test_calculate_org_reputation__counts_soft_bounces(self, org, user):
+        message = create_message(org, OutgoingMessage.Status.SOFT_BOUNCED)
         Transmission.objects.create(
             message=message,
             status=Transmission.Status.SOFT_BOUNCED,
@@ -141,13 +143,13 @@ class TestComputeOrgReputation:
             finished_at=timezone.now(),
         )
 
-        stats = compute_org_reputation(org)
+        stats = calculate_org_reputation(org)
 
         assert stats["soft_bounces"] == 1
         assert stats["hard_bounces"] == 0
 
-    def test_compute_org_reputation__counts_multiple_refusals_once(self, org, user):
-        message = make_message(org, OutgoingMessage.Status.SOFT_BOUNCED)
+    def test_calculate_org_reputation__counts_multiple_refusals_once(self, org, user):
+        message = create_message(org, OutgoingMessage.Status.SOFT_BOUNCED)
         started_at = timezone.now()
         for code in (450, 451):
             Transmission.objects.create(
@@ -158,12 +160,12 @@ class TestComputeOrgReputation:
                 finished_at=timezone.now(),
             )
 
-        stats = compute_org_reputation(org)
+        stats = calculate_org_reputation(org)
 
         assert stats["soft_bounces"] == 1
 
-    def test_compute_org_reputation__counts_hard_bounces(self, org, user):
-        message = make_message(org)
+    def test_calculate_org_reputation__counts_hard_bounces(self, org, user):
+        message = create_message(org)
         Transmission.objects.create(
             message=message,
             status=Transmission.Status.BOUNCED,
@@ -172,10 +174,39 @@ class TestComputeOrgReputation:
             finished_at=timezone.now(),
         )
 
-        stats = compute_org_reputation(org)
+        stats = calculate_org_reputation(org)
 
         assert stats["hard_bounces"] == 1
         assert stats["soft_bounces"] == 0
+
+    def test_calculate_org_reputation__counts_repeated_reports_once(self, org, user):
+        domain = Domain.objects.create(name="reputation.test", org=org)
+        original = OutgoingMessage.objects.create(
+            org=org,
+            mail_from="sender@acme.com",
+            rcpt_to="rcpt@example.com",
+            domain=domain,
+            status=OutgoingMessage.Status.SENT,
+            raw_body=SimpleUploadedFile("test.eml", b"x"),
+        )
+        for _index in range(3):
+            FblReport.objects.create(
+                org=org,
+                domain=domain,
+                message=IncomingMessage.objects.create(
+                    org=org,
+                    domain=domain,
+                    mail_from="feedback@gmail.com",
+                    rcpt_to="postmaster@acme.com",
+                ),
+                complained_message=original,
+                original_mail_from="sender@acme.com",
+                source=FblReport.Source.PROVIDER,
+            )
+
+        stats = calculate_org_reputation(org)
+
+        assert stats["complaints"] == 1
 
 
 @pytest.mark.django_db(transaction=True)
@@ -205,7 +236,7 @@ class TestSoftBounceAfterRetries:
         # A refused attempt keeps the message pending, so it is not a bounce yet.
         message.refresh_from_db()
         assert message.status == OutgoingMessage.Status.PENDING
-        assert compute_org_reputation(org)["soft_bounces"] == 0
+        assert calculate_org_reputation(org)["soft_bounces"] == 0
 
         # The last attempt, as the retry callback runs it for the executor.
         error = SimpleNamespace(exception_class=TemporaryDeliveryError)
@@ -220,12 +251,12 @@ class TestSoftBounceAfterRetries:
 
         message.refresh_from_db()
         assert message.status == OutgoingMessage.Status.SOFT_BOUNCED
-        assert compute_org_reputation(org)["soft_bounces"] == 1
+        assert calculate_org_reputation(org)["soft_bounces"] == 1
 
 
 @pytest.mark.django_db
 class TestCheckOrgReputation:
-    def test_check_org_reputation__locks_on_threshold_breach(
+    def test_check_org_reputation__suspends_on_threshold_breach(
         self, org, user, mailoutbox, settings
     ):
         settings.REPUTATION_MIN_VOLUME = 1
@@ -255,7 +286,7 @@ class TestCheckOrgReputation:
 
     def test_check_org_reputation__ignores_soft_bounces(self, org, user, settings):
         settings.REPUTATION_MIN_VOLUME = 1
-        message = make_message(org, OutgoingMessage.Status.SOFT_BOUNCED)
+        message = create_message(org, OutgoingMessage.Status.SOFT_BOUNCED)
         Transmission.objects.create(
             message=message,
             status=Transmission.Status.SOFT_BOUNCED,
@@ -270,7 +301,7 @@ class TestCheckOrgReputation:
         assert stats["soft_bounces"] == 1
         assert org.suspended_at is None
 
-    def test_check_org_reputation__skips_notification_when_already_locked(
+    def test_check_org_reputation__skips_notification_when_already_suspended(
         self, org, user, mailoutbox, settings
     ):
         settings.REPUTATION_MIN_VOLUME = 1
@@ -299,7 +330,7 @@ class TestCheckOrgReputation:
         assert len(mailoutbox) == 0
 
 
-def make_message(org, status=OutgoingMessage.Status.SENT):
+def create_message(org, status=OutgoingMessage.Status.SENT):
     domain = Domain.objects.create(name="reputation.test", org=org)
     return OutgoingMessage.objects.create(
         org=org,
@@ -313,11 +344,11 @@ def make_message(org, status=OutgoingMessage.Status.SENT):
 
 class TestCheckReputationOnBounce:
     @pytest.mark.django_db
-    def test_check_reputation_on_bounce__locks(
+    def test_check_reputation_on_bounce__suspends(
         self, django_capture_on_commit_callbacks, org, user, settings
     ):
         settings.REPUTATION_MIN_VOLUME = 1
-        message = make_message(org)
+        message = create_message(org)
 
         with django_capture_on_commit_callbacks(execute=True):
             Transmission.objects.create(
@@ -336,7 +367,7 @@ class TestCheckReputationOnBounce:
         self, django_capture_on_commit_callbacks, org, user, settings
     ):
         settings.REPUTATION_MIN_VOLUME = 1
-        message = make_message(org)
+        message = create_message(org)
 
         with django_capture_on_commit_callbacks(execute=True):
             Transmission.objects.create(
@@ -353,7 +384,7 @@ class TestCheckReputationOnBounce:
 
 class TestCheckReputationOnHeldMessage:
     @pytest.mark.django_db
-    def test_check_reputation_on_held_message__locks(
+    def test_check_reputation_on_held_message__suspends(
         self, django_capture_on_commit_callbacks, org, user, settings
     ):
         settings.REPUTATION_MIN_VOLUME = 1
@@ -381,7 +412,7 @@ class TestCheckReputationOnHeldMessage:
         settings.REPUTATION_MIN_VOLUME = 1
 
         with django_capture_on_commit_callbacks(execute=True):
-            make_message(org)
+            create_message(org)
 
         org.refresh_from_db()
         assert org.suspended_at is None
@@ -456,10 +487,8 @@ class TestCheckReputationOnIncomingMessage:
 
 
 @pytest.mark.django_db
-class TestBuildReputationChart:
-    def test_build_reputation_chart__matches_evaluation_complaint_semantics(
-        self, org, user, settings
-    ):
+class TestReputationChart:
+    def test_create__matches_evaluation_complaint_semantics(self, org, user, settings):
         settings.REPUTATION_MIN_VOLUME = 1
         domain = Domain.objects.create(name="acme.com", org=org)
         message = OutgoingMessage.objects.create(
@@ -484,12 +513,12 @@ class TestBuildReputationChart:
             original_mail_from="sender@acme.com",
         )
 
-        chart = build_reputation_chart(org)
+        chart = ReputationChart.create(org)
 
         assert "2 complaints of 1 sent" in chart["complaint_chart"]["subtitle"]
-        assert compute_org_reputation(org)["complaints"] == 2
+        assert calculate_org_reputation(org)["complaints"] == 2
 
-    def test_build_reputation_chart__counts_one_complaint_per_message(self, org):
+    def test_create__counts_one_complaint_per_message(self, org):
         domain = Domain.objects.create(name="acme.com", org=org)
         original = OutgoingMessage.objects.create(
             org=org,
@@ -513,36 +542,7 @@ class TestBuildReputationChart:
                 original_mail_from="sender@acme.com",
             )
 
-        chart = build_reputation_chart(org)
+        chart = ReputationChart.create(org)
 
         assert "1 complaint of 1 sent" in chart["complaint_chart"]["subtitle"]
-        assert compute_org_reputation(org)["complaints"] == 1
-
-    def test_compute_org_reputation__counts_repeated_reports_once(self, org, user):
-        domain = Domain.objects.create(name="reputation.test", org=org)
-        original = OutgoingMessage.objects.create(
-            org=org,
-            mail_from="sender@acme.com",
-            rcpt_to="rcpt@example.com",
-            domain=domain,
-            status=OutgoingMessage.Status.SENT,
-            raw_body=SimpleUploadedFile("test.eml", b"x"),
-        )
-        for _index in range(3):
-            FblReport.objects.create(
-                org=org,
-                domain=domain,
-                message=IncomingMessage.objects.create(
-                    org=org,
-                    domain=domain,
-                    mail_from="feedback@gmail.com",
-                    rcpt_to="postmaster@acme.com",
-                ),
-                complained_message=original,
-                original_mail_from="sender@acme.com",
-                source=FblReport.Source.PROVIDER,
-            )
-
-        stats = compute_org_reputation(org)
-
-        assert stats["complaints"] == 1
+        assert calculate_org_reputation(org)["complaints"] == 1

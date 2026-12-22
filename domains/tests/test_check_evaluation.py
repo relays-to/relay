@@ -21,7 +21,7 @@ from abstract.blocklists import (
     BlocklistProvider,
     reverse_pointer,
 )
-from abstract.templatetags.abstract import markdown
+from abstract.templatetags.abstract import render_markdown
 from domains.check import evaluation
 from domains.check.evaluation import (
     BlocklistAnswer,
@@ -160,7 +160,7 @@ class StubSmtpServer:
         self.closed = True
 
 
-def certificate(key, algorithm, name="mx.example.com", organization=None):
+def create_certificate(key, algorithm, name="mx.example.com", organization=None):
     """Return a self-signed certificate for the key, encoded as DER."""
     attributes = [x509.NameAttribute(x509.NameOID.COMMON_NAME, name)]
     if organization:
@@ -168,15 +168,15 @@ def certificate(key, algorithm, name="mx.example.com", organization=None):
             0, x509.NameAttribute(x509.NameOID.ORGANIZATION_NAME, organization)
         )
     subject = x509.Name(attributes)
-    now = dt.datetime.now(dt.UTC)
+    issued_at = dt.datetime.now(dt.UTC)
     return (
         x509.CertificateBuilder()
         .subject_name(subject)
         .issuer_name(subject)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
-        .not_valid_before(now - dt.timedelta(minutes=1))
-        .not_valid_after(now + dt.timedelta(days=1))
+        .not_valid_before(issued_at - dt.timedelta(minutes=1))
+        .not_valid_after(issued_at + dt.timedelta(days=1))
         .sign(key, algorithm)
     ).public_bytes(serialization.Encoding.DER)
 
@@ -184,7 +184,7 @@ def certificate(key, algorithm, name="mx.example.com", organization=None):
 @pytest.fixture(scope="module")
 def rsa_certificate():
     """Return an RSA certificate the probe describes as `RSA 2048`."""
-    return certificate(
+    return create_certificate(
         rsa.generate_private_key(public_exponent=65537, key_size=2048),
         hashes.SHA256(),
     )
@@ -193,7 +193,7 @@ def rsa_certificate():
 @pytest.fixture(scope="module")
 def p384_certificate():
     """Return an ECDSA P-384 certificate the probe grades as secure."""
-    return certificate(ec.generate_private_key(ec.SECP384R1()), hashes.SHA384())
+    return create_certificate(ec.generate_private_key(ec.SECP384R1()), hashes.SHA384())
 
 
 @pytest.fixture
@@ -210,7 +210,7 @@ def smtp_server(monkeypatch):
 
 
 @pytest.fixture
-def expired_watchdog(monkeypatch):
+def timeout_watchdog(monkeypatch):
     """Fire the probe's deadline watchdog at once, as an exhausted budget would."""
 
     class ImmediateTimer:
@@ -226,7 +226,7 @@ def expired_watchdog(monkeypatch):
     monkeypatch.setattr("domains.check.evaluation.threading.Timer", ImmediateTimer)
 
 
-class TestSubCheckStatus:
+class TestCheckResultStatus:
     def test_status__fail_for_a_broken_failure(self):
         result = CheckResult("k", "L", "d", (SubCheck("a", "fail", ""),))
 
@@ -278,7 +278,7 @@ class TestCheck:
         assert "cnsa-suite" not in hint
 
     def test_hint__renders_the_security_policy_fix(self):
-        rendered = markdown(SecurityPolicyCheck.hint("Domain"))
+        rendered = render_markdown(SecurityPolicyCheck.hint("Domain"))
 
         assert "security policy" in rendered
         assert "datatracker.ietf.org/doc/html/rfc9116" in rendered
@@ -971,17 +971,17 @@ class TestDmarcCheck:
         assert result.subchecks[3].status == "pass"
 
 
-class TestMtaStsParseTarget:
-    def test_parse_target__accepts_https(self):
-        parsed, port = MtaStsCheck.parse_target(
+class TestMtaStsParseUrl:
+    def test_parse_url__accepts_https(self):
+        url_parts, port = MtaStsCheck.parse_url(
             "https://mta-sts.example.com/.well-known/mta-sts.txt"
         )
 
-        assert parsed.hostname == "mta-sts.example.com"
+        assert url_parts.hostname == "mta-sts.example.com"
         assert port is None
 
-    def test_parse_target__keeps_the_port(self):
-        _, port = MtaStsCheck.parse_target("https://mta-sts.example.com:8443/policy")
+    def test_parse_url__keeps_the_port(self):
+        _, port = MtaStsCheck.parse_url("https://mta-sts.example.com:8443/policy")
 
         assert port == 8443
 
@@ -993,8 +993,8 @@ class TestMtaStsParseTarget:
             "https://mta-sts.example.com:notaport/policy",
         ],
     )
-    def test_parse_target__rejects_a_bad_url(self, url):
-        assert MtaStsCheck.parse_target(url) is None
+    def test_parse_url__rejects_a_bad_url(self, url):
+        assert MtaStsCheck.parse_url(url) is None
 
 
 class TestMtaStsResolveNetlocs:
@@ -1049,9 +1049,9 @@ class TestMtaStsStreamBody:
 
     def test_stream_body__returns_the_body(self, http):
         http(lambda request: httpx.Response(200, content=b"policy"))
-        parsed, port = MtaStsCheck.parse_target(self.URL)
+        url_parts, port = MtaStsCheck.parse_url(self.URL)
 
-        body = MtaStsCheck.stream_body(parsed, "8.8.8.8", port, 64)
+        body = MtaStsCheck.stream_body(url_parts, "8.8.8.8", port, 64)
 
         assert body == b"policy"
 
@@ -1063,11 +1063,11 @@ class TestMtaStsStreamBody:
             return httpx.Response(200, content=b"policy")
 
         http(handler)
-        parsed, port = MtaStsCheck.parse_target(
+        url_parts, port = MtaStsCheck.parse_url(
             "https://mta-sts.example.com:8443/.well-known/mta-sts.txt"
         )
 
-        MtaStsCheck.stream_body(parsed, "8.8.8.8", port, 64)
+        MtaStsCheck.stream_body(url_parts, "8.8.8.8", port, 64)
 
         assert seen["host"] == "mta-sts.example.com:8443"
 
@@ -1079,33 +1079,33 @@ class TestMtaStsStreamBody:
             return httpx.Response(200, content=b"policy")
 
         http(handler)
-        parsed, port = MtaStsCheck.parse_target(self.URL)
+        url_parts, port = MtaStsCheck.parse_url(self.URL)
 
-        MtaStsCheck.stream_body(parsed, "8.8.8.8", port, 64)
+        MtaStsCheck.stream_body(url_parts, "8.8.8.8", port, 64)
 
         assert seen["sni_hostname"] == "mta-sts.example.com"
 
     def test_stream_body__rejects_a_non_200_response(self, http):
         http(lambda request: httpx.Response(404))
-        parsed, port = MtaStsCheck.parse_target(self.URL)
+        url_parts, port = MtaStsCheck.parse_url(self.URL)
 
-        assert MtaStsCheck.stream_body(parsed, "8.8.8.8", port, 64) is None
+        assert MtaStsCheck.stream_body(url_parts, "8.8.8.8", port, 64) is None
 
     def test_stream_body__stops_at_the_size_limit(self, http):
         http(lambda request: httpx.Response(200, content=b"too large"))
-        parsed, port = MtaStsCheck.parse_target(self.URL)
+        url_parts, port = MtaStsCheck.parse_url(self.URL)
 
-        assert MtaStsCheck.stream_body(parsed, "8.8.8.8", port, 4) is None
+        assert MtaStsCheck.stream_body(url_parts, "8.8.8.8", port, 4) is None
 
     def test_stream_body__stops_at_the_deadline(self, http, monkeypatch):
         http(lambda request: httpx.Response(200, content=b"policy"))
-        parsed, port = MtaStsCheck.parse_target(self.URL)
+        url_parts, port = MtaStsCheck.parse_url(self.URL)
         ticks = iter([0, 100])
         monkeypatch.setattr(
             "domains.check.evaluation.time.monotonic", lambda: next(ticks)
         )
 
-        assert MtaStsCheck.stream_body(parsed, "8.8.8.8", port, 64) is None
+        assert MtaStsCheck.stream_body(url_parts, "8.8.8.8", port, 64) is None
 
 
 class TestMtaStsParsePolicy:
@@ -1153,58 +1153,45 @@ class TestMtaStsParsePolicy:
         assert MtaStsCheck.parse_policy(body) is None
 
 
-class TestMtaStsCacheSeconds:
+class TestMtaStsCacheTtl:
     CHECKED_AT = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
 
-    def test_calculate_cache_seconds__uses_max_age(self):
-        assert (
-            MtaStsCheck.calculate_cache_seconds(
-                {"cache-control": "public, max-age=120"}, self.CHECKED_AT
-            )
-            == 120
+    def test_calculate_cache_ttl__uses_max_age(self):
+        assert MtaStsCheck.calculate_cache_ttl(
+            {"cache-control": "public, max-age=120"}, self.CHECKED_AT
+        ) == dt.timedelta(seconds=120)
+
+    def test_calculate_cache_ttl__uses_expires(self):
+        assert MtaStsCheck.calculate_cache_ttl(
+            {"expires": "Thu, 01 Jan 2026 01:00:00 GMT"}, self.CHECKED_AT
+        ) == dt.timedelta(hours=1)
+
+    def test_calculate_cache_ttl__falls_back_to_an_hour(self):
+        assert MtaStsCheck.calculate_cache_ttl({}, self.CHECKED_AT) == dt.timedelta(
+            hours=1
         )
 
-    def test_calculate_cache_seconds__uses_expires(self):
-        assert (
-            MtaStsCheck.calculate_cache_seconds(
-                {"expires": "Thu, 01 Jan 2026 01:00:00 GMT"}, self.CHECKED_AT
-            )
-            == 3600
-        )
+    def test_calculate_cache_ttl__falls_back_for_zero_max_age(self):
+        assert MtaStsCheck.calculate_cache_ttl(
+            {"cache-control": "private, max-age=0"}, self.CHECKED_AT
+        ) == dt.timedelta(hours=1)
 
-    def test_calculate_cache_seconds__falls_back_to_an_hour(self):
-        assert MtaStsCheck.calculate_cache_seconds({}, self.CHECKED_AT) == 3600
+    def test_calculate_cache_ttl__falls_back_for_a_stale_expiry(self):
+        assert MtaStsCheck.calculate_cache_ttl(
+            {"expires": "Wed, 31 Dec 2025 23:00:00 GMT"}, self.CHECKED_AT
+        ) == dt.timedelta(hours=1)
 
-    def test_calculate_cache_seconds__falls_back_for_zero_max_age(self):
-        assert (
-            MtaStsCheck.calculate_cache_seconds(
-                {"cache-control": "private, max-age=0"}, self.CHECKED_AT
-            )
-            == 3600
-        )
+    def test_calculate_cache_ttl__does_not_cache_no_store(self):
+        assert MtaStsCheck.calculate_cache_ttl(
+            {"cache-control": "no-store"}, self.CHECKED_AT
+        ) == dt.timedelta(0)
 
-    def test_calculate_cache_seconds__falls_back_for_a_stale_expiry(self):
+    def test_calculate_cache_ttl__caps_the_lifetime(self):
         assert (
-            MtaStsCheck.calculate_cache_seconds(
-                {"expires": "Wed, 31 Dec 2025 23:00:00 GMT"}, self.CHECKED_AT
-            )
-            == 3600
-        )
-
-    def test_calculate_cache_seconds__does_not_cache_no_store(self):
-        assert (
-            MtaStsCheck.calculate_cache_seconds(
-                {"cache-control": "no-store"}, self.CHECKED_AT
-            )
-            == 0
-        )
-
-    def test_calculate_cache_seconds__caps_the_lifetime(self):
-        assert (
-            MtaStsCheck.calculate_cache_seconds(
+            MtaStsCheck.calculate_cache_ttl(
                 {"cache-control": "max-age=999999"}, self.CHECKED_AT
             )
-            == MtaStsCheck.MAX_FETCH_CACHE.total_seconds()
+            == MtaStsCheck.MAX_FETCH_CACHE
         )
 
 
@@ -1234,7 +1221,7 @@ class TestMtaStsFetchBody:
             f"domain_check:fetch:{__import__('hashlib').sha256(self.URL.encode()).hexdigest()}"
         )
         assert cached.body == b"policy"
-        assert cached.cache_seconds == 3600
+        assert cached.cache_ttl == dt.timedelta(hours=1)
 
     def test_fetch_body__caches_with_the_response_lifetime(
         self, lookup, dns_resolver, http
@@ -1250,7 +1237,7 @@ class TestMtaStsFetchBody:
         cached = cache.get(
             f"domain_check:fetch:{__import__('hashlib').sha256(self.URL.encode()).hexdigest()}"
         )
-        assert cached.cache_seconds == 120
+        assert cached.cache_ttl == dt.timedelta(seconds=120)
 
     def test_fetch_body__caches_a_missing_file(self, lookup, dns_resolver, http):
         dns_resolver.add("mta-sts.example.com", "A", "8.8.8.8")
@@ -1430,7 +1417,7 @@ class TestMtaStsFetchPolicy:
 class TestMtaStsDescribeCertificate:
     def test_describe_certificate__names_an_rsa_key(self):
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        session = StubTlsSession(certificate=certificate(key, hashes.SHA256()))
+        session = StubTlsSession(certificate=create_certificate(key, hashes.SHA256()))
 
         assert (
             MtaStsCheck.describe_certificate(MtaStsCheck.certificate_chain(session)[0])
@@ -1439,7 +1426,7 @@ class TestMtaStsDescribeCertificate:
 
     def test_describe_certificate__names_an_ecdsa_key(self):
         key = ec.generate_private_key(ec.SECP256R1())
-        session = StubTlsSession(certificate=certificate(key, hashes.SHA256()))
+        session = StubTlsSession(certificate=create_certificate(key, hashes.SHA256()))
 
         assert (
             MtaStsCheck.describe_certificate(MtaStsCheck.certificate_chain(session)[0])
@@ -1449,7 +1436,7 @@ class TestMtaStsDescribeCertificate:
     def test_describe_certificate__names_the_organization_and_common_name(self):
         key = ec.generate_private_key(ec.SECP384R1())
         session = StubTlsSession(
-            certificate=certificate(
+            certificate=create_certificate(
                 key,
                 hashes.SHA384(),
                 name="Example Intermediate CA",
@@ -1471,7 +1458,7 @@ class TestMtaStsDescribeCertificate:
         ],
     )
     def test_describe_certificate__names_a_ml_dsa_key(self, key, label):
-        session = StubTlsSession(certificate=certificate(key, None))
+        session = StubTlsSession(certificate=create_certificate(key, None))
 
         assert (
             MtaStsCheck.describe_certificate(MtaStsCheck.certificate_chain(session)[0])
@@ -1480,7 +1467,7 @@ class TestMtaStsDescribeCertificate:
 
     def test_describe_certificate__falls_back_to_the_key_class(self):
         key = ed25519.Ed25519PrivateKey.generate()
-        session = StubTlsSession(certificate=certificate(key, None))
+        session = StubTlsSession(certificate=create_certificate(key, None))
 
         assert (
             MtaStsCheck.describe_certificate(MtaStsCheck.certificate_chain(session)[0])
@@ -1488,7 +1475,7 @@ class TestMtaStsDescribeCertificate:
         )
 
     @pytest.mark.parametrize(
-        ("index", "length", "role"),
+        ("index", "chain_length", "role"),
         [
             pytest.param(0, 4, "leaf", id="leaf"),
             pytest.param(1, 4, "intermediate", id="intermediate"),
@@ -1496,11 +1483,13 @@ class TestMtaStsDescribeCertificate:
             pytest.param(3, 4, "root", id="root"),
         ],
     )
-    def test_certificate_role__names_the_chain_position(self, index, length, role):
-        assert MtaStsCheck.certificate_role(index, length) == role
+    def test_certificate_role__names_the_chain_position(
+        self, index, chain_length, role
+    ):
+        assert MtaStsCheck.certificate_role(index, chain_length) == role
 
 
-class TestMtaStsProbeStartTls:
+class TestMtaStsProbeStarttls:
     HOST = "mx.example.com"
 
     def test_probe_starttls__skips_a_failed_lookup(self, lookup, dns_resolver):
@@ -1649,7 +1638,7 @@ class TestMtaStsProbeStartTls:
         ]
 
     def test_probe_starttls__times_out_a_stalled_handshake(
-        self, lookup, dns_resolver, smtp_server, expired_watchdog
+        self, lookup, dns_resolver, smtp_server, timeout_watchdog
     ):
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         server = smtp_server(error=ssl.SSLError())
@@ -1660,7 +1649,7 @@ class TestMtaStsProbeStartTls:
         assert server.sock.duplicates[0].shutdowns == [socket.SHUT_RDWR]
 
     def test_probe_starttls__times_out_a_stalled_connection(
-        self, lookup, dns_resolver, smtp_server, expired_watchdog
+        self, lookup, dns_resolver, smtp_server, timeout_watchdog
     ):
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
         smtp_server(error=TimeoutError())
@@ -1737,7 +1726,7 @@ class TestMtaStsProbeStartTls:
         self, lookup, dns_resolver, smtp_server
     ):
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
-        p256_certificate = certificate(
+        p256_certificate = create_certificate(
             ec.generate_private_key(ec.SECP256R1()), hashes.SHA256()
         )
         smtp_server(
@@ -1786,7 +1775,7 @@ class TestMtaStsProbeStartTls:
         self, lookup, dns_resolver, smtp_server
     ):
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
-        rsa3072_certificate = certificate(
+        rsa3072_certificate = create_certificate(
             rsa.generate_private_key(public_exponent=65537, key_size=3072),
             hashes.SHA256(),
         )
@@ -1813,13 +1802,13 @@ class TestMtaStsProbeStartTls:
         self, lookup, dns_resolver, smtp_server, p384_certificate
     ):
         dns_resolver.add(self.HOST, "A", "8.8.8.8")
-        intermediate = certificate(
+        intermediate = create_certificate(
             ec.generate_private_key(ec.SECP256R1()),
             hashes.SHA256(),
             name="Example Intermediate CA",
             organization="Example Org",
         )
-        root = certificate(
+        root = create_certificate(
             ec.generate_private_key(ec.SECP384R1()),
             hashes.SHA384(),
             name="Example Root CA",
@@ -2659,7 +2648,7 @@ class TestBlocklistsZone:
         )
 
 
-class TestResolveCodes:
+class TestBlocklistsResolveCodes:
     def test_resolve_codes__returns_codes(self, lookup, dns_resolver):
         dns_resolver.add("query.example.com", "A", "127.0.0.2")
 
@@ -2688,7 +2677,7 @@ class TestResolveCodes:
         )
 
 
-class TestDomainListing:
+class TestBlocklistsDomainListing:
     def test_domain_listing__lists_the_domain(self, lookup, dns_resolver):
         dns_resolver.add("example.com.dbl.spamhaus.org", "A", "127.0.0.2")
 
@@ -2716,7 +2705,7 @@ class TestDomainListing:
         )
 
 
-class TestAddressListing:
+class TestBlocklistsAddressListing:
     def test_address_listing__lists_the_address(self, lookup, dns_resolver):
         dns_resolver.add("8.8.8.8.zen.spamhaus.org", "A", "127.0.0.5")
 

@@ -7,8 +7,8 @@ from abstract.views import ConditionalGetMixin, NoStoreCacheMixin
 from accounts.views import OrganizationScopedView
 from domains.models import Domain
 
-from .billing import month_cost, overage_price
-from .charts import build_reputation_chart, build_volume_chart
+from .billing import calculate_month_cost, get_overage_price
+from .charts import ReputationChart, VolumeChart
 from .models import FblReport
 
 
@@ -22,12 +22,12 @@ class FblReportListView(OrganizationScopedView, NoStoreCacheMixin, generic.ListV
     parent = "email-dashboard:report-list"
 
     def get_queryset(self):
-        qs = FblReport.objects.filter(org=self.org)
+        queryset = FblReport.objects.filter(org=self.org)
         if domain := self.request.GET.get("domain"):
-            qs = qs.filter(domain__name=domain)
+            queryset = queryset.filter(domain__name=domain)
         if feedback_type := self.request.GET.get("feedback_type"):
-            qs = qs.filter(feedback_type=feedback_type)
-        return qs
+            queryset = queryset.filter(feedback_type=feedback_type)
+        return queryset
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(**kwargs) | {
@@ -79,13 +79,15 @@ class ReputationOverviewView(
     parent = "accounts:org-home"
 
     def get_context_data(self, **kwargs):
-        chart = build_reputation_chart(self.org)
-        volume = build_volume_chart(self.org)
-        cost = month_cost(volume["this_month_total"], is_free=self.org.is_free)
-        last = chart["rows"][-1]
+        reputation_chart = ReputationChart.create(self.org)
+        volume_chart = VolumeChart.create(self.org)
+        cost = calculate_month_cost(
+            volume_chart["this_month_total"], is_free=self.org.is_free
+        )
+        last = reputation_chart["rows"][-1]
         bounce_threshold = settings.REPUTATION_BOUNCE_RATE_THRESHOLD
         complaint_threshold = settings.REPUTATION_COMPLAINT_RATE_THRESHOLD
-        # The chart carries rates in per cent; the cards format fractions.
+        # The chart carries rates in per cent. The cards format fractions.
         hard_bounce_rate = (last["hard_bounce_rate"] or 0.0) / 100
         complaint_rate = (last["complaint_rate"] or 0.0) / 100
         stats = {
@@ -96,13 +98,13 @@ class ReputationOverviewView(
         }
         return super().get_context_data(**kwargs) | {
             "stats": stats,
-            "chart_hard_bounces": chart["hard_bounce_chart"],
-            "chart_soft_bounces": chart["soft_bounce_chart"],
-            "chart_complaints": chart["complaint_chart"],
-            "chart_volume": volume,
+            "chart_hard_bounces": reputation_chart["hard_bounce_chart"],
+            "chart_soft_bounces": reputation_chart["soft_bounce_chart"],
+            "chart_complaints": reputation_chart["complaint_chart"],
+            "chart_volume": volume_chart,
             "cost": cost,
-            "month_messages": volume["this_month_total"],
-            "overage_price": overage_price(),
+            "month_messages": volume_chart["this_month_total"],
+            "overage_price": get_overage_price(),
             "free_monthly_messages": settings.FREE_MONTHLY_MESSAGES,
             "bounce_threshold": bounce_threshold,
             "complaint_threshold": complaint_threshold,

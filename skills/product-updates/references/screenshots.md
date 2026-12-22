@@ -38,13 +38,13 @@ Create a session cookie for the `test` user. Run this with the same
 HOSTNAME=relays.to uv run python manage.py shell -c "
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.backends.db import SessionStore
-u = get_user_model().objects.get(username='test')
-s = SessionStore()
-s['_auth_user_id'] = str(u.pk)
-s['_auth_user_backend'] = 'django.contrib.auth.backends.ModelBackend'
-s['_auth_user_hash'] = u.get_session_auth_hash()
-s.save()
-print(s.session_key)
+user = get_user_model().objects.get(username='test')
+session = SessionStore()
+session['_auth_user_id'] = str(user.pk)
+session['_auth_user_backend'] = 'django.contrib.auth.backends.ModelBackend'
+session['_auth_user_hash'] = user.get_session_auth_hash()
+session.save()
+print(session.session_key)
 "
 ```
 
@@ -85,7 +85,7 @@ document
     .querySelectorAll(
         'main > footer, #toaster, #djDebug, #djDebugToolbarHandle, #django-devbar',
     )
-    .forEach((el) => el.remove());
+    .forEach((element) => element.remove());
 document.querySelector('nav[aria-label="Breadcrumb"]')?.remove();
 document.querySelector('main > header')?.remove();
 ```
@@ -96,15 +96,15 @@ sidebar still gives context.
 Scroll the feature to the top of the frame:
 
 ```js
-const el = document.querySelector('.accordion > details');
+const element = document.querySelector('.accordion > details');
 window.scrollTo({
-    top: el.getBoundingClientRect().top + window.scrollY - 8,
+    top: element.getBoundingClientRect().top + window.scrollY - 8,
     behavior: 'instant',
 });
 ```
 
 `window.scrollTo` sometimes needs a second call after layout. Check
-`el.getBoundingClientRect().top` before taking the screenshot.
+`element.getBoundingClientRect().top` before taking the screenshot.
 
 For a page that is slightly too tall, prefer scrolling to the card over
 zooming. If you must zoom, set `document.documentElement.style.zoom = '0.9'`
@@ -180,7 +180,7 @@ message = store_outgoing_message(
     started_at=timezone.now(),
     message_pk=pk,
 )
-now = timezone.now()
+finished_at = timezone.now()
 Transmission.objects.create(
     message=message,
     status=Transmission.Status.SENT,
@@ -190,8 +190,8 @@ Transmission.objects.create(
     tls_version="TLSv1.3",
     tls_cipher="TLS_AES_256_GCM_SHA384",
     remote_host="gmail-smtp-in.l.google.com",
-    started_at=now,
-    finished_at=now,
+    started_at=finished_at,
+    finished_at=finished_at,
 )
 ```
 
@@ -229,9 +229,9 @@ Never delete `db.sqlite3` or `storage/`: they hold working data. Keep
 ## Verify
 
 ```shell
-for f in captains_log/static/captains_log/*/*.png; do
-  printf "%s " "$(basename "$f")"
-  sips -g pixelWidth -g pixelHeight "$f" | tail -2 | tr '\n' ' '
+for file in captains_log/static/captains_log/*/*.png; do
+  printf "%s " "$(basename "$file")"
+  sips -g pixelWidth -g pixelHeight "$file" | tail -2 | tr '\n' ' '
   echo
 done
 ```
@@ -248,8 +248,8 @@ from PIL import Image
 for path in sorted(Path("captains_log/static/captains_log").glob("*/*.png")):
     image = Image.open(path).convert("RGB")
     pixels = list(image.resize((64, 32)).get_flattened_data())
-    average = sum(sum(pixel) for pixel in pixels) / (len(pixels) * 3)
-    print(f"{path.name}: {average:.1f}")
+    mean_brightness = sum(sum(pixel) for pixel in pixels) / (len(pixels) * 3)
+    print(f"{path.name}: {mean_brightness:.1f}")
 PY
 ```
 

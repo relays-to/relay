@@ -8,14 +8,14 @@ from .models import UserPreference
 
 class HttpHeaderRemoteUserMiddleware(RemoteUserMiddleware):
     """
-    Authenticate each request as `X-Remote-User`, falling back to `REMOTE_USER_NAME`.
+    Authenticate each request as `X-Remote-User`, falling back to `DEFAULT_USERNAME`.
 
     Registered only when DEBUG is True. The public checker stays anonymous so
     its cache headers match production.
     """
 
     header = "HTTP_X_REMOTE_USER"
-    REMOTE_USER_NAME = "test"
+    DEFAULT_USERNAME = "test"
     force_logout_if_no_header = True
     PUBLIC_PATHS = ("/domain-check/",)
 
@@ -36,7 +36,7 @@ class HttpHeaderRemoteUserMiddleware(RemoteUserMiddleware):
         try:
             return request.META[self.header]
         except KeyError:
-            return self.REMOTE_USER_NAME
+            return self.DEFAULT_USERNAME
 
 
 class UserTimeZoneMiddleware:

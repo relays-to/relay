@@ -18,7 +18,7 @@ from pygments.formatters import HtmlFormatter
 from pygments.lexers import get_lexer_by_name
 from pygments.util import ClassNotFound
 
-from .. import utils
+from .. import markdown
 from ..open_graph import signer
 
 register.filter(is_safe=True)(humanize.ordinal)
@@ -77,8 +77,8 @@ def admin_url(context):
     request = context.request
     if not request.session.accessed or not request.user.is_staff:
         return ""
-    if obj := context.get("object"):
-        model, url_suffix, args = type(obj), "change", [obj.pk]
+    if page_object := context.get("object"):
+        model, url_suffix, args = type(page_object), "change", [page_object.pk]
     elif (object_list := context.get("object_list")) is not None:
         try:
             model, url_suffix, args = object_list.model, "changelist", []
@@ -99,13 +99,13 @@ def social_image(context, title=""):
     if title:
         signature = signer.sign(str(title))
         path = f"{reverse('og-image')}?{urlencode({'signature': signature})}"
-        alt = gettext("Relay share card: %(title)s") % {"title": title}
+        alt_text = gettext("Relay share card: %(title)s") % {"title": title}
     else:
         path = static("img/og-image.png")
-        alt = gettext("relay logo and the tagline communication as a service")
+        alt_text = gettext("relay logo and the tagline communication as a service")
     return {
         "image_url": context.request.build_absolute_uri(path),
-        "image_alt": alt,
+        "image_alt": alt_text,
     }
 
 
@@ -157,7 +157,7 @@ def tabler(name, size="4", **attributes):
     }
 
 
-code_formatter = HtmlFormatter(cssclass="codehilite")
+CODE_FORMATTER = HtmlFormatter(cssclass="codehilite")
 
 
 @register.filter
@@ -173,42 +173,44 @@ def highlight_code(value: str, language: str = "text") -> str:
     except ClassNotFound:
         lexer = get_lexer_by_name("text")
     # Pygments escapes the source it highlights.
-    return mark_safe(highlight(value, lexer, code_formatter))  # noqa: S308
+    return mark_safe(highlight(value, lexer, CODE_FORMATTER))  # noqa: S308
 
 
 @register.simple_tag(takes_context=True)
-def include_md(context, template_name, **kwargs):
+def include_markdown(context, template_name, **kwargs):
     """Render a Markdown template to HTML, stripping any YAML frontmatter."""
     rendered = loader.get_template(template_name).render(
         context=context.flatten() | kwargs
     )
-    return utils.md_2_html(utils.strip_frontmatter(rendered))
+    return markdown.render_markdown(markdown.strip_frontmatter(rendered))
 
 
-@register.filter
-def markdown(value: str) -> str:
+@register.filter(name="markdown")
+def render_markdown(value: str) -> str:
     """Render a short Markdown string as HTML, escaping raw HTML."""
-    return utils.md_2_html(escape(value, quote=False), line_breaks=False)
+    return markdown.render_markdown(escape(value, quote=False), line_breaks=False)
 
 
 @register.simple_tag(takes_context=True)
-def include_md_toc(context, template_name, depth=None, **kwargs):
+def include_markdown_table_of_contents(context, template_name, depth=None, **kwargs):
     """Render a table of contents for a Markdown template, stripping frontmatter."""
     rendered = loader.get_template(template_name).render(
         context=context.flatten() | kwargs
     )
-    return utils.md_toc(utils.strip_frontmatter(rendered), depth=depth)
+    return markdown.render_table_of_contents(
+        markdown.strip_frontmatter(rendered), depth=depth
+    )
 
 
 @register.filter(is_safe=True)
-def percent(text, arg=-1):
+def percent(text, precision=-1):
     """Like floatformat, but shifted by two decimals and with a percent sign."""
     if text is None:
         return None
     text = decimal.Decimal(str(text)) * decimal.Decimal("100.00")
     # A decimal renders as digits and separators only.
     return mark_safe(  # noqa: S308
-        f"{defaultfilters.floatformat(text, arg=arg)}&nbsp;&percnt;",
+        f"{defaultfilters.floatformat(text, arg=precision)}&nbsp;&percnt;",
     )
 
 

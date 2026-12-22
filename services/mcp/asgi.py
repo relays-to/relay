@@ -60,7 +60,7 @@ mcp.add_transform(BM25SearchTransform())
 
 
 @mcp.custom_route("/health", methods=["GET"], include_in_schema=False)
-async def health(_: Request) -> JSONResponse:
+async def check_health(_: Request) -> JSONResponse:
     return JSONResponse({"status": "ok"})
 
 

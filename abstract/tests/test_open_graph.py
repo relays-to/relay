@@ -26,10 +26,10 @@ class TestOpenGraphImage:
 
         assert image.font("fira-sans-500.ttf", 32).size == 32
 
-    def test_background__blends_the_four_brand_points(self):
-        image = Card(cache_key="bg", cache_ttl=dt.timedelta(minutes=1))
+    def test_create_background__blends_the_four_brand_points(self):
+        image = Card(cache_key="background", cache_ttl=dt.timedelta(minutes=1))
 
-        background = image.background()
+        background = image.create_background()
 
         assert background.size == (Card.WIDTH_PX, Card.HEIGHT_PX)
         assert background.mode == "RGBA"
@@ -46,7 +46,7 @@ class TestOpenGraphImage:
             (*bottom_left, 255), abs=1
         )
 
-    def test_draw__is_abstract(self):
+    def test_draw__raises_not_implemented_error(self):
         image = OpenGraphImage(cache_key="draw", cache_ttl=dt.timedelta(minutes=1))
 
         with pytest.raises(NotImplementedError):
@@ -88,7 +88,7 @@ class TestBrandImage:
 
 
 class TestTitleImage:
-    def make_image(self, title: str) -> TitleImage:
+    def create_image(self, title: str) -> TitleImage:
         return TitleImage(
             title=title,
             cache_key="title",
@@ -98,7 +98,7 @@ class TestTitleImage:
     def test_render__returns_a_title_card(self):
         cache.clear()
 
-        payload = self.make_image("Message log").render()
+        payload = self.create_image("Message log").render()
 
         assert payload.startswith(b"\x89PNG\r\n\x1a\n")
         assert Image.open(io.BytesIO(payload)).size == (
@@ -118,4 +118,4 @@ class TestTitleImage:
     def test_render__fits_any_title(self, title):
         cache.clear()
 
-        assert self.make_image(title).render()
+        assert self.create_image(title).render()

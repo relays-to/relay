@@ -23,7 +23,7 @@ from services.email.mta.arc import (
     seal_message,
     verify_arc_chain,
 )
-from services.email.mta.tests.conftest import make_dmarc_evaluation, make_raw_email
+from services.email.mta.tests.conftest import create_dmarc_evaluation, create_raw_email
 
 AUTHSERV_ID = "mail.relay.example.com"
 
@@ -59,8 +59,8 @@ def parse_arc_seals(raw_bytes: bytes) -> list[dict[str, str]]:
     ]
 
 
-def parse_ar_clauses(value: str) -> list[tuple[str, str]]:
-    """Return the (method, result) clauses of an AR or AAR header value."""
+def parse_authentication_results_clauses(value: str) -> list[tuple[str, str]]:
+    """Return the clauses of an Authentication-Results or ARC-Authentication-Results header."""
     if value.startswith("i="):
         value = value.partition("; ")[2]
     header = authres.AuthenticationResultsHeader.parse(
@@ -75,36 +75,36 @@ def tamper_arc_seal(raw_bytes: bytes) -> bytes:
     return raw_bytes[:start] + b"A" * 20 + raw_bytes[start + 20 :]
 
 
-def strip_ams_header_space(raw_bytes: bytes) -> bytes:
+def strip_arc_message_signature_space(raw_bytes: bytes) -> bytes:
     """Drop the space after the colon of the ARC-Message-Signature header."""
     return raw_bytes.replace(b"ARC-Message-Signature: ", b"ARC-Message-Signature:", 1)
 
 
-def make_garbage_seal_chain(instances: int) -> bytes:
+def create_garbage_seal_chain(instance_count: int) -> bytes:
     """Return a message with hand-written ARC-Seal headers with invalid keys."""
     seals = "".join(
-        f"ARC-Seal: i={i}; cv=none; a=rsa-sha256; d=example.com; "
+        f"ARC-Seal: i={instance}; cv=none; a=rsa-sha256; d=example.com; "
         f"s=relay-rsa2048; t=1700000000; b={'A' * 100}\r\n"
-        for i in range(1, instances + 1)
+        for instance in range(1, instance_count + 1)
     )
-    return seals.encode() + make_raw_email()
+    return seals.encode() + create_raw_email()
 
 
-def make_terminated_chain(org: Organization, dns_resolver: StubResolver) -> bytes:
+def create_terminated_chain(org: Organization, dns_resolver: StubResolver) -> bytes:
     """Return a sealed message whose most recent ARC-Seal reports cv=fail."""
     first = Domain.objects.create(name="example.com", org=org)
     second = Domain.objects.create(name="forwarder.example", org=org)
     for domain in (first, second):
         register_dkim_record(dns_resolver, domain)
-    sealed = seal_message(make_raw_email(), make_dmarc_evaluation(), first)
+    sealed = seal_message(create_raw_email(), create_dmarc_evaluation(), first)
     tampered = tamper_arc_seal(sealed)
-    return seal_message(tampered, make_dmarc_evaluation(), second)
+    return seal_message(tampered, create_dmarc_evaluation(), second)
 
 
 class TestCreateAuthenticationResults:
     def test_create_authentication_results__renders_full_evaluation(self):
         result = create_authentication_results(
-            make_dmarc_evaluation(), AUTHSERV_ID, ChainResult.NONE
+            create_dmarc_evaluation(), AUTHSERV_ID, ChainResult.NONE
         )
 
         assert result == (
@@ -116,14 +116,14 @@ class TestCreateAuthenticationResults:
 
     def test_create_authentication_results__renders_terminated_chain_as_fail(self):
         result = create_authentication_results(
-            make_dmarc_evaluation(), AUTHSERV_ID, ChainResult.TERMINATED
+            create_dmarc_evaluation(), AUTHSERV_ID, ChainResult.TERMINATED
         )
 
         assert b"arc=fail" in result
 
     def test_create_authentication_results__omits_spf_property_without_domain(self):
         result = create_authentication_results(
-            make_dmarc_evaluation(spf_domain=""), AUTHSERV_ID, ChainResult.NONE
+            create_dmarc_evaluation(spf_domain=""), AUTHSERV_ID, ChainResult.NONE
         )
 
         assert b"spf=pass" in result
@@ -131,7 +131,7 @@ class TestCreateAuthenticationResults:
 
     def test_create_authentication_results__omits_dkim_property_without_domain(self):
         result = create_authentication_results(
-            make_dmarc_evaluation(dkim_domain=""), AUTHSERV_ID, ChainResult.NONE
+            create_dmarc_evaluation(dkim_domain=""), AUTHSERV_ID, ChainResult.NONE
         )
 
         assert b"dkim=pass" in result
@@ -139,7 +139,7 @@ class TestCreateAuthenticationResults:
 
     def test_create_authentication_results__omits_dmarc_header_from_property(self):
         result = create_authentication_results(
-            make_dmarc_evaluation(header_from=""), AUTHSERV_ID, ChainResult.NONE
+            create_dmarc_evaluation(header_from=""), AUTHSERV_ID, ChainResult.NONE
         )
 
         assert b"dmarc=pass" in result
@@ -147,7 +147,7 @@ class TestCreateAuthenticationResults:
 
     def test_create_authentication_results__dmarc_fails_when_no_alignment_passes(self):
         result = create_authentication_results(
-            make_dmarc_evaluation(
+            create_dmarc_evaluation(
                 dkim_alignment=Alignment.FAIL, spf_alignment=Alignment.FAIL
             ),
             AUTHSERV_ID,
@@ -160,7 +160,7 @@ class TestCreateAuthenticationResults:
         self,
     ):
         result = create_authentication_results(
-            make_dmarc_evaluation(
+            create_dmarc_evaluation(
                 spf_result=AuthResult.FAIL,
                 dkim_result=AuthResult.FAIL,
                 dkim_alignment=Alignment.FAIL,
@@ -175,7 +175,7 @@ class TestCreateAuthenticationResults:
         self,
     ):
         result = create_authentication_results(
-            make_dmarc_evaluation(
+            create_dmarc_evaluation(
                 spf_result=AuthResult.FAIL, spf_alignment=Alignment.FAIL
             ),
             AUTHSERV_ID,
@@ -188,7 +188,7 @@ class TestCreateAuthenticationResults:
         self,
     ):
         result = create_authentication_results(
-            make_dmarc_evaluation(
+            create_dmarc_evaluation(
                 dkim_result=AuthResult.FAIL, dkim_alignment=Alignment.FAIL
             ),
             AUTHSERV_ID,
@@ -199,7 +199,7 @@ class TestCreateAuthenticationResults:
 
     def test_create_authentication_results__dmarc_none_without_published_policy(self):
         result = create_authentication_results(
-            make_dmarc_evaluation(dmarc_policy_is_published=False),
+            create_dmarc_evaluation(dmarc_policy_is_published=False),
             AUTHSERV_ID,
             ChainResult.NONE,
         )
@@ -209,7 +209,7 @@ class TestCreateAuthenticationResults:
 
     def test_create_authentication_results__dmarc_none_despite_failed_alignment(self):
         result = create_authentication_results(
-            make_dmarc_evaluation(
+            create_dmarc_evaluation(
                 dkim_alignment=Alignment.FAIL,
                 spf_alignment=Alignment.FAIL,
                 dmarc_policy_is_published=False,
@@ -225,7 +225,7 @@ class TestCreateAuthenticationResults:
         self,
     ):
         result = create_authentication_results(
-            make_dmarc_evaluation(dmarc_policy_temperror=True),
+            create_dmarc_evaluation(dmarc_policy_temperror=True),
             AUTHSERV_ID,
             ChainResult.NONE,
         )
@@ -235,7 +235,7 @@ class TestCreateAuthenticationResults:
 
     def test_create_authentication_results__spf_temperror_when_spf_lookup_failed(self):
         result = create_authentication_results(
-            make_dmarc_evaluation(spf_result=AuthResult.TEMPERROR),
+            create_dmarc_evaluation(spf_result=AuthResult.TEMPERROR),
             AUTHSERV_ID,
             ChainResult.NONE,
         )
@@ -244,14 +244,14 @@ class TestCreateAuthenticationResults:
 
     def test_create_authentication_results__dmarc_none_round_trips_with_authres(self):
         line = create_authentication_results(
-            make_dmarc_evaluation(dmarc_policy_is_published=False),
+            create_dmarc_evaluation(dmarc_policy_is_published=False),
             AUTHSERV_ID,
             ChainResult.NONE,
         )
 
         header = authres.AuthenticationResultsHeader.parse(line.decode("utf-8"))
 
-        assert [(res.method, res.result) for res in header.results] == [
+        assert [(result.method, result.result) for result in header.results] == [
             ("arc", "none"),
             ("spf", "pass"),
             ("dkim", "pass"),
@@ -260,13 +260,13 @@ class TestCreateAuthenticationResults:
 
     def test_create_authentication_results__round_trips_with_authres(self):
         line = create_authentication_results(
-            make_dmarc_evaluation(), AUTHSERV_ID, ChainResult.NONE
+            create_dmarc_evaluation(), AUTHSERV_ID, ChainResult.NONE
         )
 
         header = authres.AuthenticationResultsHeader.parse(line.decode("utf-8"))
 
         assert header.authserv_id == AUTHSERV_ID
-        assert [(res.method, res.result) for res in header.results] == [
+        assert [(result.method, result.result) for result in header.results] == [
             ("arc", "none"),
             ("spf", "pass"),
             ("dkim", "pass"),
@@ -461,7 +461,7 @@ class TestRemoveUntrustedAuthenticationResults:
 
 class TestVerifyArcChain:
     def test_verify_arc_chain__none_without_arc_headers(self):
-        assert verify_arc_chain(make_raw_email()) == ChainResult.NONE
+        assert verify_arc_chain(create_raw_email()) == ChainResult.NONE
 
     def test_verify_arc_chain__fail_for_malformed_message(self):
         assert verify_arc_chain(b"garbage\r\n") == ChainResult.FAIL
@@ -471,7 +471,7 @@ class TestVerifyArcChain:
         domain = Domain.objects.create(name="example.com", org=org)
         register_dkim_record(dns_resolver, domain)
 
-        sealed = seal_message(make_raw_email(), make_dmarc_evaluation(), domain)
+        sealed = seal_message(create_raw_email(), create_dmarc_evaluation(), domain)
 
         assert verify_arc_chain(sealed) == ChainResult.PASS
 
@@ -479,24 +479,24 @@ class TestVerifyArcChain:
     def test_verify_arc_chain__fail_for_tampered_seal(self, org, dns_resolver):
         domain = Domain.objects.create(name="example.com", org=org)
         register_dkim_record(dns_resolver, domain)
-        sealed = seal_message(make_raw_email(), make_dmarc_evaluation(), domain)
+        sealed = seal_message(create_raw_email(), create_dmarc_evaluation(), domain)
 
         assert verify_arc_chain(tamper_arc_seal(sealed)) == ChainResult.FAIL
 
     @pytest.mark.django_db
     def test_verify_arc_chain__terminated_for_cv_fail_seal(self, org, dns_resolver):
-        terminated = make_terminated_chain(org, dns_resolver)
+        terminated = create_terminated_chain(org, dns_resolver)
 
         assert verify_arc_chain(terminated) == ChainResult.TERMINATED
 
     @pytest.mark.django_db
-    def test_verify_arc_chain__fail_for_ams_without_space_after_colon(
+    def test_verify_arc_chain__fail_for_arc_message_signature_without_space_after_colon(
         self, org, dns_resolver
     ):
         domain = Domain.objects.create(name="example.com", org=org)
         register_dkim_record(dns_resolver, domain)
-        sealed = seal_message(make_raw_email(), make_dmarc_evaluation(), domain)
-        crafted = strip_ams_header_space(sealed)
+        sealed = seal_message(create_raw_email(), create_dmarc_evaluation(), domain)
+        crafted = strip_arc_message_signature_space(sealed)
 
         with pytest.raises(IndexError):
             dkim.arc_verify(crafted, dnsfunc=fetch_dkim_key_record)
@@ -506,7 +506,7 @@ class TestVerifyArcChain:
     def test_verify_arc_chain__fail_when_instance_exceeds_limit(
         self, dns_resolver, caplog
     ):
-        crafted = make_garbage_seal_chain(ARC_INSTANCE_LIMIT + 1)
+        crafted = create_garbage_seal_chain(ARC_INSTANCE_LIMIT + 1)
 
         with caplog.at_level(logging.WARNING):
             result = verify_arc_chain(crafted)
@@ -518,7 +518,7 @@ class TestVerifyArcChain:
     def test_verify_arc_chain__instance_at_limit_proceeds_to_verification(
         self, dns_resolver, caplog
     ):
-        crafted = make_garbage_seal_chain(ARC_INSTANCE_LIMIT)
+        crafted = create_garbage_seal_chain(ARC_INSTANCE_LIMIT)
 
         with caplog.at_level(logging.WARNING):
             result = verify_arc_chain(crafted)
@@ -532,7 +532,7 @@ class TestVerifyArcChain:
     ):
         domain = Domain.objects.create(name="example.com", org=org)
 
-        sealed = seal_message(make_raw_email(), make_dmarc_evaluation(), domain)
+        sealed = seal_message(create_raw_email(), create_dmarc_evaluation(), domain)
 
         assert verify_arc_chain(sealed) == ChainResult.FAIL
 
@@ -542,7 +542,7 @@ class TestVerifyArcChain:
         _field, selector, _key = domain.dkim_ciphers[0]
         dns_resolver.add(f"{selector}._domainkey.{domain.name}", "TXT", '"v=spf1 -all"')
 
-        sealed = seal_message(make_raw_email(), make_dmarc_evaluation(), domain)
+        sealed = seal_message(create_raw_email(), create_dmarc_evaluation(), domain)
 
         assert verify_arc_chain(sealed) == ChainResult.FAIL
 
@@ -552,7 +552,7 @@ class TestVerifyArcChain:
     ):
         domain = Domain.objects.create(name="example.com", org=org)
         register_dkim_record(dns_resolver, domain)
-        sealed = seal_message(make_raw_email(), make_dmarc_evaluation(), domain)
+        sealed = seal_message(create_raw_email(), create_dmarc_evaluation(), domain)
         dns_resolver.lookups.clear()
 
         with caplog.at_level(logging.WARNING):
@@ -569,7 +569,7 @@ class TestSealMessage:
         domain = Domain.objects.create(name="example.com", org=org)
         register_dkim_record(dns_resolver, domain)
 
-        sealed = seal_message(make_raw_email(), make_dmarc_evaluation(), domain)
+        sealed = seal_message(create_raw_email(), create_dmarc_evaluation(), domain)
 
         seals = parse_arc_seals(sealed)
         assert len(seals) == 1
@@ -585,9 +585,11 @@ class TestSealMessage:
         receiver = Domain.objects.create(name="example.com", org=org)
         register_dkim_record(dns_resolver, forwarder)
         register_dkim_record(dns_resolver, receiver)
-        forwarded = seal_message(make_raw_email(), make_dmarc_evaluation(), forwarder)
+        forwarded = seal_message(
+            create_raw_email(), create_dmarc_evaluation(), forwarder
+        )
 
-        sealed = seal_message(forwarded, make_dmarc_evaluation(), receiver)
+        sealed = seal_message(forwarded, create_dmarc_evaluation(), receiver)
 
         seals = parse_arc_seals(sealed)
         assert len(seals) == 2
@@ -604,12 +606,12 @@ class TestSealMessage:
         receiver = Domain.objects.create(name="forwarder.example", org=org)
         register_dkim_record(dns_resolver, forwarder)
         register_dkim_record(dns_resolver, receiver)
-        sealed = seal_message(make_raw_email(), make_dmarc_evaluation(), forwarder)
+        sealed = seal_message(create_raw_email(), create_dmarc_evaluation(), forwarder)
         tampered = tamper_arc_seal(sealed)
 
         assert dkim.arc_verify(tampered)[0] == dkim.CV_Fail
 
-        resealed = seal_message(tampered, make_dmarc_evaluation(), receiver)
+        resealed = seal_message(tampered, create_dmarc_evaluation(), receiver)
 
         seals = parse_arc_seals(resealed)
         assert len(seals) == 2
@@ -622,11 +624,11 @@ class TestSealMessage:
     def test_seal_message__terminated_chain_prepends_arc_fail_without_new_seal(
         self, org, dns_resolver
     ):
-        terminated = make_terminated_chain(org, dns_resolver)
+        terminated = create_terminated_chain(org, dns_resolver)
         receiver = Domain.objects.create(name="outbound.example", org=org)
         register_dkim_record(dns_resolver, receiver)
 
-        sealed = seal_message(terminated, make_dmarc_evaluation(), receiver)
+        sealed = seal_message(terminated, create_dmarc_evaluation(), receiver)
 
         assert sealed.startswith(
             b"Authentication-Results: mail.relay.outbound.example; arc=fail"
@@ -647,14 +649,16 @@ class TestSealMessage:
             b"\r\n"
             b"Something happened\r\n"
         )
-        evaluation = make_dmarc_evaluation(spf_result=AuthResult.FAIL)
+        evaluation = create_dmarc_evaluation(spf_result=AuthResult.FAIL)
 
         sealed = seal_message(raw, evaluation, domain)
 
-        aar = email.message_from_bytes(sealed).get("ARC-Authentication-Results")
-        assert aar.startswith("i=1; mail.relay.example.com;")
-        assert aar.count("spf=") == 1
-        assert "spf=pass" not in aar
+        arc_authentication_results = email.message_from_bytes(sealed).get(
+            "ARC-Authentication-Results"
+        )
+        assert arc_authentication_results.startswith("i=1; mail.relay.example.com;")
+        assert arc_authentication_results.count("spf=") == 1
+        assert "spf=pass" not in arc_authentication_results
         assert b"Authentication-Results: mail.relay.example.com; spf=pass" not in sealed
 
     @pytest.mark.django_db
@@ -669,14 +673,16 @@ class TestSealMessage:
             b"\r\n"
             b"Something happened\r\n"
         )
-        evaluation = make_dmarc_evaluation(spf_result=AuthResult.FAIL)
+        evaluation = create_dmarc_evaluation(spf_result=AuthResult.FAIL)
 
         sealed = seal_message(raw, evaluation, domain)
 
-        aar = email.message_from_bytes(sealed).get("ARC-Authentication-Results")
-        assert aar.startswith("i=1; mail.relay.example.com;")
-        assert aar.count("spf=") == 1
-        assert "spf=pass" not in aar
+        arc_authentication_results = email.message_from_bytes(sealed).get(
+            "ARC-Authentication-Results"
+        )
+        assert arc_authentication_results.startswith("i=1; mail.relay.example.com;")
+        assert arc_authentication_results.count("spf=") == 1
+        assert "spf=pass" not in arc_authentication_results
         assert b"From nobody@example.com" in sealed
         assert verify_arc_chain(sealed) == ChainResult.PASS
 
@@ -699,13 +705,15 @@ class TestSealMessage:
 
         sealed = seal_message(raw, evaluation, domain)
 
-        aar = email.message_from_bytes(sealed).get("ARC-Authentication-Results")
-        assert aar.count("spf=") == 1
-        assert aar.count("dkim=") == 1
-        assert "header.from=" not in aar
-        assert "spf=pass" not in aar
-        assert "dkim=pass" not in aar
-        assert "trusted-bank.example" not in aar
+        arc_authentication_results = email.message_from_bytes(sealed).get(
+            "ARC-Authentication-Results"
+        )
+        assert arc_authentication_results.count("spf=") == 1
+        assert arc_authentication_results.count("dkim=") == 1
+        assert "header.from=" not in arc_authentication_results
+        assert "spf=pass" not in arc_authentication_results
+        assert "dkim=pass" not in arc_authentication_results
+        assert "trusted-bank.example" not in arc_authentication_results
         assert verify_arc_chain(sealed) == ChainResult.PASS
 
     @pytest.mark.django_db
@@ -719,22 +727,24 @@ class TestSealMessage:
         register_dkim_key_record(
             dns_resolver, "attacker-sel", folded_domain.decode(), attacker_key
         )
-        privkey, _ = keys.dkim_key_material(
+        private_key, _ = keys.dkim_key_material(
             attacker_key.encrypted_private_key, attacker_key.algorithm
         )
         raw = (
-            dkim.sign(make_raw_email(), b"attacker-sel", folded_domain, privkey)
-            + make_raw_email()
+            dkim.sign(create_raw_email(), b"attacker-sel", folded_domain, private_key)
+            + create_raw_email()
         )
         evaluation = DmarcEvaluation.from_bytes(raw, "external@example.org")
 
         sealed = seal_message(raw, evaluation, domain)
 
-        aar = email.message_from_bytes(sealed).get("ARC-Authentication-Results")
-        assert "dkim=pass" in aar
-        assert "header.d=" not in aar
-        assert aar.count("spf=") == 1
-        assert "trusted-bank.example" not in aar
+        arc_authentication_results = email.message_from_bytes(sealed).get(
+            "ARC-Authentication-Results"
+        )
+        assert "dkim=pass" in arc_authentication_results
+        assert "header.d=" not in arc_authentication_results
+        assert arc_authentication_results.count("spf=") == 1
+        assert "trusted-bank.example" not in arc_authentication_results
         assert verify_arc_chain(sealed) == ChainResult.PASS
 
     @pytest.mark.django_db
@@ -746,23 +756,25 @@ class TestSealMessage:
         raw = (
             b" ; dmarc=pass header.from=evil.example;"
             b" spf=pass smtp.mailfrom=evil.example\r\n"
-        ) + make_garbage_seal_chain(1)
-        evaluation = make_dmarc_evaluation(
+        ) + create_garbage_seal_chain(1)
+        evaluation = create_dmarc_evaluation(
             spf_result=AuthResult.FAIL, dkim_result=AuthResult.FAIL
         )
 
         sealed = seal_message(raw, evaluation, domain)
 
-        msg = email.message_from_bytes(sealed)
-        aar = msg.get("ARC-Authentication-Results")
-        ar = msg.get("Authentication-Results")
-        assert parse_ar_clauses(aar) == [
+        message = email.message_from_bytes(sealed)
+        arc_authentication_results = message.get("ARC-Authentication-Results")
+        authentication_results = message.get("Authentication-Results")
+        assert parse_authentication_results_clauses(arc_authentication_results) == [
             ("arc", "fail"),
             ("spf", "fail"),
             ("dkim", "fail"),
             ("dmarc", "fail"),
         ]
-        assert parse_ar_clauses(ar) == parse_ar_clauses(aar)
+        assert parse_authentication_results_clauses(
+            authentication_results
+        ) == parse_authentication_results_clauses(arc_authentication_results)
         assert b"evil.example" not in sealed
         seals = parse_arc_seals(sealed)
         assert len(seals) == 2
@@ -775,9 +787,9 @@ class TestSealMessage:
     ):
         domain = Domain.objects.create(name="example.com", org=org)
         register_dkim_record(dns_resolver, domain)
-        raw = b" ; spf=pass smtp.mailfrom=evil.example\r\n" + make_raw_email()
+        raw = b" ; spf=pass smtp.mailfrom=evil.example\r\n" + create_raw_email()
 
-        sealed = seal_message(raw, make_dmarc_evaluation(), domain)
+        sealed = seal_message(raw, create_dmarc_evaluation(), domain)
 
         seals = parse_arc_seals(sealed)
         assert len(seals) == 1
@@ -809,10 +821,12 @@ class TestSealMessage:
 
         sealed = seal_message(raw, evaluation, domain)
 
-        aar = email.message_from_bytes(sealed).get("ARC-Authentication-Results")
-        assert "spf=fail smtp.mailfrom=victim.com" in aar
-        assert "dmarc=fail" in aar
-        assert "dmarc=pass" not in aar
+        arc_authentication_results = email.message_from_bytes(sealed).get(
+            "ARC-Authentication-Results"
+        )
+        assert "spf=fail smtp.mailfrom=victim.com" in arc_authentication_results
+        assert "dmarc=fail" in arc_authentication_results
+        assert "dmarc=pass" not in arc_authentication_results
         assert verify_arc_chain(sealed) == ChainResult.PASS
 
     def test_seal_message__keeps_body_of_message_without_separator(self):
@@ -824,16 +838,16 @@ class TestSealMessage:
             b" continued body line\r\n"
         )
 
-        sealed = seal_message(raw, make_dmarc_evaluation(), domain)
+        sealed = seal_message(raw, create_dmarc_evaluation(), domain)
 
         assert sealed.startswith(b"Authentication-Results: mail.relay.example.com")
         assert sealed.endswith(raw)
 
     def test_seal_message__missing_rsa2048_key_skips_arc_set(self):
         domain = Domain(name="example.com")
-        raw = make_raw_email()
+        raw = create_raw_email()
 
-        sealed = seal_message(raw, make_dmarc_evaluation(), domain)
+        sealed = seal_message(raw, create_dmarc_evaluation(), domain)
 
         assert sealed.startswith(
             b"Authentication-Results: mail.relay.example.com; arc=none"
@@ -846,7 +860,7 @@ class TestSealMessage:
         domain = Domain.objects.create(name="example.com", org=org)
         raw = b"From: external@example.org\r\nBad Header: value\r\n\r\nBody\r\n"
 
-        sealed = seal_message(raw, make_dmarc_evaluation(), domain)
+        sealed = seal_message(raw, create_dmarc_evaluation(), domain)
 
         assert sealed.startswith(b"Authentication-Results: mail.relay.example.com")
         assert b"ARC-" not in sealed
@@ -857,10 +871,10 @@ class TestSealMessage:
         self, org, dns_resolver, caplog
     ):
         domain = Domain.objects.create(name="example.com", org=org)
-        crafted = make_garbage_seal_chain(ARC_INSTANCE_LIMIT)
+        crafted = create_garbage_seal_chain(ARC_INSTANCE_LIMIT)
 
         with caplog.at_level(logging.WARNING):
-            sealed = seal_message(crafted, make_dmarc_evaluation(), domain)
+            sealed = seal_message(crafted, create_dmarc_evaluation(), domain)
 
         assert sealed.startswith(
             b"Authentication-Results: mail.relay.example.com; arc=fail"
@@ -881,7 +895,7 @@ class TestSealMessage:
             b"Something happened\r\n"
         )
 
-        sealed = seal_message(raw, make_dmarc_evaluation(), domain)
+        sealed = seal_message(raw, create_dmarc_evaluation(), domain)
 
         assert b"Authentication-Results: mail.relay.example.com" in sealed
         assert b"ARC-Authentication-Results" in sealed
@@ -899,7 +913,7 @@ class TestSealMessage:
             b"Something happened\r\n"
         )
 
-        sealed = seal_message(raw, make_dmarc_evaluation(), domain)
+        sealed = seal_message(raw, create_dmarc_evaluation(), domain)
 
         assert b"Authentication-Results: some.domain 2; spf=pass" not in sealed
         assert b"ARC-Authentication-Results" in sealed

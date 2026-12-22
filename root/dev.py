@@ -17,7 +17,7 @@ from django_esm import asgi  # noqa: E402
 from starlette.applications import Starlette  # noqa: E402
 from starlette.routing import Mount, Route  # noqa: E402
 
-# Imported by name to avoid an import-linter edge from root to the MCP app.
+# Imported by name to avoid an import-linter edge from root to the MCP application.
 mcp_application = importlib.import_module("services.mcp.asgi").application
 
 
@@ -30,11 +30,11 @@ if not settings.DEBUG:
 class ASGIEndpoint:
     """Wrap an application so Starlette can serve it as a route."""
 
-    def __init__(self, app: typing.Any) -> None:
-        self.app = app
+    def __init__(self, asgi_application: typing.Any) -> None:
+        self.asgi_application = asgi_application
 
     async def __call__(self, scope, receive, send) -> None:
-        await self.app(scope, receive, send)
+        await self.asgi_application(scope, receive, send)
 
 
 web_application = asgi.ESM(get_asgi_application())

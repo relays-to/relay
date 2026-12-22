@@ -46,8 +46,8 @@ class OrganizationScopedView(LoginRequiredMixin, BreadcrumbViewMixin):
         """Reverse the parent URL using org-scoped kwargs from the request."""
         if not cls.parent:
             return None
-        match = request.resolver_match
-        kwargs = match.kwargs if match else {}
+        resolver_match = request.resolver_match
+        kwargs = resolver_match.kwargs if resolver_match else {}
         try:
             return reverse(cls.parent, kwargs=kwargs)
         except NoReverseMatch:

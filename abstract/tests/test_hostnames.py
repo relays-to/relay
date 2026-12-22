@@ -31,6 +31,14 @@ class TestResolveHostname:
         assert resolve_hostname("8.8.8.8") == "dns.google"
         assert dns_resolver.nameservers == ["192.0.2.53"]
 
+    def test_resolve_hostname__returns_empty_string_on_timeout(self, dns_resolver):
+        dns_resolver.fail("8.8.8.8.in-addr.arpa", "PTR", dns.exception.Timeout())
+        assert resolve_hostname("8.8.8.8") == ""
+
+    def test_resolve_hostname__returns_empty_string_on_dns_error(self, dns_resolver):
+        dns_resolver.fail("8.8.8.8.in-addr.arpa", "PTR", dns.exception.DNSException())
+        assert resolve_hostname("8.8.8.8") == ""
+
 
 class TestIsRelayAddress:
     def test_is_relay_address__true_for_smtp_source_ip(self, settings):
@@ -62,13 +70,3 @@ class TestAddSenderHostname:
         report = SimpleNamespace()
         add_sender_hostname(report, "1.1.1.1")
         assert not hasattr(report, "sender_hostname")
-
-
-class TestResolveHostnameFailures:
-    def test_resolve_hostname__returns_empty_string_on_timeout(self, dns_resolver):
-        dns_resolver.fail("8.8.8.8.in-addr.arpa", "PTR", dns.exception.Timeout())
-        assert resolve_hostname("8.8.8.8") == ""
-
-    def test_resolve_hostname__returns_empty_string_on_dns_error(self, dns_resolver):
-        dns_resolver.fail("8.8.8.8.in-addr.arpa", "PTR", dns.exception.DNSException())
-        assert resolve_hostname("8.8.8.8") == ""

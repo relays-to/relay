@@ -1,22 +1,24 @@
-const slider = document.getElementById("price-slider")
-const amount = document.getElementById("price-amount")
-const volume = document.getElementById("price-volume")
+const priceSlider = document.getElementById("price-slider")
+const priceAmount = document.getElementById("price-amount")
+const priceVolume = document.getElementById("price-volume")
 
-if (slider && amount && volume) {
-  const free = Number(slider.dataset.free)
-  const perThousand = Number(slider.dataset.perThousand)
+if (priceSlider && priceAmount && priceVolume) {
+  const freeMessages = Number(priceSlider.dataset.free)
+  const pricePerThousand = Number(priceSlider.dataset.perThousand)
+  const MESSAGES_PER_PRICE_UNIT = 1000
 
-  function formatVolume(count) {
-    return count.toLocaleString("en-US")
+  function formatVolume(messageCount) {
+    return messageCount.toLocaleString("en-US")
   }
 
-  function update() {
-    const messages = Number(slider.value)
-    const total = ((messages - free) / 1000) * perThousand
-    volume.textContent = formatVolume(messages)
-    amount.setAttribute("amount", String(total))
+  function updatePrice() {
+    const messageCount = Number(priceSlider.value)
+    const totalPrice =
+      ((messageCount - freeMessages) / MESSAGES_PER_PRICE_UNIT) * pricePerThousand
+    priceVolume.textContent = formatVolume(messageCount)
+    priceAmount.setAttribute("amount", String(totalPrice))
   }
 
-  slider.addEventListener("input", update)
-  update()
+  priceSlider.addEventListener("input", updatePrice)
+  updatePrice()
 }

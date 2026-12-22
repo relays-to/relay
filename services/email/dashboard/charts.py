@@ -7,7 +7,7 @@ from django.db.models.functions import TruncDate
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from abstract.charts import CHART_DAYS, build_chart_data
+from abstract.charts import ChartData
 from services.email.dmarc.models import DmarcFailureReport, DmarcRecord, DmarcReport
 from services.email.mta.models import TlsReport
 from services.email.reputation.models import FblReport
@@ -15,7 +15,7 @@ from services.email.reputation.models import FblReport
 
 class ReportType(models.TextChoices):
     DMARC = "dmarc", _("DMARC")
-    FAILURES = "failures", _("DMARC failures")
+    DMARC_FAILURES = "failures", _("DMARC failures")
     TLS = "tls", _("TLS")
     FBL = "fbl", _("FBL")
 
@@ -44,47 +44,47 @@ DMARC_SERIES = (
 )
 
 
-def build_report_chart(org, report_types):
+def create_report_chart(org, report_types):
     """Return chart data per day, grouped by report series."""
-    start = timezone.localdate() - dt.timedelta(days=CHART_DAYS - 1)
+    start_at = timezone.localdate() - dt.timedelta(days=ChartData.DAYS - 1)
     rows = []
     series = []
     colors = {}
 
-    def add(choice, color, counts):
-        series.append(choice)
-        colors[choice.value] = color
+    def add_series(chart_series, color, counts):
+        series.append(chart_series)
+        colors[chart_series.value] = color
         rows.extend(
             {
                 "day": row["day"],
-                "series": choice.value,
+                "series": chart_series.value,
                 "count": row["count"] or 0,
             }
             for row in counts
         )
 
     if ReportType.DMARC in report_types:
-        for choice, disposition, color in DMARC_SERIES:
+        for chart_series, disposition, color in DMARC_SERIES:
             counts = (
                 DmarcRecord.objects.filter(
                     report__org=org,
-                    report__created_at__date__gte=start,
+                    report__created_at__date__gte=start_at,
                     disposition=disposition,
                 )
                 .annotate(day=TruncDate("report__created_at"))
                 .values("day")
                 .annotate(count=Sum("count"))
             )
-            add(choice, color, counts)
+            add_series(chart_series, color, counts)
 
-    if ReportType.FAILURES in report_types:
+    if ReportType.DMARC_FAILURES in report_types:
         counts = (
-            DmarcFailureReport.objects.filter(org=org, created_at__date__gte=start)
+            DmarcFailureReport.objects.filter(org=org, created_at__date__gte=start_at)
             .annotate(day=TruncDate("created_at"))
             .values("day")
             .annotate(count=Count("pk"))
         )
-        add(
+        add_series(
             ChartSeries("failures", _("DMARC failures")),
             "var(--color-chart-gray)",
             counts,
@@ -92,12 +92,12 @@ def build_report_chart(org, report_types):
 
     if ReportType.TLS in report_types:
         counts = (
-            TlsReport.objects.filter(org=org, created_at__date__gte=start)
+            TlsReport.objects.filter(org=org, created_at__date__gte=start_at)
             .annotate(day=TruncDate("created_at"))
             .values("day")
             .annotate(count=Sum("failed_session_count"))
         )
-        add(
+        add_series(
             ChartSeries("tls", _("TLS failures")),
             "var(--color-chart-blue)",
             counts,
@@ -105,11 +105,11 @@ def build_report_chart(org, report_types):
 
     if ReportType.FBL in report_types:
         counts = (
-            FblReport.objects.filter(org=org, created_at__date__gte=start)
+            FblReport.objects.filter(org=org, created_at__date__gte=start_at)
             .annotate(day=TruncDate("created_at"))
             .values("day")
             .annotate(count=Count("pk"))
         )
-        add(ChartSeries("fbl", _("FBL")), "var(--color-chart-orange)", counts)
+        add_series(ChartSeries("fbl", _("FBL")), "var(--color-chart-orange)", counts)
 
-    return build_chart_data(rows, series, colors, start, "series")
+    return ChartData.create(rows, series, colors, start_at, "series")

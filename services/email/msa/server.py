@@ -12,7 +12,7 @@ from services.email.proxy_protocol import (
 )
 from services.email.tls import (
     MissingTlsCertificateError,
-    build_tls_context,
+    create_tls_context,
     wait_for_certificate_and_key,
 )
 
@@ -20,16 +20,12 @@ from .handlers import BalancerHandler, ImplicitTLSHandler, SMTPHandler
 
 logger = logging.getLogger(__name__)
 
-BALANCER_PROXY_PROTOCOL_TIMEOUT = dt.timedelta(seconds=3)
-# The balancer port accepts only connections with a PROXY protocol header.
-# The Caddy L4 proxy terminates the client's TLS and forwards the session to
-# this port. Requiring its PROXY protocol header in code keeps the port
-# unusable for plain, non-balancer clients, regardless of deployment
-# configuration.
-
 
 class SMTPServer:
     """Serve outgoing SMTP submissions over TLS only."""
+
+    # Require a PROXY protocol header on the balancer port that Caddy L4 fronts.
+    BALANCER_PROXY_PROTOCOL_TIMEOUT = dt.timedelta(seconds=3)
 
     def __init__(
         self,
@@ -51,9 +47,9 @@ class SMTPServer:
         self.controllers = []
 
     def start(self):
-        tls_context = build_tls_context(self.tls_cert_path, self.tls_key_path)
+        tls_context = create_tls_context(self.tls_cert_path, self.tls_key_path)
         if (
-            any(p in self.implicit_tls_ports for p in self.ports)
+            any(port in self.implicit_tls_ports for port in self.ports)
             and tls_context is None
         ):
             raise MissingTlsCertificateError
@@ -95,7 +91,7 @@ class SMTPServer:
                 port=self.balancer_port,
                 auth_require_tls=False,
                 proxy_protocol_timeout=proxy_protocol_timeout_seconds(
-                    BALANCER_PROXY_PROTOCOL_TIMEOUT
+                    self.BALANCER_PROXY_PROTOCOL_TIMEOUT
                 ),
             )
             try:
@@ -137,12 +133,12 @@ def run_smtp_server(
     wait_for_certificate_and_key(tls_cert_path, tls_key_path)
     server.start()
 
-    def signal_handler(sig, frame):
+    def handle_signal(signal_number, frame):
         server.stop()
         sys.exit(0)
 
-    signal.signal(signal.SIGINT, signal_handler)
-    signal.signal(signal.SIGTERM, signal_handler)
+    signal.signal(signal.SIGINT, handle_signal)
+    signal.signal(signal.SIGTERM, handle_signal)
 
     while True:
         time.sleep(1)

@@ -4,17 +4,17 @@ from email.message import EmailMessage, Message
 from domains.mailauth import Alignment, AuthResult, Disposition, DmarcEvaluation
 
 
-def make_raw_email(subject: str = "Postmaster alert") -> bytes:
+def create_raw_email(subject: str = "Postmaster alert") -> bytes:
     """Return a raw inbound email for the postmaster address."""
-    msg = EmailMessage()
-    msg["From"] = "external@example.org"
-    msg["To"] = "postmaster@example.com"
-    msg["Subject"] = subject
-    msg.set_content("Something happened")
-    return to_crlf(msg.as_bytes())
+    message = EmailMessage()
+    message["From"] = "external@example.org"
+    message["To"] = "postmaster@example.com"
+    message["Subject"] = subject
+    message.set_content("Something happened")
+    return to_crlf(message.as_bytes())
 
 
-def make_dmarc_evaluation(
+def create_dmarc_evaluation(
     disposition: Disposition = Disposition.NONE, **overrides: object
 ) -> DmarcEvaluation:
     """Return a passing DMARC evaluation, with overrides applied."""
@@ -40,7 +40,7 @@ def to_crlf(raw: bytes) -> bytes:
     return raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
 
 
-def make_dsn_email(
+def create_dsn_email(
     action: str = "failed",
     status: str = "5.1.1",
     diagnostic_code: str = "smtp; 550 5.1.1 User unknown",
@@ -102,7 +102,7 @@ def make_dsn_email(
     return to_crlf(message.as_bytes())
 
 
-def make_arf_email(recipient: str) -> bytes:
+def create_arf_email(recipient: str) -> bytes:
     """Return a raw RFC 5965 feedback report addressed to a bounce address."""
     message = EmailMessage()
     message["From"] = "feedback@gmail.com"
@@ -121,9 +121,9 @@ def make_arf_email(recipient: str) -> bytes:
     return to_crlf(message.as_bytes())
 
 
-def make_delayed_dsn_email() -> bytes:
+def create_delayed_dsn_email() -> bytes:
     """Return a raw DSN reporting a temporary delivery delay."""
-    return make_dsn_email(
+    return create_dsn_email(
         action="delayed",
         status="4.4.1",
         diagnostic_code="smtp; 421 try again later",

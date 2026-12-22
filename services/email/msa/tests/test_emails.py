@@ -19,7 +19,7 @@ def base_url(settings):
     return "https://relay.example"
 
 
-def make_test_email(*, domain=None, user=None, **kwargs):
+def create_test_email(*, domain=None, user=None, **kwargs):
     kwargs.setdefault("language", translation.get_language())
     return emails.TestEmail.to_user(
         user or User(email="member@acme.example"),
@@ -32,7 +32,7 @@ def make_test_email(*, domain=None, user=None, **kwargs):
 class TestTestEmail:
     def test_get_context_data__carries_the_template_values(self):
         user = User(email="member@acme.example")
-        email = make_test_email(user=user)
+        email = create_test_email(user=user)
         assert email.get_context_data() == emails.get_submission_context() | {
             "user": user,
             "domain": "acme.example",
@@ -41,20 +41,20 @@ class TestTestEmail:
         }
 
     def test_init__uses_the_active_language(self):
-        email = make_test_email()
+        email = create_test_email()
         assert email.language == translation.get_language()
 
     def test_init__leaves_base_url_to_the_package(self, base_url):
-        email = make_test_email()
+        email = create_test_email()
         assert email.get_base_url() == base_url
 
     def test_init__arguments_win(self):
-        email = make_test_email(language="de", base_url="https://mail.example.org")
+        email = create_test_email(language="de", base_url="https://mail.example.org")
         assert email.language == "de"
         assert email.get_base_url() == "https://mail.example.org"
 
     def test_to_user__addresses_the_member_with_the_display_name(self):
-        email = make_test_email(
+        email = create_test_email(
             user=User(
                 email="member@acme.example",
                 first_name="Alice",
@@ -65,20 +65,20 @@ class TestTestEmail:
 
     def test_to_user__rejects_inactive_account(self):
         with pytest.raises(InactiveUserError):
-            make_test_email(user=User(email="member@acme.example", is_active=False))
+            create_test_email(user=User(email="member@acme.example", is_active=False))
 
     def test_to_user__rejects_account_without_address(self):
         with pytest.raises(MissingEmailError):
-            make_test_email(user=User(email=""))
+            create_test_email(user=User(email=""))
 
     def test_message__interpolates_domain_into_subject(self):
-        email = make_test_email(
+        email = create_test_email(
             domain=Domain(name="custom.example", org=Organization(slug="custom"))
         )
         assert email.message()["Subject"] == "Test email from custom.example"
 
     def test_message__carries_the_bodies_and_the_wordmark(self, base_url):
-        message = make_test_email().message()
+        message = create_test_email().message()
         assert [part.get_content_type() for part in message.walk()] == [
             "multipart/alternative",
             "text/plain",
@@ -89,7 +89,7 @@ class TestTestEmail:
         assert f'src="{base_url}{wordmark}"' in html
 
     def test_message__plain_text_derives_from_html(self, base_url):
-        message = make_test_email().message()
+        message = create_test_email().message()
         html = message.get_body(preferencelist=("html",)).get_content()
         text = message.get_body(preferencelist=("plain",)).get_content()
         for part in (html, text):
@@ -102,7 +102,10 @@ class TestTestEmail:
     def test_message__carries_the_submission_settings(self, base_url):
         submission = emails.get_submission_context()
         html = (
-            make_test_email().message().get_body(preferencelist=("html",)).get_content()
+            create_test_email()
+            .message()
+            .get_body(preferencelist=("html",))
+            .get_content()
         )
         assert submission["smtp_hostname"] in html
         for port in (
@@ -116,7 +119,10 @@ class TestTestEmail:
 
     def test_message__carries_the_legal_footer(self, base_url):
         html = (
-            make_test_email().message().get_body(preferencelist=("html",)).get_content()
+            create_test_email()
+            .message()
+            .get_body(preferencelist=("html",))
+            .get_content()
         )
         assert "Lennéstr. 19" in html
         for page in ("imprint", "privacy"):

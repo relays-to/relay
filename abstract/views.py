@@ -13,24 +13,23 @@ from django.utils.formats import date_format
 from django.views import generic
 from django.views.decorators.http import condition
 
-from abstract.utils import md_2_html, strip_frontmatter
+from abstract.markdown import render_markdown, strip_frontmatter
 
 from .content import MarkdownContent
-
-# Publicly cacheable HTML revalidates in the browser after seconds, while the
-# shared edge cache shields the origin for a minute. A deploy flushes that
-# cache, and an ETag page carries the release in its validator.
-PUBLIC_PAGE_CACHE = {
-    "public": True,
-    "max_age": dt.timedelta(seconds=5),
-    "s_maxage": dt.timedelta(minutes=1),
-    "must_revalidate": True,
-}
 
 
 class CacheControlMixin:
     """Set cache control headers and flag `public` responses for the static chrome."""
 
+    # Public HTML revalidates in the browser after seconds, while the shared
+    # edge cache shields the origin for a minute. A deploy flushes that cache,
+    # and an ETag page carries the release in its validator.
+    PUBLIC_PAGE_CACHE = {
+        "public": True,
+        "max_age": dt.timedelta(seconds=5),
+        "s_maxage": dt.timedelta(minutes=1),
+        "must_revalidate": True,
+    }
     cache_control: dict[str, bool | int | dt.timedelta] = {}
 
     def get_cache_directives(self) -> dict[str, bool | int]:
@@ -86,35 +85,35 @@ class MarkdownConditionalGetMixin:
             return None
         return f'"{int(modified_at.timestamp() * 1e6):x}"'
 
-    def get_conditional_view(self, view):
-        """Wrap `view` with an ETag and `Last-Modified` from the source."""
+    def get_conditional_view(self, view_function):
+        """Wrap `view_function` with an ETag and `Last-Modified` from the source."""
         return condition(
-            etag_func=lambda request, *a, **kw: get_release_etag(
+            etag_func=lambda request, *args, **kwargs: get_release_etag(
                 self.get_etag(request)
             ),
-            last_modified_func=lambda request, *a, **kw: self.get_modified_at(),
-        )(view)
+            last_modified_func=lambda request, *args, **kwargs: self.get_modified_at(),
+        )(view_function)
 
 
 class ConditionalGetMixin(RevalidationCacheMixin):
     """Answer conditional GETs with an ETag and `Last-Modified` from the object."""
 
-    def get_last_modified(self, obj) -> dt.datetime:
-        """Return the timestamp of `obj`'s newest change."""
-        return obj.modified_at
+    def get_last_modified(self, page_object) -> dt.datetime:
+        """Return the timestamp of `page_object`'s newest change."""
+        return page_object.modified_at
 
-    def get_etag(self, obj) -> str:
-        """Return the ETag for `obj`."""
-        modified_at = self.get_last_modified(obj)
-        return f'"{int(obj.pk):x}-{int(modified_at.timestamp() * 1e6):x}"'
+    def get_etag(self, page_object) -> str:
+        """Return the ETag for `page_object`."""
+        modified_at = self.get_last_modified(page_object)
+        return f'"{int(page_object.pk):x}-{int(modified_at.timestamp() * 1e6):x}"'
 
     def get(self, request, *args, **kwargs):
         self.object = self.get_object()
         return condition(
-            etag_func=lambda request, *a, **kw: get_release_etag(
+            etag_func=lambda request, *args, **kwargs: get_release_etag(
                 self.get_etag(self.object)
             ),
-            last_modified_func=lambda request, *a, **kw: self.get_last_modified(
+            last_modified_func=lambda request, *args, **kwargs: self.get_last_modified(
                 self.object
             ),
         )(
@@ -145,10 +144,10 @@ class ConditionalGetListMixin(RevalidationCacheMixin):
         self.object_list = self.get_queryset()
         count, modified_at = self.get_list_summary(self.object_list)
         return condition(
-            etag_func=lambda request, *a, **kw: get_release_etag(
+            etag_func=lambda request, *args, **kwargs: get_release_etag(
                 self.get_list_etag(count, modified_at)
             ),
-            last_modified_func=lambda request, *a, **kw: modified_at,
+            last_modified_func=lambda request, *args, **kwargs: modified_at,
         )(lambda request: self.render_to_response(self.get_context_data()))(request)
 
 
@@ -160,7 +159,7 @@ class NoStoreCacheMixin(CacheControlMixin):
 
 class BreadcrumbViewMixin:
     """
-    Build breadcrumbs by traversing parent references.
+    Create breadcrumbs by traversing parent references.
 
     Each view sets:
     - `title`: the breadcrumb title for this page (class attribute).
@@ -191,11 +190,15 @@ class BreadcrumbViewMixin:
     def get_page_title(self) -> str:
         """Name the current view for breadcrumbs and share cards, falling back to the object string."""
         if not (title := self.get_title(self.request)):
-            title = str(obj) if (obj := getattr(self, "object", None)) else ""
+            title = (
+                str(page_object)
+                if (page_object := getattr(self, "object", None))
+                else ""
+            )
         return title
 
     def get_breadcrumbs(self):
-        """Build the breadcrumb chain by traversing parents to the root."""
+        """Create the breadcrumb chain by traversing parents to the root."""
         breadcrumbs = [{"title": self.get_page_title(), "url": None}]
 
         url = self.get_url(self.request)
@@ -236,7 +239,7 @@ class MarkdownView(
     """Template name of the markdown file to render."""
     toc_levels: str = "2-3"
     content: type[MarkdownContent] | None = None
-    cache_control = PUBLIC_PAGE_CACHE
+    cache_control = CacheControlMixin.PUBLIC_PAGE_CACHE
 
     def get_markdown_template(self):
         """Return the markdown template name for this view."""
@@ -324,7 +327,7 @@ class MarkdownListView(
 ):
     """Display all Markdown articles in a docs directory."""
 
-    cache_control = PUBLIC_PAGE_CACHE
+    cache_control = CacheControlMixin.PUBLIC_PAGE_CACHE
     parent = "home"
     content: type[MarkdownContent]
 
@@ -346,7 +349,7 @@ class MarkdownListView(
                 {
                     "slug": slug,
                     "title": metadata["name"],
-                    "description": md_2_html(metadata.get("description", "")),
+                    "description": render_markdown(metadata.get("description", "")),
                     "date": metadata.get("date"),
                 }
                 for slug, metadata in self.content.get_articles()

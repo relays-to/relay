@@ -12,14 +12,16 @@ def resolve_hostname(address: str) -> str:
     """Return the reverse-DNS hostname of a public IP address, if one exists."""
     hostname = ""
     try:
-        parsed = ipaddress.ip_address(address)
+        parsed_address = ipaddress.ip_address(address)
     except ValueError:
-        parsed = None
-    if parsed is not None and parsed.is_global:
+        parsed_address = None
+    if parsed_address is not None and parsed_address.is_global:
         resolver = dns.resolver.Resolver(configure=False)
         resolver.nameservers = settings.DNS_PUBLIC_RESOLVERS
         try:
-            answer = resolver.resolve(parsed.reverse_pointer, "PTR", lifetime=2.0)
+            answer = resolver.resolve(
+                parsed_address.reverse_pointer, "PTR", lifetime=2.0
+            )
         except dns.resolver.NXDOMAIN, dns.resolver.NoAnswer:
             answer = None
         except dns.exception.Timeout, dns.resolver.NoNameservers:

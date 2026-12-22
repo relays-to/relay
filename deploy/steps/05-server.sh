@@ -12,11 +12,11 @@
 
 set -euo pipefail
 
-STEPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STEPS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../config.sh
-source "$(dirname "$STEPS_DIR")/config.sh"
+source "$(dirname "$STEPS_DIRECTORY")/config.sh"
 # shellcheck source=../hcloud.sh
-source "$DEPLOY_DIR/hcloud.sh"
+source "$DEPLOY_DIRECTORY/hcloud.sh"
 
 TALOSCTL=(talosctl --talosconfig "$TALOS_DIR/talosconfig")
 
@@ -51,7 +51,7 @@ talos_is_configured() {
 server_image_is_expected() {
     local image_id
     image_id="$(fetch_server_image_id)"
-    [ -z "$image_id" ] || [ "$image_id" = "$(talos_image_id)" ]
+    [ -z "$image_id" ] || [ "$image_id" = "$(fetch_talos_image_id)" ]
 }
 
 # A server that exists is not enough: it has to be the one this guide built,
@@ -66,7 +66,7 @@ server_is_ready() {
     [ "$(fetch_server_status)" = "running" ] || return 1
     server_image_is_expected || return 1
     for ((index = 1; index <= SMTP_FLOATING_IP_COUNT; index++)); do
-        [ "$(floating_ip_server_id "$(smtp_floating_ip_name "$index")")" = "$server_id" ] || return 1
+        [ "$(fetch_floating_ip_server_id "$(format_smtp_floating_ip_name "$index")")" = "$server_id" ] || return 1
     done
     talos_is_configured || return 1
     # hcloud answers who holds the pool; only the node answers what it bound. A
@@ -108,7 +108,7 @@ render_machine_config() {
     export LINK_ADDRESSES
     # shellcheck disable=SC2016 # envsubst needs the placeholders unexpanded
     envsubst '${LINK_ADDRESSES}' \
-        <"$DEPLOY_DIR/talos/machine-config.patch.yaml.tmpl" >"${path}.patch"
+        <"$DEPLOY_DIRECTORY/talos/machine-config.patch.yaml.tmpl" >"${path}.patch"
     talosctl machineconfig patch "$TALOS_DIR/controlplane.yaml" \
         --patch "@${path}.patch" -o "$path"
     # The generator writes an UnattendedInstallConfig whenever --install-image
@@ -156,10 +156,10 @@ control_plane_is_ready() {
         --no-headers 2>/dev/null |
     awk '
             $1 ~ /^kube-(apiserver|controller-manager|scheduler)-/ {
-                found++
-                if ($2 != "1/1" || $3 != "Running") bad = 1
+                found_count++
+                if ($2 != "1/1" || $3 != "Running") mismatch = 1
             }
-            END { exit (found < 3 || bad) }
+            END { exit (found_count < 3 || mismatch) }
         '
 }
 
@@ -192,7 +192,7 @@ fail "no machine config at $TALOS_DIR/controlplane.yaml. Run ./deploy/provision.
 [ -f "$TALOS_DIR/talosconfig" ] ||
 fail "no talosconfig at $TALOS_DIR/talosconfig. Run ./deploy/provision.sh keys first"
 
-IMAGE_ID="$(talos_image_id)"
+IMAGE_ID="$(fetch_talos_image_id)"
 [ -n "$IMAGE_ID" ] ||
 fail "no snapshot $TALOS_IMAGE_NAME. Run ./deploy/provision.sh image first"
 
@@ -252,8 +252,8 @@ SERVER_ADDRESS="$(fetch_server_address)"
 [ -n "$SERVER_ADDRESS" ] || fail "hcloud reports no address for server $RELAY_HOSTNAME"
 
 for ((index = 1; index <= SMTP_FLOATING_IP_COUNT; index++)); do
-    name="$(smtp_floating_ip_name "$index")"
-    if [ "$(floating_ip_server_id "$name")" = "$SERVER_ID" ]; then
+    name="$(format_smtp_floating_ip_name "$index")"
+    if [ "$(fetch_floating_ip_server_id "$name")" = "$SERVER_ID" ]; then
         note "Floating IP $name is already assigned"
     else
         note "Assigning floating IP $name"
@@ -261,7 +261,7 @@ for ((index = 1; index <= SMTP_FLOATING_IP_COUNT; index++)); do
     fi
 done
 
-SMTP_FLOATING_IP_ADDRESSES="$(comma_list "${smtp_addresses[@]}")"
+SMTP_FLOATING_IP_ADDRESSES="$(join_with_commas "${smtp_addresses[@]}")"
 SMTP_SOURCE_ADDRESSES="$SMTP_FLOATING_IP_ADDRESSES,$SERVER_ADDRESS"
 save_state "SERVER_ID=$SERVER_ID" "SERVER_ADDRESS=$SERVER_ADDRESS" \
     "SMTP_FLOATING_IP_ADDRESSES=$SMTP_FLOATING_IP_ADDRESSES" \

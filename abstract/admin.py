@@ -4,8 +4,11 @@ class TimeStampedAdminMixin:
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
-        for attr in ("readonly_fields", "list_filter"):
-            cls_attr = getattr(cls, attr, [])
-            mixin_attr = TimeStampedAdminMixin.__dict__.get(attr, [])
-            merged = [*mixin_attr, *(f for f in cls_attr if f not in mixin_attr)]
-            setattr(cls, attr, merged)
+        for field_name in ("readonly_fields", "list_filter"):
+            class_fields = getattr(cls, field_name, [])
+            mixin_fields = TimeStampedAdminMixin.__dict__.get(field_name, [])
+            merged = [
+                *mixin_fields,
+                *(field for field in class_fields if field not in mixin_fields),
+            ]
+            setattr(cls, field_name, merged)

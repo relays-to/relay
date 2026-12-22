@@ -224,10 +224,10 @@ def seal_message(
     authserv_id = domain.sender_domain
     raw_bytes = remove_untrusted_authentication_results(raw_bytes, authserv_id)
     chain_result = verify_arc_chain(raw_bytes)
-    linesep = dkim.util.get_linesep(raw_bytes)
+    line_separator = dkim.util.get_linesep(raw_bytes)
     raw_bytes = (
         create_authentication_results(evaluation, authserv_id, chain_result)
-        + linesep
+        + line_separator
         + raw_bytes
     )
     if chain_result is ChainResult.TERMINATED:
@@ -238,17 +238,19 @@ def seal_message(
         return raw_bytes
     selector = f"{settings.DNS_DKIM_IDENTIFIER}-rsa2048"
     try:
-        privkey, _ = keys.dkim_key_material(key.encrypted_private_key, key.algorithm)
+        private_key, _ = keys.dkim_key_material(
+            key.encrypted_private_key, key.algorithm
+        )
         arc_set = dkim.arc_sign(
             raw_bytes,
             selector.encode("ascii"),
             domain.name.encode("ascii"),
-            privkey,
+            private_key,
             authserv_id.encode("ascii"),
-            linesep=linesep,
+            linesep=line_separator,
         )
-    except dkim.ParameterError as exc:
-        logger.warning("Skipping ARC seal for %s: %s", domain.name, exc)
+    except dkim.ParameterError as error:
+        logger.warning("Skipping ARC seal for %s: %s", domain.name, error)
         return raw_bytes
     except (
         dkim.DKIMException,

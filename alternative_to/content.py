@@ -6,10 +6,7 @@ from django.conf import settings
 
 from abstract.content import MarkdownContent
 
-ALTERNATIVE_TO_DIR = pathlib.Path(settings.BASE_DIR) / "alternative_to" / "docs"
-SLUGS = frozenset(p.stem for p in ALTERNATIVE_TO_DIR.glob("*.md"))
-
 
 class AlternativeToContent(MarkdownContent):
-    docs_dir = ALTERNATIVE_TO_DIR
-    slugs = SLUGS
+    docs_dir = pathlib.Path(settings.BASE_DIR) / "alternative_to" / "docs"
+    slugs = frozenset(path.stem for path in docs_dir.glob("*.md"))

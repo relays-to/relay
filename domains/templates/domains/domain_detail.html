@@ -122,8 +122,8 @@
     </div>
     <div role="group" class="field mb-6">
       {% include "domains/_check_error.html" with error=domain.nameserver_error %}
-      {% for ns in nameservers %}
-        {% include "domains/_record_row.html" with record_type="NS" record_name=domain.sender_domain record_value=ns status=domain.nameserver_status quote=False priority=None %}
+      {% for nameserver in nameservers %}
+        {% include "domains/_record_row.html" with record_type="NS" record_name=domain.sender_domain record_value=nameserver status=domain.nameserver_status quote=False priority=None %}
       {% endfor %}
     </div>
 

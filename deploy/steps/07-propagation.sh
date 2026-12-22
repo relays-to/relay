@@ -12,13 +12,13 @@
 
 set -euo pipefail
 
-STEPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STEPS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../config.sh
-source "$(dirname "$STEPS_DIR")/config.sh"
+source "$(dirname "$STEPS_DIRECTORY")/config.sh"
 # shellcheck source=../hcloud.sh
-source "$DEPLOY_DIR/hcloud.sh"
+source "$DEPLOY_DIRECTORY/hcloud.sh"
 # shellcheck source=../dns.sh
-source "$DEPLOY_DIR/dns.sh"
+source "$DEPLOY_DIRECTORY/dns.sh"
 
 # Every resolver has to agree, because a client picks one at random.
 records_are_propagated() {
@@ -48,7 +48,7 @@ if ! wait_until "the records of $RELAY_HOSTNAME" records_are_propagated; then
 The resolvers still answer with something else:
 
 $(for resolver in "${PUBLIC_RESOLVERS[@]}"; do
-        printf '  %-16s %s\n' "$resolver" "$(dns_answers A "$RELAY_HOSTNAME" "$resolver")"
+        printf '  %-16s %s\n' "$resolver" "$(fetch_dns_answers A "$RELAY_HOSTNAME" "$resolver")"
     done)
 
 A cached negative answer can outlive the records by one TTL. Run this again in

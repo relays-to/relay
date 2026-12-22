@@ -4,7 +4,7 @@
   font-style: italic;
 }
 
-/* Tailwind preflight resets heading sizes to inherit; restore a scale. */
+/* Tailwind preflight resets heading sizes to inherit. Restore a scale. */
 @layer base {
   h1, h2, h3, h4, h5, h6 {
     font-weight: 600;
@@ -23,7 +23,7 @@
   }
 }
 
-/* Tabler icons must sit inline with their label; Tailwind preflight forces
+/* Tabler icons must sit inline with their label. Tailwind preflight forces
    display: block on every svg, which adds a line break after each icon. */
 svg.tabler {
   display: inline-block;

@@ -250,19 +250,23 @@ class TestMembershipDeleteView:
         assert response.status_code == 403
 
     def test_get__page_title(self, admin_client, org, other_user):
-        m = Membership.objects.create(
+        membership = Membership.objects.create(
             org=org, user=other_user, role=Membership.Role.WRITE
         )
-        response = admin_client.get(f"/org/{org.slug}/settings/members/{m.pk}/delete")
+        response = admin_client.get(
+            f"/org/{org.slug}/settings/members/{membership.pk}/delete"
+        )
         assert response.context["page_title"] == "Remove member"
 
     def test_post__removes_member(self, admin_client, org, other_user):
-        m = Membership.objects.create(
+        membership = Membership.objects.create(
             org=org, user=other_user, role=Membership.Role.WRITE
         )
-        response = admin_client.post(f"/org/{org.slug}/settings/members/{m.pk}/delete")
+        response = admin_client.post(
+            f"/org/{org.slug}/settings/members/{membership.pk}/delete"
+        )
         assert response.status_code == 302
-        assert not Membership.objects.filter(pk=m.pk).exists()
+        assert not Membership.objects.filter(pk=membership.pk).exists()
 
     def test_get__not_found_for_non_member(self, admin_client, write_org):
         membership = write_org.memberships.first()  # noqa: any membership
@@ -275,10 +279,12 @@ class TestMembershipDeleteView:
 @pytest.mark.django_db
 class TestMembershipUpdateView:
     def test_get__page_title(self, admin_client, org, other_user):
-        m = Membership.objects.create(
+        membership = Membership.objects.create(
             org=org, user=other_user, role=Membership.Role.WRITE
         )
-        response = admin_client.get(f"/org/{org.slug}/settings/members/{m.pk}/edit")
+        response = admin_client.get(
+            f"/org/{org.slug}/settings/members/{membership.pk}/edit"
+        )
         assert response.context["page_title"] == "Edit member"
 
 

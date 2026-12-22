@@ -707,16 +707,16 @@ class TestVerifyDomainDns:
     def test_verify_domain_dns__quick_start_records_verify_the_domain(
         self, dns_resolver
     ):
-        """The sending records alone make a domain send, without receiving or hardening."""
+        """Verify with sending records alone, without receiving or hardening."""
         org = Organization.objects.create(slug="o")
         domain = Domain.objects.create(name="example.com", org=org)
         dns_resolver.add(domain.sender_domain, "NS", "ns1.localhost.", "ns2.localhost.")
         dns_resolver.add(
             domain.name, "TXT", f"v=spf1 include:{domain.sender_domain} ~all"
         )
-        rsa_cname, _target = domain.dkim_cnames["dkim_rsa2048"]
+        rsa_name, _target = domain.dkim_cnames["dkim_rsa2048"]
         dns_resolver.add(
-            rsa_cname,
+            rsa_name,
             "CNAME",
             "relay-rsa2048._domainkey.mail.relay.example.com.",
         )
@@ -760,9 +760,9 @@ class TestVerifyDomainDns:
 
     def test_verify_domain_dns__does_not_re_verify(self, dns_resolver):
         org = Organization.objects.create(slug="o")
-        old_verified = timezone.now()
+        original_verified_at = timezone.now()
         domain = Domain.objects.create(
-            name="example.com", org=org, verified_at=old_verified
+            name="example.com", org=org, verified_at=original_verified_at
         )
         dns_resolver.add(domain.sender_domain, "NS", "ns1.localhost.", "ns2.localhost.")
         dns_resolver.add(
@@ -787,4 +787,4 @@ class TestVerifyDomainDns:
         verify_domain_dns(domain)
 
         domain.refresh_from_db()
-        assert domain.verified_at == old_verified
+        assert domain.verified_at == original_verified_at

@@ -1,4 +1,4 @@
-/* premailer inlines this; cssutils silently drops native CSS nesting, so keep the rules flat. */
+/* premailer inlines this. cssutils silently drops native CSS nesting, so keep the rules flat. */
 
 .meme {
   margin: 0 0 8px;

@@ -1,6 +1,8 @@
 import "basecoat-css/all.min"
 import Mousetrap from "mousetrap"
 
+const COPY_TOAST_DURATION_MS = 2000
+
 function sharePage() {
   const url = globalThis.location.href
   navigator.clipboard?.writeText(url)
@@ -20,7 +22,7 @@ function copyText(value) {
       copyToast = toaster.toast({
         category: "success",
         title: toaster.dataset.copiedMessage ?? "Copied",
-        duration: 2000,
+        duration: COPY_TOAST_DURATION_MS,
       })
     },
     () => {},
@@ -46,7 +48,7 @@ class Action {
     return trigger && new Action(trigger)
   }
 
-  element(id) {
+  getElement(id) {
     return document.getElementById(id)
   }
 
@@ -60,17 +62,17 @@ class Action {
   }
 
   dialog() {
-    this.element(this.trigger.dataset.dialog)?.showModal()
+    this.getElement(this.trigger.dataset.dialog)?.showModal()
   }
 
   "dialog-close"() {
     const name = this.trigger.dataset.dialogClose
-    ;(name ? this.element(name) : this.trigger.closest("dialog"))?.close()
+    ;(name ? this.getElement(name) : this.trigger.closest("dialog"))?.close()
   }
 
   copy() {
     const id = this.trigger.dataset.copyTarget
-    const target = id ? this.element(id) : null
+    const target = id ? this.getElement(id) : null
     const value = target ? target.textContent.trim() : this.trigger.dataset.copy
     if (value) copyText(value)
   }
@@ -84,7 +86,7 @@ class Action {
   }
 
   toggle() {
-    this.element(this.trigger.dataset.toggle)?.toggle()
+    this.getElement(this.trigger.dataset.toggle)?.toggle()
   }
 }
 

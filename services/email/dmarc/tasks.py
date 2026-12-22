@@ -6,8 +6,10 @@ from django.tasks import task
 from django.utils import timezone
 
 from domains.mailauth import Disposition, DmarcEvaluation
+from domains.models import Domain
+from services.email.mta.models import IncomingMessage
 
-from .models import DmarcFailureReport, DmarcReport
+from .models import DmarcFailureReport, DmarcRecord, DmarcReport
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +41,6 @@ def parse_dmarc_report(report_pk):
         for record in records:
             record.report = report
         if records:
-            from .models import DmarcRecord
-
             DmarcRecord.objects.bulk_create(records)
 
 
@@ -77,9 +77,6 @@ def parse_dmarc_failure_report(report_pk):
 @task()
 def evaluate_incoming_message(message_pk):
     """Evaluate DMARC for an incoming message. If the evaluation fails, generate a RUF report."""
-    from domains.models import Domain
-    from services.email.mta.models import IncomingMessage
-
     message = IncomingMessage.objects.get(pk=message_pk)
     evaluation = DmarcEvaluation.from_message(message)
 
@@ -95,15 +92,12 @@ def evaluate_incoming_message(message_pk):
             )
         else:
             if domain.dmarc_ruf_reporting_address:
-                DmarcFailureReport.send_ruf_report(message, evaluation)
+                DmarcFailureReport.send(message, evaluation)
 
 
 @task()
 def generate_daily_rua_reports():
     """Generate and send daily DMARC RUA reports for all verified domains."""
-    from domains.models import Domain
-    from services.email.mta.models import IncomingMessage
-
     end_at = timezone.now()
     begin_at = end_at - dt.timedelta(days=1)
 
@@ -114,6 +108,8 @@ def generate_daily_rua_reports():
                 created_at__gte=begin_at,
                 created_at__lte=end_at,
             )
-            evaluations = [DmarcEvaluation.from_message(msg) for msg in messages]
+            evaluations = [
+                DmarcEvaluation.from_message(message) for message in messages
+            ]
             if evaluations:
-                DmarcReport.send_rua_report(domain, evaluations, begin_at, end_at)
+                DmarcReport.send(domain, evaluations, begin_at, end_at)

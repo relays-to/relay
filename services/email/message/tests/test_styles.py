@@ -106,7 +106,7 @@ def test_filter_styles__lets_the_scheme_outrun_a_client_that_reads_no_media():
     )
 
 
-def test_filter_styles__keeps_the_conditions_a_forced_scheme_does_not_name():
+def test_filter_styles__keeps_the_conditions_without_a_scheme_term():
     assert (
         styles.filter_styles(
             "@media screen and (prefers-color-scheme: dark) { .x { color: #eee } }",
@@ -135,7 +135,7 @@ def test_filter_styles__leaves_a_nested_rule_alone():
     )
 
 
-def test_filter_styles__keeps_a_string_it_does_not_read():
+def test_filter_styles__keeps_a_string_with_syntax_characters():
     assert (
         styles.filter_styles(
             '.x { content: "a;b{c}"; color: red }',

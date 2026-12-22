@@ -6,10 +6,7 @@ from django.conf import settings
 
 from abstract.content import MarkdownContent
 
-LEGAL_DIR = pathlib.Path(settings.BASE_DIR) / "legal" / "docs"
-SLUGS = frozenset(p.stem for p in LEGAL_DIR.glob("*.md"))
-
 
 class LegalContent(MarkdownContent):
-    docs_dir = LEGAL_DIR
-    slugs = SLUGS
+    docs_dir = pathlib.Path(settings.BASE_DIR) / "legal" / "docs"
+    slugs = frozenset(path.stem for path in docs_dir.glob("*.md"))

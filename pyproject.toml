@@ -80,7 +80,7 @@ test = [
 # attachment sample downloads a signed URL.
 "root/templates/snippets/*" = [ "E402", "F841", "S310" ]
 # aiosmtpd and python-markdown require these method names by protocol.
-"abstract/utils.py" = [ "N802" ]
+"abstract/markdown.py" = [ "N802" ]
 "services/email/msa/handlers.py" = [ "N802" ]
 "services/email/mta/handlers.py" = [ "N802" ]
 "services/email/proxy_protocol.py" = [ "N802" ]

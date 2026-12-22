@@ -15,7 +15,7 @@ def clear_cache():
     cache.clear()
 
 
-def make_image(name="example.com", status=DomainCheck.Status.COMPLETE, penalty=0):
+def create_image(name="example.com", status=DomainCheck.Status.COMPLETE, penalty=0):
     check = DomainCheck(
         name=name,
         status=status,
@@ -30,32 +30,34 @@ def make_image(name="example.com", status=DomainCheck.Status.COMPLETE, penalty=0
     )
 
 
-class TestTierColor:
-    def test_tier_color__uses_the_tier_colour_when_complete(self):
-        image = make_image(penalty=0)
+class TestGetTierColor:
+    def test_get_tier_color__uses_the_tier_colour_when_complete(self):
+        image = create_image(penalty=0)
 
-        assert image.tier_color() == image.check.tier.color
-
-    @pytest.mark.parametrize(
-        "status", [DomainCheck.Status.PENDING, DomainCheck.Status.FAILED]
-    )
-    def test_tier_color__uses_the_ink_while_incomplete(self, status):
-        image = make_image(status=status)
-
-        assert image.tier_color() == OpenGraphImage.INK
+        assert image.get_tier_color() == image.check.tier.color
 
     @pytest.mark.parametrize(
         "status", [DomainCheck.Status.PENDING, DomainCheck.Status.FAILED]
     )
-    def test_tier_accent__is_empty_while_incomplete(self, status):
-        image = make_image(status=status)
+    def test_get_tier_color__uses_the_ink_while_incomplete(self, status):
+        image = create_image(status=status)
 
-        assert image.tier_accent() is None
+        assert image.get_tier_color() == OpenGraphImage.INK
+
+
+class TestGetTierAccent:
+    @pytest.mark.parametrize(
+        "status", [DomainCheck.Status.PENDING, DomainCheck.Status.FAILED]
+    )
+    def test_get_tier_accent__is_empty_while_incomplete(self, status):
+        image = create_image(status=status)
+
+        assert image.get_tier_accent() is None
 
 
 class TestRender:
     def test_render__returns_a_share_card(self):
-        image = make_image()
+        image = create_image()
 
         payload = image.render()
 
@@ -66,13 +68,13 @@ class TestRender:
         )
 
     def test_render__serves_the_cached_card(self):
-        image = make_image()
+        image = create_image()
         cache.set(image.cache_key, b"cached card")
 
         assert image.render() == b"cached card"
 
     def test_render__stores_the_card(self):
-        image = make_image()
+        image = create_image()
 
         payload = image.render()
 
@@ -90,10 +92,10 @@ class TestRender:
         ],
     )
     def test_render__draws_every_tier(self, status, penalty):
-        assert make_image(status=status, penalty=penalty).render()
+        assert create_image(status=status, penalty=penalty).render()
 
     def test_render__draws_s_in_gold_and_platinum(self):
-        image = make_image(penalty=0)
+        image = create_image(penalty=0)
         card = Image.open(io.BytesIO(image.render())).convert("RGB")
         center_x, center_y = DomainCheckImage.TIER_CENTER_PX
         inset = DomainCheckImage.TIER_RADIUS_PX - image.check.tier.ring_width // 2
@@ -117,4 +119,4 @@ class TestDrawDomain:
         ],
     )
     def test_draw_domain__fits_long_names(self, name):
-        assert make_image(name=name).render()
+        assert create_image(name=name).render()

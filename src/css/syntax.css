@@ -1,16 +1,16 @@
 /* RFC 822 email header syntax highlighting via Pygments EmailLexer.
    Pygments emits spans with these token classes:
-     nt — name.tag    (header name, e.g. "From:")
-     nl — name.label  (email/labeled value, e.g. "alice@example.com")
-     nf — name.function (hostnames / domain literals)
-     mi — number.integer (IPs)
-     nd — name.decorator (RFC 5322 dates, authres property names)
-     k  — keyword    (protocol names like ESMTPS, ESMTP)
-     o  — operator   (semicolons, commas)
-     w  — whitespace
-     nv — name.variable (DKIM b=/bh= base64 blobs, muted)
-     kc — keyword.constant (authres "pass", green)
-     nx — name.exception (authres failures, red)
+     nt: name.tag    (header name, e.g. "From:")
+     nl: name.label  (email/labeled value, e.g. "alice@example.com")
+     nf: name.function (hostnames / domain literals)
+     mi: number.integer (IPs)
+     nd: name.decorator (RFC 5322 dates, authres property names)
+     k:  keyword    (protocol names like ESMTPS, ESMTP)
+     o:  operator   (semicolons, commas)
+     w:  whitespace
+     nv: name.variable (DKIM b=/bh= base64 blobs, muted)
+     kc: keyword.constant (authres "pass", green)
+     nx: name.exception (authres failures, red)
    Unknown tokens (header bodies, plain text) inherit the default color. */
 .highlight-email {
   overflow-inline: auto;
@@ -76,7 +76,7 @@
 /* Pygments/CodeHilite syntax highlighting.
    Colors adapt to the light/dark Basecoat theme via light-dark().
    The wrapper is styled to match Tailwind typography's prose pre when it is
-   not already inside .prose; inside .prose the wrapper stays transparent so
+   not already inside .prose. Inside .prose the wrapper stays transparent so
    the native prose pre styling is not duplicated. */
 .codehilite {
   background-color: light-dark(oklch(27.8% 0.033 256.848deg), rgb(0 0 0 / 50%));

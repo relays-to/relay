@@ -4,8 +4,8 @@ from alternative_to.content import AlternativeToContent
 from alternative_to.views import AlternativeToDetailView
 
 
-class TestListComparisons:
-    def test_list_comparisons__returns_sorted_articles(self):
+class TestGetArticles:
+    def test_get_articles__returns_sorted_articles(self):
         slugs = [slug for slug, _ in AlternativeToContent.get_articles()]
         assert slugs == sorted(slugs)
         assert "ses" in slugs
@@ -15,12 +15,12 @@ class TestListComparisons:
         assert "mailjet" in slugs
         assert "mailchimp" in slugs
 
-    def test_list_comparisons__each_has_title(self):
+    def test_get_articles__each_has_title(self):
         for slug, metadata in AlternativeToContent.get_articles():
             assert metadata["name"]
             assert slug
 
-    def test_list_comparisons__includes_description(self):
+    def test_get_articles__includes_description(self):
         ses = next(
             metadata
             for slug, metadata in AlternativeToContent.get_articles()

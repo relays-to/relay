@@ -1,4 +1,4 @@
-"""Helpers for X.509 certificates presented by remote servers."""
+"""Format X.509 certificates presented by remote servers."""
 
 from cryptography import x509
 

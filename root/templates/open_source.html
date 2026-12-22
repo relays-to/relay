@@ -19,12 +19,13 @@
     STORY: the visitor meets the founder, reads his three pledges, believes
     the commitment is personal, and acts: apply for the free service, or see
     who we fund.
-    FIRST VIEWPORT: quiet network ground; "← relay" link top-left; centered
-    founder chip (avatar photo plus name, links to his GitHub); h1 "Open
-    source built relay. I give back."; one lead line. No primary action yet,
-    reading comes first: the band closes the page. FORM: single document,
-    left-aligned reading column: three numbered pledges in we voice, the
-    founder's signature with photo, closing primary band.
+    FIRST VIEWPORT: quiet network ground, a "← relay" link top-left, and a
+    centered founder chip (avatar photo plus name, links to his GitHub). The
+    h1 reads "Open source built relay. I give back." and one lead line
+    follows. No primary action yet, reading comes first: the band closes the
+    page. FORM: single document, left-aligned reading column: three numbered
+    pledges in we voice, the founder's signature with photo, closing primary
+    band.
     Built directly: the request was precisely specified.
   -->
   <div class="charter relative isolate -mx-6 sm:-mx-8">
@@ -207,8 +208,8 @@
 
   <style>
     .charter__network {
-      --ink: color-mix(in srgb, var(--color-foreground) 25%, transparent);
-      --ink-soft: color-mix(in srgb, var(--color-muted-foreground) 25%, transparent);
+      --charter-grid-line: color-mix(in srgb, var(--color-foreground) 25%, transparent);
+      --charter-grid-dot: color-mix(in srgb, var(--color-muted-foreground) 25%, transparent);
     }
 
     .charter__stars {
@@ -226,7 +227,7 @@
     .charter__grid {
       position: absolute;
       inset: 0;
-      background-image: radial-gradient(circle at 1.5px 1.5px, var(--ink-soft) 1.5px, transparent 0);
+      background-image: radial-gradient(circle at 1.5px 1.5px, var(--charter-grid-dot) 1.5px, transparent 0);
       background-size: 40px 40px;
       mask-image: radial-gradient(ellipse 95% 55% at 50% 25%, black 40%, transparent 90%);
       -webkit-mask-image: radial-gradient(ellipse 95% 55% at 50% 25%, black 40%, transparent 90%);
@@ -237,8 +238,8 @@
       position: absolute;
       inset: 0;
       background-image:
-        linear-gradient(to right, color-mix(in srgb, var(--ink) 40%, transparent) 1px, transparent 1px),
-        linear-gradient(to bottom, color-mix(in srgb, var(--ink) 40%, transparent) 1px, transparent 1px);
+        linear-gradient(to right, color-mix(in srgb, var(--charter-grid-line) 40%, transparent) 1px, transparent 1px),
+        linear-gradient(to bottom, color-mix(in srgb, var(--charter-grid-line) 40%, transparent) 1px, transparent 1px);
       background-size: 160px 160px;
       content: '';
       mask-image: radial-gradient(ellipse 75% 50% at 50% 25%, black 25%, transparent 75%);

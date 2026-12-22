@@ -23,9 +23,12 @@
         <label for="filter-feedback-type">{% translate "feedback type"|capfirst %}</label>
         <select id="filter-feedback-type" name="feedback_type" class="select w-full">
           <option value="">{% translate "all"|capfirst %}</option>
-          {% for ftype in feedback_types %}
-            <option value="{{ ftype.value }}" {% if filters.feedback_type == ftype.value %}selected{% endif %}>
-              {{ ftype.label }}
+          {% for feedback_type in feedback_types %}
+            <option
+              value="{{ feedback_type.value }}"
+              {% if filters.feedback_type == feedback_type.value %}selected{% endif %}
+            >
+              {{ feedback_type.label }}
             </option>
           {% endfor %}
         </select>

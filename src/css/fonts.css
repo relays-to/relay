@@ -1,8 +1,8 @@
 /* Vendored Google Fonts, see root/static/fonts/. Each family directory
    contains the SIL Open Font License (OFL.txt) that must ship with the
-   fonts. Only the latin and latin-ext subsets are included; each
+   fonts. Only the latin and latin-ext subsets are included. Each
    @font-face carries the matching unicode-range so browsers fetch
-   subsets on demand. Fira Code is a variable font; one file per subset
+   subsets on demand. Fira Code is a variable font, one file per subset
    covers weights 400-700. */
 @font-face {
   font-family: "Fira Sans";

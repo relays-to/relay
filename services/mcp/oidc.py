@@ -19,13 +19,12 @@ from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from oauthlib.oauth2.rfc6749.errors import FatalClientError, OAuth2Error
 from oauthlib.openid.connect.core.exceptions import ConsentRequired
 
-import abstract.scopes
 from abstract.scopes import MCP_REQUIRED_SCOPES, scopes
 
 from .provider import AppMCPProvider
 
 # Importing each app's `mcp` module registers the scopes declared beside its components.
-list(AppMCPProvider.app_mcp_modules())
+list(AppMCPProvider.iter_mcp_modules())
 
 
 class OIDCAdapter(DefaultOIDCAdapter):
@@ -54,7 +53,7 @@ class OIDCAdapter(DefaultOIDCAdapter):
             bearer_token=bearer_token,
             **kwargs,
         )
-        # Only required scopes are granted implicitly; clients must declare any extra scopes they request.
+        # Grant only the required scopes implicitly. Clients declare any extra scopes they request.
         client.set_scopes(sorted({*client.get_scopes(), *MCP_REQUIRED_SCOPES}))
 
     def get_issuer(self) -> str:
@@ -84,7 +83,7 @@ class AuthorizationView(views.AuthorizationView):
     ) -> HttpResponse:
         prompts = request.GET.get("prompt", "").split()
         if "none" in prompts:
-            return self.refuse_silent_authorization(request)
+            return self.require_consent(request)
         if "login" in prompts:
             if not request.user.is_authenticated:
                 return redirect_to_login(request.get_full_path(), settings.LOGIN_URL)
@@ -93,7 +92,7 @@ class AuthorizationView(views.AuthorizationView):
             request.GET.pop("prompt", None)
         return super().get(request, *args, **kwargs)
 
-    def refuse_silent_authorization(self, request: HttpRequest) -> HttpResponse:
+    def require_consent(self, request: HttpRequest) -> HttpResponse:
         """
         Answer `prompt=none` with `consent_required` instead of a token.
 
@@ -113,14 +112,14 @@ class AuthorizationView(views.AuthorizationView):
         return HttpResponseRedirect(error.in_uri(request_info["redirect_uri"]))
 
 
-# Existing clients can predate newly advertised MCP scopes and fail with `invalid_scope`; accept any advertised scope and persist it on the client.
+# Older clients fail with `invalid_scope` for newly advertised MCP scopes. Accept the scope and persist it on the client.
 SUPPORTED_OIDC_SCOPES = {"openid", "profile", "email"}
 
 
 def validate_scopes(
     self,
     client_id: str,
-    scopes: list[str],
+    requested_scopes: list[str],
     client: typing.Any,
     request: typing.Any,
     *args: typing.Any,
@@ -128,9 +127,9 @@ def validate_scopes(
 ) -> bool:
     if client is None:
         return False
-    requested = set(scopes)
+    requested = set(requested_scopes)
 
-    advertised = SUPPORTED_OIDC_SCOPES | set(abstract.scopes.scopes.supported())
+    advertised = SUPPORTED_OIDC_SCOPES | set(scopes.supported())
     if not requested.issubset(advertised):
         return False
     allowed = set(client.get_scopes())

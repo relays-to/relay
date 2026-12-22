@@ -9,7 +9,7 @@ from email.mime.application import MIMEApplication
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
-from abstract.email_utils import (
+from abstract.email_message import (
     ReportAttachment,
     decode_payload,
     extract_part_text,
@@ -17,34 +17,32 @@ from abstract.email_utils import (
 )
 
 
-def make_email_with_attachment(filename, data, content_type="application/gzip"):
-    msg = EmailMessage()
-    msg["Subject"] = "Test"
-    msg["From"] = "test@example.com"
-    msg["To"] = "dmarc@example.com"
-    msg.set_content("Report body")
-    msg.add_attachment(
+def create_email_with_attachment(filename, data, content_type="application/gzip"):
+    message = EmailMessage()
+    message["Subject"] = "Test"
+    message["From"] = "test@example.com"
+    message["To"] = "dmarc@example.com"
+    message.set_content("Report body")
+    message.add_attachment(
         data,
         maintype=content_type.split("/")[0],
         subtype=content_type.split("/")[1],
         filename=filename,
     )
-    return msg.as_bytes()
+    return message.as_bytes()
 
 
 class TestReportAttachment:
     def test_iterate_from__yields_plain_attachment(self):
-        raw = make_email_with_attachment("report.xml", b"<feedback/>", "text/xml")
-        results = list(ReportAttachment.iterate_from(raw))
-        assert len(results) == 1
-        assert results[0] == b"<feedback/>"
+        raw = create_email_with_attachment("report.xml", b"<feedback/>", "text/xml")
+        payloads = list(ReportAttachment.iterate_from(raw))
+        assert payloads == [b"<feedback/>"]
 
     def test_iterate_from__yields_gzip_attachment(self):
         compressed = gzip.compress(b"<feedback/>")
-        raw = make_email_with_attachment("report.xml.gz", compressed)
-        results = list(ReportAttachment.iterate_from(raw))
-        assert len(results) == 1
-        assert results[0] == b"<feedback/>"
+        raw = create_email_with_attachment("report.xml.gz", compressed)
+        payloads = list(ReportAttachment.iterate_from(raw))
+        assert payloads == [b"<feedback/>"]
 
     def test_iterate_from__yields_inline_gzip_attachment(self):
         message = MIMEMultipart()
@@ -52,26 +50,25 @@ class TestReportAttachment:
         attachment = MIMEApplication(gzip.compress(b"<feedback/>"), _subtype="gzip")
         attachment.add_header("Content-Disposition", "inline", filename="report.xml.gz")
         message.attach(attachment)
-        results = list(ReportAttachment.iterate_from(message.as_bytes()))
-        assert results == [b"<feedback/>"]
+        payloads = list(ReportAttachment.iterate_from(message.as_bytes()))
+        assert payloads == [b"<feedback/>"]
 
     def test_iterate_from__yields_zip_attachment(self):
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w") as zf:
-            zf.writestr("report.xml", b"<feedback/>")
-        raw = make_email_with_attachment(
-            "report.zip", buf.getvalue(), "application/zip"
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("report.xml", b"<feedback/>")
+        raw = create_email_with_attachment(
+            "report.zip", buffer.getvalue(), "application/zip"
         )
-        results = list(ReportAttachment.iterate_from(raw))
-        assert len(results) == 1
-        assert results[0] == b"<feedback/>"
+        payloads = list(ReportAttachment.iterate_from(raw))
+        assert payloads == [b"<feedback/>"]
 
-    def test_iterate_from__empty_for_no_attachment(self):
+    def test_iterate_from__yields_nothing_without_attachment(self):
         message = EmailMessage()
         message["Subject"] = "Test"
         message.set_content("No attachment")
-        results = list(ReportAttachment.iterate_from(message.as_bytes()))
-        assert results == []
+        payloads = list(ReportAttachment.iterate_from(message.as_bytes()))
+        assert payloads == []
 
     def test_iterate_from__yields_multiple_attachments(self):
         message = EmailMessage()
@@ -83,11 +80,11 @@ class TestReportAttachment:
         message.add_attachment(
             b"data2", maintype="text", subtype="plain", filename="b.txt"
         )
-        results = list(ReportAttachment.iterate_from(message.as_bytes()))
-        assert len(results) == 2
+        payloads = list(ReportAttachment.iterate_from(message.as_bytes()))
+        assert len(payloads) == 2
 
     def test_iterate_from__skips_multipart_attachment_parts(self):
-        """An attachment-disposed multipart container yields no payload."""
+        """Skip an attachment-disposed multipart container."""
         outer = MIMEMultipart()
         nested = MIMEMultipart()
         nested.add_header("Content-Disposition", "attachment", filename="nested.eml")
@@ -98,24 +95,24 @@ class TestReportAttachment:
         assert list(ReportAttachment.iterate_from(outer.as_bytes())) == [b"payload"]
 
     def test_iterate_from__derives_gzip_from_the_content_type(self):
-        """Some reporters omit the suffix and label the part by content type only."""
+        """Derive gzip when a reporter omits the suffix and labels by content type."""
         compressed = gzip.compress(b"<feedback/>")
-        raw = make_email_with_attachment("report", compressed, "application/gzip")
+        raw = create_email_with_attachment("report", compressed, "application/gzip")
         assert list(ReportAttachment.iterate_from(raw)) == [b"<feedback/>"]
 
     def test_iterate_from__logs_corrupt_gzip_attachment(self, caplog):
-        raw = make_email_with_attachment("report.xml.gz", b"not gzip")
+        raw = create_email_with_attachment("report.xml.gz", b"not gzip")
         with caplog.at_level(logging.WARNING):
             assert list(ReportAttachment.iterate_from(raw)) == []
         assert "report.xml.gz" in caplog.text
         assert "failed to decompress" in caplog.text
 
     def test_iterate_from__logs_zip_without_a_file_entry(self, caplog):
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w") as zf:
-            zf.writestr("empty/", b"")
-        raw = make_email_with_attachment(
-            "report.zip", buf.getvalue(), "application/zip"
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("empty/", b"")
+        raw = create_email_with_attachment(
+            "report.zip", buffer.getvalue(), "application/zip"
         )
         with caplog.at_level(logging.WARNING):
             assert list(ReportAttachment.iterate_from(raw)) == []
@@ -124,13 +121,13 @@ class TestReportAttachment:
 
     def test_iterate_from__logs_attachment_over_the_size_limit(self, caplog):
         oversized = gzip.compress(b"a" * (ReportAttachment.MAX_BYTES + 1))
-        raw = make_email_with_attachment("report.xml.gz", oversized)
+        raw = create_email_with_attachment("report.xml.gz", oversized)
         with caplog.at_level(logging.WARNING):
             assert list(ReportAttachment.iterate_from(raw)) == []
         assert "larger than the size limit" in caplog.text
 
 
-def make_multipart_with_sub_part(sub_part):
+def create_multipart_with_sub_part(sub_part):
     """Wrap a raw sub-part (headers + body) in a multipart/mixed envelope."""
     return (
         "Content-Type: multipart/mixed; boundary=OUTER\r\n\r\n"
@@ -142,14 +139,14 @@ def make_multipart_with_sub_part(sub_part):
 
 class TestExtractPartText:
     def test_extract_part_text__decodes_plain_sub_part(self):
-        raw = make_multipart_with_sub_part(
+        raw = create_multipart_with_sub_part(
             "Content-Type: text/plain\r\n\r\nhello world"
         )
         assert extract_part_text(message_from_string(raw)) == "hello world"
 
     def test_extract_part_text__decodes_base64_sub_part(self):
         encoded = base64.b64encode(b"encoded body").decode()
-        raw = make_multipart_with_sub_part(
+        raw = create_multipart_with_sub_part(
             "Content-Type: text/plain\r\n"
             "Content-Transfer-Encoding: base64\r\n\r\n"
             f"{encoded}"
@@ -157,7 +154,7 @@ class TestExtractPartText:
         assert extract_part_text(message_from_string(raw)) == "encoded body"
 
     def test_extract_part_text__skips_nested_multipart_sub_part(self):
-        raw = make_multipart_with_sub_part(
+        raw = create_multipart_with_sub_part(
             "Content-Type: multipart/alternative; boundary=INNER\r\n\r\n"
             "--INNER\r\n"
             "Content-Type: text/plain\r\n\r\n"
@@ -178,15 +175,21 @@ class TestExtractPartText:
     def test_extract_part_text__returns_empty_string_without_payload(self):
         assert extract_part_text(Message()) == ""
 
-    def test_extract_part_text__decodes_base64_body_without_cte(self):
-        """A sub-part may carry base64 text even when its CTE does not honor it."""
+    def test_extract_part_text__decodes_base64_body_without_content_transfer_encoding(
+        self,
+    ):
+        """Decode base64 text when the content-transfer-encoding header does not declare it."""
         encoded = base64.b64encode(b"undetected base64").decode()
-        raw = make_multipart_with_sub_part(f"Content-Type: text/plain\r\n\r\n{encoded}")
+        raw = create_multipart_with_sub_part(
+            f"Content-Type: text/plain\r\n\r\n{encoded}"
+        )
         assert extract_part_text(message_from_string(raw)) == "undetected base64"
 
     def test_extract_part_text__keeps_payload_when_base64_round_trip_fails(self):
-        """A 7-bit body that decodes but does not round-trip is used as-is."""
-        raw = make_multipart_with_sub_part("Content-Type: text/plain\r\n\r\naGVs bG8=")
+        """Keep a body whose base64 round trip fails."""
+        raw = create_multipart_with_sub_part(
+            "Content-Type: text/plain\r\n\r\naGVs bG8="
+        )
         assert extract_part_text(message_from_string(raw)) == "aGVs bG8="
 
 
@@ -194,11 +197,11 @@ class TestDecodePayload:
     def test_decode_payload__uses_declared_charset(self):
         assert decode_payload("héllo".encode("latin-1"), "latin-1") == "héllo"
 
-    def test_decode_payload__defaults_to_utf8_without_a_charset(self):
+    def test_decode_payload__defaults_to_utf_8_without_a_charset(self):
         assert decode_payload("héllo".encode(), None) == "héllo"
 
-    def test_decode_payload__unknown_charset_falls_back_to_utf8(self):
-        """The sender picks the charset label, so it can name one Python lacks."""
+    def test_decode_payload__unknown_charset_falls_back_to_utf_8(self):
+        """Fall back to UTF-8 when the sender names an unknown charset."""
         assert decode_payload("héllo".encode(), "x-bogus") == "héllo"
 
 

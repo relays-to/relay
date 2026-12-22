@@ -1,6 +1,6 @@
 from .. import styles
 
-PSEUDOS = (
+PSEUDO_SELECTORS = (
     r"::?(?:active|checked|default|first-child|first-of-type|focus|focus-visible"
     r"|focus-within|has|hover|lang|last-child|last-of-type|not|nth-child"
     r"|nth-last-child|nth-last-of-type|nth-of-type|only-child|only-of-type"
@@ -204,7 +204,7 @@ RESTRICTIONS = styles.Restrictions(
         r"\b(?:fit-content|min-content|max-content)\b",
     ),
     at_rules=frozenset({"@keyframes", "@supports"}),
-    selectors=(PSEUDOS, r"\[", r"\*", r"[>+~]"),
+    selectors=(PSEUDO_SELECTORS, r"\[", r"\*", r"[>+~]"),
     custom_properties=True,
     reads_media=False,
 )

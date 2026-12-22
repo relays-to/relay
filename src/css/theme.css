@@ -31,7 +31,7 @@
 
   /* Basecoat draws the select chevron and the checkbox check as Lucide
      data URIs. Redraw them with Tabler paths so the interface speaks one
-     icon set. The colors are the basecoat light defaults; the dark
+     icon set. The colors are the basecoat light defaults, and the dark
      defaults follow in the media query below, because an SVG loaded as a
      background image cannot read the page color scheme. */
   --chevron-down-icon: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="oklch(0.556 0 0)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-tabler icons-tabler-outline icon-tabler-chevron-down"><path d="M6 9l6 6l6 -6"/></svg>');
@@ -65,14 +65,14 @@
 /* Fira Sans (sans) and Fira Code (mono) for UI text, code, and numbers.
    The relay wordmark is the exception and uses Space Mono italic.
    The @font-face rules above serve the vendored files from
-   root/static/fonts/. Fira Sans has real 500 and 600 weights; Fira Code
+   root/static/fonts/. Fira Sans has real 500 and 600 weights. Fira Code
    also has 500/600 (and ligatures) as a variable font but no italic,
    so slanted code text is synthesized. */
 @theme {
   /* UI status colors (badges, alerts, and similar text). The light
      shades hold the 4.5:1 WCAG AA floor for text on their own
      soft-tinted badge background (10% alpha over white), and the dark
-     shades on the 20% tint; both hold it against the plain background
+     shades on the 20% tint. Both hold it against the plain background
      too. Registered in @theme so Tailwind generates the bg-, text-,
      and ring-success/warning/info utilities the status badges use. */
   --color-success: light-dark(hsl(142deg 71% 28%), hsl(142deg 60% 55%));
