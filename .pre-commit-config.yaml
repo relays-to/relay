@@ -33,7 +33,7 @@ repos:
     hooks:
       - id: cssupgrade
   - repo: https://github.com/thibaudcolas/pre-commit-stylelint
-    rev: v18.2.0
+    rev: v18.3.0
     hooks:
       - id: stylelint
         additional_dependencies:
